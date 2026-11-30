@@ -187,7 +187,7 @@ function publicUser(u){
     username: u.username,
     tokens: hasUnlimitedTokens(u) ? 999999999 : (u.tokens || 0),
     unlimited: hasUnlimitedTokens(u),
-    avatarUrl: u.avatarFile ? ('/api/avatars/' + u.id + '.glb') : null,
+    avatarUrl: avatarUrlOf(u),
     quests: questProgressFor(u),
     inventory: Array.isArray(u.inventory) ? u.inventory.slice() : [],
   };
@@ -268,7 +268,9 @@ function noteMove(u, x, z){
 }
 function notePartyJoin(u){ if(!u) return; u.stats = u.stats||freshStats(); u.stats.partyJoins = (u.stats.partyJoins||0)+1; markDirty(); }
 function noteGVoiceJoin(u){ if(!u) return; u.stats = u.stats||freshStats(); u.stats.gvoiceJoins = (u.stats.gvoiceJoins||0)+1; markDirty(); }
-function noteAvatarUpload(u){ if(!u) return; u.stats = u.stats||freshStats(); u.stats.hasUploadedAvatar = true; markDirty(); }
+function noteAvatarUpload(u){ if(!u) return; u.stats = u.stats||freshStats(); u.stats.hasUploadedAvatar = true; u.avatarVer = Date.now(); markDirty(); }
+// ?v= changes with every upload, so a new avatar shows right away instead of the cached old one
+function avatarUrlOf(u){ return u && u.avatarFile ? ('/api/avatars/' + u.id + '.glb' + (u.avatarVer ? '?v=' + u.avatarVer : '')) : null; }
 
 function claimQuest(u, questId){
   if(!u) return { error:'Not logged in.' };
@@ -288,7 +290,7 @@ function claimQuest(u, questId){
 module.exports = {
   AVATARS_DIR,
   register, login, getUser, createSession, userForToken, publicUser,
-  noteLogin, noteChat, noteWorldVisit, noteMove, notePartyJoin, noteGVoiceJoin, noteAvatarUpload,
+  noteLogin, noteChat, noteWorldVisit, noteMove, notePartyJoin, noteGVoiceJoin, noteAvatarUpload, avatarUrlOf,
   claimQuest, saveNow, markDirty,
   SHOP_ITEMS, buyItem, ownedCosmetics, noteWorldPublish,
   payForGameItem, hasUnlimitedTokens, CREATOR_SHARE,

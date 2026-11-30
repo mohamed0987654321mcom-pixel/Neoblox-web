@@ -7,7 +7,11 @@
   Visited + search), a page for every experience with a big Play button, thumbs up/down,
   visits and active players.
 - **Avatar** — blocky characters with a smiley face, body colors, your owned items, the
-  Ender skin or your own uploaded `.glb`.
+  Ender skin or your own uploaded `.glb`. An upload with empty joint nodes named `Head`,
+  `LeftArm`, `RightArm`, `LeftLeg` and `RightLeg` (at the neck, shoulders and hips, facing +Z)
+  walks, jumps and does every emote and script animation like the built-in avatar; any other
+  model plays its own baked clip or a gentle bob. Jointed uploads keep their own one-sided
+  faces, so Roblox-style inside-out outlines look right.
 - **Avatar Shop** — hats, faces, glasses, backpacks, capes and wings bought with tokens.
   Tokens come from **Quests** (new accounts get a 50-token welcome gift).
 - **Experiences** — Neoblox Lobby (the Fortnite-style hub), Sky Rush (a checkpoint obby),

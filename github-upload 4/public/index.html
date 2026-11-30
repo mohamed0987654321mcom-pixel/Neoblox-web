@@ -2043,12 +2043,43 @@ function detachCustomSkin(rig){
 function detachUploadedAvatar(rig){
   if(!rig) return;
   if(rig.uploadedAvatarMesh) rig.group.remove(rig.uploadedAvatarMesh);
+  if(rig.uploadedPivotDriven){
+    // it was borrowing the named-skin joints (see findAvatarPivots) — give them back
+    if(rig.customSkinMesh === rig.uploadedAvatarMesh){ rig.customSkinMesh = null; rig.customSkinPivots = null; rig.customSkinBaseY = undefined; }
+    rig._naSkin = null;
+  }
+  rig.uploadedPivotDriven = false;
   rig.uploadedAvatarMesh = null;
   rig.uploadedAvatarMixer = null;
   rig.uploadedAvatarClip = null;
   rig.uploadedAvatarBaseY = undefined;
   rig.uploadedAvatarLastT = undefined;
   rig.usingUploadedAvatar = null;
+}
+// An upload built like the box avatar — joints named Head / LeftArm / RightArm / LeftLeg /
+// RightLeg (also "Left Arm", "left_arm"…), each an empty node sitting at the neck, shoulder or
+// hip with the body part hanging under it — can be posed by the game itself: walking, jumping,
+// every emote and script animation, exactly like the Ender/Admin skins. Only empty nodes count
+// (not meshes, not skinning bones), so an ordinary model whose MESHES happen to be called
+// "Head" never gets twisted around the middle of its head. Which arm is which is decided by
+// where it really sits, same as the box rig: leftArm/leftLeg are the ones on the rig's -X side.
+function findAvatarPivots(root, rig){
+  const want = { head: /^head$/i, arm: /^(left|right)[ _.-]?arm$/i, leg: /^(left|right)[ _.-]?leg$/i };
+  let head = null; const arms = [], legs = [];
+  root.traverse(o=>{
+    if(o === root || o.isMesh || o.isBone || o.isSkinnedMesh) return;
+    const n = (o.name || '').trim();
+    if(want.head.test(n) && !head) head = o;
+    else if(want.arm.test(n)) arms.push(o);
+    else if(want.leg.test(n)) legs.push(o);
+  });
+  if(!head || arms.length !== 2 || legs.length !== 2) return null;
+  rig.group.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(rig.group.matrixWorld).invert();
+  const xOf = (o)=>{ const v = new THREE.Vector3(); o.getWorldPosition(v); return v.applyMatrix4(inv).x; };
+  arms.sort((a, b)=> xOf(a) - xOf(b)); legs.sort((a, b)=> xOf(a) - xOf(b));
+  if(Math.abs(xOf(arms[0]) - xOf(arms[1])) < 1e-4 || Math.abs(xOf(legs[0]) - xOf(legs[1])) < 1e-4) return null;
+  return { head, leftArm: arms[0], rightArm: arms[1], leftLeg: legs[0], rightLeg: legs[1] };
 }
 function attachUploadedAvatar(rig, url){
   if(!rig || !url) return;
@@ -2076,13 +2107,27 @@ function attachUploadedAvatar(rig, url){
     root.position.x -= (box2.min.x + box2.max.x) / 2;
     root.position.z -= (box2.min.z + box2.max.z) / 2;
     root.position.y -= box2.min.y;
-    root.traverse(o=>{ if(o.isMesh){ o.castShadow = true; if(o.material) o.material.side = THREE.DoubleSide; } });
-
     rig.group.add(root);
     rig.uploadedAvatarMesh = root;
     rig.uploadedAvatarBaseY = root.position.y;
 
-    // Prefer the model's own baked animation (a real rigged/animated upload, e.g. a Mixamo
+    // Built with joints like the box avatar? Then the game animates it, same as a named skin.
+    const pivots = findAvatarPivots(root, rig);
+    // Any old model gets both sides of every face drawn, in case its normals point inward. A
+    // jointed one was made for Neoblox, so it keeps its own setting — Roblox-style outlines are
+    // an inside-out copy of the body that only shows at the edges, and drawing both sides of it
+    // would paint the whole avatar in the outline's colours.
+    root.traverse(o=>{ if(o.isMesh){ o.castShadow = true; if(o.material && !pivots) o.material.side = THREE.DoubleSide; } });
+    if(pivots){
+      rig.customSkinMesh = root;
+      rig.customSkinPivots = pivots;
+      rig.customSkinBaseY = root.position.y;
+      rig.uploadedPivotDriven = true;
+      rig._naSkin = null;
+      return;
+    }
+
+    // Otherwise prefer the model's own baked animation (a real rigged/animated upload, e.g. a Mixamo
     // export) — pick whichever clip looks like a movement loop, else just the first clip.
     // Only when there's genuinely nothing baked in do we fall back to a simple procedural
     // bob/sway in syncSkinPose() below, so an uploaded avatar is never a fully frozen statue.
@@ -2113,6 +2158,7 @@ function attachSkin(rig, name){
   if(!rig || !name || !SKIN_REGISTRY[name]) return;
   if(rig.usingCustomSkin === name && rig.customSkinMesh) return; // already showing this one
   if(rig.usingCustomSkin && rig.usingCustomSkin !== name) detachCustomSkin(rig);
+  else if(rig.usingUploadedAvatar) detachUploadedAvatar(rig); // never wear both at once
   rig.usingCustomSkin = name;
   // Hide the box-avatar parts right away (don't wait on the async load) so there's never a
   // flash of the default body before the model appears. They keep getting posed by
@@ -2161,7 +2207,7 @@ function syncSkinPose(rig, t, opts){
       rig.customSkinMesh.position.y = rig.customSkinBaseY + (rig.torso.position.y - (RIG.legH + RIG.torsoH/2));
     }
   }
-  if(rig.usingUploadedAvatar && rig.uploadedAvatarMesh && t !== undefined){
+  if(rig.usingUploadedAvatar && rig.uploadedAvatarMesh && !rig.uploadedPivotDriven && t !== undefined){
     if(rig.uploadedAvatarMixer){
       const last = rig.uploadedAvatarLastT;
       const dt = last===undefined ? 0 : Math.min(0.1, Math.max(0, t-last));
@@ -3779,11 +3825,11 @@ function breakApartRig(rig, vel, owner){
   if(!rig || !App.scene) return;
   const parts = [];
   const pv = rig.customSkinPivots;
-  if(rig.usingUploadedAvatar && rig.uploadedAvatarMesh) parts.push(rig.uploadedAvatarMesh);
-  else if(pv && rig.customSkinMesh){
+  if(pv && rig.customSkinMesh){ // named skins and jointed uploads come apart limb by limb
     ['head','leftArm','rightArm','leftLeg','rightLeg'].forEach(k=>{ if(pv[k]) parts.push(pv[k]); });
     parts.push(rig.customSkinMesh);
-  } else {
+  } else if(rig.usingUploadedAvatar && rig.uploadedAvatarMesh) parts.push(rig.uploadedAvatarMesh);
+  else {
     parts.push(rig.headPivot, rig.torso, rig.leftArm, rig.rightArm, rig.leftLeg, rig.rightLeg);
   }
   rig.group.updateMatrixWorld(true);
@@ -4069,7 +4115,7 @@ function updateAvatarController(dt){
     App.camera.lookAt(headPos.clone().add(camDir));
   } else {
     p.rig.group.visible = true;
-    if(p.rig.headPivot) p.rig.headPivot.visible = !p.rig.usingCustomSkin;
+    if(p.rig.headPivot) p.rig.headPivot.visible = !p.rig.usingCustomSkin && !p.rig.usingUploadedAvatar;
     if(p.rig.customSkinPivots && p.rig.customSkinPivots.head) p.rig.customSkinPivots.head.visible = true;
     const dist = 5.6;
     const camPos = headPos.clone().sub(camDir.clone().multiplyScalar(dist));

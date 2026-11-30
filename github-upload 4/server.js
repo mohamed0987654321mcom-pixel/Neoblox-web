@@ -682,7 +682,7 @@ wss.on('connection', (ws) => {
         }
         const avatarIn = msg.avatar || {};
         player.avatar = Object.assign({}, avatarIn, authedUser
-          ? { uploadedAvatarUrl: authedUser.avatarFile ? ('/api/avatars/' + authedUser.id + '.glb') : null }
+          ? { uploadedAvatarUrl: accounts.avatarUrlOf(authedUser) }
           : {});
         // shop accessories/faces show only if this account really owns them (guests own none)
         Object.assign(player.avatar, accounts.ownedCosmetics(authedUser, avatarIn));
