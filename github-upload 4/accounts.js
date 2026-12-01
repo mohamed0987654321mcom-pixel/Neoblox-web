@@ -131,6 +131,15 @@ const SHOP_ITEMS = [
   { id:'face_wink',    name:'Wink',                kind:'face', price:25  },
   { id:'face_shocked', name:'Shocked',             kind:'face', price:25  },
   { id:'face_chill',   name:'Chill',               kind:'face', price:40  },
+  // animation packs: change how you idle, walk, jump and fall (drawn by public/rbx/animpacks.js)
+  { id:'anim_toy',        name:'Toy Animation Pack',        kind:'anim', price:60  },
+  { id:'anim_zombie',     name:'Zombie Animation Pack',     kind:'anim', price:80  },
+  { id:'anim_cartoony',   name:'Cartoony Animation Pack',   kind:'anim', price:90  },
+  { id:'anim_robot',      name:'Robot Animation Pack',      kind:'anim', price:100 },
+  { id:'anim_stylish',    name:'Stylish Animation Pack',    kind:'anim', price:120 },
+  { id:'anim_ninja',      name:'Ninja Animation Pack',      kind:'anim', price:150 },
+  { id:'anim_superhero',  name:'Superhero Animation Pack',  kind:'anim', price:200 },
+  { id:'anim_levitation', name:'Levitation Animation Pack', kind:'anim', price:250 },
 ];
 const SHOP_BY_ID = new Map(SHOP_ITEMS.map(i => [i.id, i]));
 // Unlimited tokens for the game owner's own accounts: set UNLIMITED_TOKENS on the server to a
@@ -172,12 +181,25 @@ function payForGameItem(buyer, creatorId, price){
   markDirty(); saveNow();
   return { charged, earned };
 }
-// What a player may actually show on their avatar: only items their account owns.
-function ownedCosmetics(u, wanted){
+// What a player may actually show on their avatar: only items their account owns. ugcKind(id)
+// says what a player-made (UGC) item is — 'hat' / 'face_acc' / 'back' / 'body' — or null once
+// it has been taken down, so taken-down items stop showing for everyone.
+const ACCESSORY_KINDS = new Set(['hat', 'face_acc', 'back']);
+function ownedCosmetics(u, wanted, ugcKind){
   const inv = new Set(u && Array.isArray(u.inventory) ? u.inventory : []);
-  const acc = Array.isArray(wanted && wanted.accessories) ? wanted.accessories.filter(id => typeof id === 'string' && inv.has(id)).slice(0, 6) : [];
-  const face = wanted && typeof wanted.face === 'string' && inv.has(wanted.face) ? wanted.face : null;
-  return { accessories: acc, face };
+  const kindOf = (id) => SHOP_BY_ID.has(id) ? SHOP_BY_ID.get(id).kind : (/^ugc_\d+$/.test(id) && ugcKind ? ugcKind(id) : null);
+  const isAccessory = (id) => typeof id === 'string' && inv.has(id) && ACCESSORY_KINDS.has(kindOf(id));
+  const acc = Array.isArray(wanted && wanted.accessories) ? Array.from(new Set(wanted.accessories.filter(isAccessory))).slice(0, 6) : [];
+  const face = wanted && typeof wanted.face === 'string' && inv.has(wanted.face) && kindOf(wanted.face) === 'face' ? wanted.face : null;
+  const animPack = wanted && typeof wanted.animPack === 'string' && inv.has(wanted.animPack) && kindOf(wanted.animPack) === 'anim' ? wanted.animPack : null;
+  return { accessories: acc, face, animPack };
+}
+function ownsItem(u, id){ return !!(u && Array.isArray(u.inventory) && u.inventory.includes(id)); }
+function addToInventory(u, id){
+  if(!u) return;
+  u.inventory = Array.isArray(u.inventory) ? u.inventory : [];
+  if(!u.inventory.includes(id)) u.inventory.push(id);
+  markDirty(); saveNow();
 }
 function noteWorldPublish(u){ if(!u) return; u.stats = u.stats||freshStats(); u.stats.worldsPublished = (u.stats.worldsPublished||0)+1; markDirty(); }
 
@@ -290,7 +312,7 @@ function claimQuest(u, questId){
 module.exports = {
   AVATARS_DIR,
   register, login, getUser, createSession, userForToken, publicUser,
-  noteLogin, noteChat, noteWorldVisit, noteMove, notePartyJoin, noteGVoiceJoin, noteAvatarUpload, avatarUrlOf,
+  noteLogin, noteChat, noteWorldVisit, noteMove, notePartyJoin, noteGVoiceJoin, noteAvatarUpload, avatarUrlOf, ownsItem, addToInventory,
   claimQuest, saveNow, markDirty,
   SHOP_ITEMS, buyItem, ownedCosmetics, noteWorldPublish,
   payForGameItem, hasUnlimitedTokens, CREATOR_SHARE,

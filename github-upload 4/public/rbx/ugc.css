@@ -1,0 +1,70 @@
+/* rbx/ugc.css — the upload window for UGC items and your own avatar (rbx/ugc.js) */
+.nu-modal{ position:fixed; inset:0; background:rgba(0,0,0,0.66); display:flex; align-items:center; justify-content:center; z-index:140; font-family:'Nunito Sans','Segoe UI',system-ui,sans-serif; color:#f2f3f5; }
+.nu-box{ position:relative; width:min(980px, calc(100vw - 24px)); max-height:calc(100vh - 24px); display:flex; flex-direction:column; background:#1f2126; border-radius:18px; padding:20px 20px 16px; box-shadow:0 18px 60px rgba(0,0,0,0.5); overflow:hidden; }
+.nu-x{ position:absolute; top:12px; right:14px; border:none; background:rgba(255,255,255,0.1); color:#fff; width:34px; height:34px; border-radius:50%; font-size:16px; cursor:pointer; }
+.nu-head h3{ margin:0 44px 4px 0; font-size:23px; font-weight:900; }
+.nu-sub{ font-size:14px; color:#c4c7ce; margin-bottom:12px; line-height:1.4; }
+.nu-main{ display:flex; gap:16px; min-height:0; flex:1; }
+.nu-stage{ position:relative; flex:1; min-width:0; height:min(62vh, 560px); border-radius:14px; overflow:hidden; background:#15171c; }
+.nu-stage[hidden]{ display:none; }
+.nu-stage canvas{ width:100%; height:100%; display:block; touch-action:none; cursor:crosshair; }
+.nu-hint{ position:absolute; left:12px; bottom:10px; font-size:13px; font-weight:800; color:#fff; background:rgba(0,0,0,0.45); padding:4px 10px; border-radius:8px; pointer-events:none; }
+.nu-hint:empty{ display:none; }
+.nu-busy{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; background:rgba(21,23,28,0.72); font-weight:800; }
+.nu-busy[hidden]{ display:none; }
+.nu-busy .spin{ width:34px; height:34px; border-radius:50%; border:4px solid rgba(255,255,255,0.2); border-top-color:#00b06f; animation:nuspin 0.8s linear infinite; }
+@keyframes nuspin{ to{ transform:rotate(360deg); } }
+.nu-side{ width:300px; flex:none; overflow-y:auto; display:flex; flex-direction:column; gap:10px; }
+.nu-stage[hidden] + .nu-side{ width:auto; flex:1; }
+.nu-foot{ display:flex; align-items:center; gap:10px; margin-top:14px; }
+.nu-err{ flex:1; color:#ff8a8a; font-weight:800; font-size:14px; }
+.nu-btn{ border:none; border-radius:10px; padding:10px 14px; font-weight:900; font-size:14px; cursor:pointer; background:rgba(255,255,255,0.12); color:#fff; font-family:inherit; }
+.nu-btn:hover{ background:rgba(255,255,255,0.18); }
+.nu-btn.go{ background:#00b06f; }
+.nu-btn.go:hover{ background:#00c27a; }
+.nu-btn.on{ background:#fff; color:#111216; }
+.nu-btn.big{ padding:16px 22px; font-size:17px; align-self:flex-start; }
+.nu-btn:disabled{ opacity:0.45; cursor:default; }
+.nu-btn[hidden]{ display:none; }
+.nu-kinds{ display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:12px; }
+.nu-kind{ border:2px solid transparent; border-radius:14px; background:#2a2d34; color:#fff; padding:18px 12px; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:6px; font-family:inherit; }
+.nu-kind:hover{ border-color:#00b06f; }
+.nu-kind .em{ font-size:40px; }
+.nu-kind b{ font-size:16px; }
+.nu-kind small{ color:#b5b9c2; font-size:12px; }
+.nu-marks{ display:flex; flex-direction:column; gap:6px; }
+.nu-mark{ display:flex; align-items:center; gap:10px; text-align:left; border:2px solid transparent; border-radius:10px; background:#2a2d34; color:#fff; padding:8px 10px; cursor:pointer; font-family:inherit; }
+.nu-mark.on{ border-color:#fff; }
+.nu-mark i{ width:16px; height:16px; border-radius:50%; flex:none; box-shadow:0 0 0 2px rgba(0,0,0,0.4); }
+.nu-mark span{ display:flex; flex-direction:column; }
+.nu-mark b{ font-size:14px; }
+.nu-mark small{ font-size:12px; color:#b5b9c2; }
+.nu-tools{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.nu-check{ display:flex; align-items:center; gap:6px; font-size:13px; font-weight:800; }
+.nu-fine{ font-size:12px; color:#a6aab3; margin:2px 0; line-height:1.4; }
+.nu-seg{ display:flex; flex-wrap:wrap; gap:6px; }
+.nu-seg .nu-btn{ padding:8px 10px; font-size:13px; }
+.nu-range{ display:flex; flex-direction:column; gap:3px; font-size:13px; font-weight:800; }
+.nu-range input{ width:100%; accent-color:#00b06f; }
+.nu-field{ display:flex; flex-direction:column; gap:5px; font-size:13px; font-weight:800; }
+.nu-field input{ background:#2a2d34; color:#fff; border:2px solid #3a3e46; border-radius:10px; padding:10px 12px; font-size:15px; font-family:inherit; }
+.nu-field input:focus{ outline:none; border-color:#00b06f; }
+@media (max-width: 760px){
+  .nu-box{ padding:16px 14px 12px; }
+  .nu-main{ flex-direction:column; overflow-y:auto; }
+  .nu-stage{ height:46vh; flex:none; }
+  .nu-side{ width:auto; overflow:visible; }
+  .nu-head h3{ font-size:20px; }
+}
+
+/* shop + avatar page bits for UGC and animation packs (rbx/home.js) */
+.nh-item .by{ font-size:12px; color:#a6aab3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.nh-item .ugc-tag{ position:absolute; top:14px; left:14px; background:#7048e8; color:#fff; font-size:10px; font-weight:900; padding:2px 7px; border-radius:7px; letter-spacing:0.04em; }
+.nh-item .pack-tag{ position:absolute; top:14px; left:14px; background:#1c7ed6; color:#fff; font-size:10px; font-weight:900; padding:2px 7px; border-radius:7px; letter-spacing:0.04em; }
+.nh-item .nh-del{ margin-top:6px; width:100%; border:none; border-radius:9px; padding:6px; font-weight:900; font-size:12px; cursor:pointer; background:rgba(255,80,80,0.18); color:#ffb3b3; }
+.nh-ugc-row{ display:flex; align-items:center; gap:12px; background:var(--card, #232529); border-radius:12px; padding:10px; margin-bottom:8px; }
+.nh-ugc-row img{ width:56px; height:56px; border-radius:10px; background:#2a2d34; object-fit:contain; }
+.nh-ugc-row .tx{ flex:1; min-width:0; }
+.nh-ugc-row .tx b{ display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.nh-ugc-row .tx small{ color:#a6aab3; }
+.nh-ugc-row button{ border:none; border-radius:9px; padding:7px 10px; font-weight:900; font-size:12px; cursor:pointer; background:rgba(255,255,255,0.12); color:#fff; }

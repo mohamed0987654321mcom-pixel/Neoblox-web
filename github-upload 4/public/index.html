@@ -543,6 +543,7 @@
 <link rel="stylesheet" href="rbx/pictures.css">
 <link rel="stylesheet" href="rbx/market.css">
 <link rel="stylesheet" href="rbx/flagday.css">
+<link rel="stylesheet" href="rbx/ugc.css">
 </head>
 <body>
 <div id="app">
@@ -633,13 +634,16 @@
         </section>
         <section class="nh-page" data-page="shop">
           <h1>Avatar Shop</h1>
-          <div class="sub">Spend tokens on hats, faces and gear. Earn tokens from <a data-go="quests" style="color:#fff;text-decoration:underline;">quests</a>.</div>
+          <div class="sub">Spend tokens on hats, faces, gear, animation packs and items made by players (UGC). Earn tokens from <a data-go="quests" style="color:#fff;text-decoration:underline;">quests</a>.</div>
           <div class="nh-chips" id="nhShopChips" style="margin-top:16px;">
             <button class="nh-chip on" data-kind="all">All</button>
             <button class="nh-chip" data-kind="hat">Hats</button>
             <button class="nh-chip" data-kind="face">Faces</button>
             <button class="nh-chip" data-kind="face_acc">Glasses</button>
             <button class="nh-chip" data-kind="back">Back</button>
+            <button class="nh-chip" data-kind="anim">Animations</button>
+            <button class="nh-chip" data-kind="body">Bodies</button>
+            <button class="nh-chip" data-kind="ugc">UGC</button>
           </div>
           <div class="nh-items" id="nhShopGrid"></div>
         </section>
@@ -659,6 +663,12 @@
           </div>
           <h2>Your creations</h2>
           <div class="nh-grid" id="nhMyGames"></div>
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:22px;">
+            <h2 style="margin:0;">Your UGC items</h2>
+            <button class="nh-cta green" id="nhMakeUgc" style="margin:0;padding:10px 16px;font-size:15px;">🎩 Make UGC</button>
+          </div>
+          <div class="sub" style="margin:6px 0 12px;">Upload hats, face items, back items or whole bodies to the Avatar Shop — you earn 70% of every sale.</div>
+          <div id="nhMyUgc"></div>
         </section>
       </main>
       <nav class="nh-bottom" id="nhBottom">
@@ -1115,6 +1125,7 @@
 
 <script src="three.min.js"></script>
 <script src="vendor/GLTFLoader.js"></script>
+<script src="vendor/GLTFExporter.js"></script>
 <script>
 'use strict';
 /* =====================================================================
@@ -1902,6 +1913,8 @@ function buildAvatar(profile){
 
   // shop accessories (hats ride on the head, backpacks/capes/wings on the torso)
   (Array.isArray(profile.accessories) ? profile.accessories : []).slice(0,6).forEach(id=>{
+    // player-made (UGC) items load their .glb and sit where their creator put them (rbx/ugc.js)
+    if(/^ugc_\d+$/.test(id)){ if(window.NeoUGC) NeoUGC.attachAccessory({ headPivot, torso }, id); return; }
     const def = ACCESSORY_BUILDERS[id]; if(!def) return;
     const acc = def.build();
     acc.userData.accessoryId = id;
@@ -1911,7 +1924,9 @@ function buildAvatar(profile){
 
   g.traverse(o=>{ if(o.isMesh) o.receiveShadow = false; });
 
-  return { group:g, leftLeg, rightLeg, leftArm, rightArm, headPivot, torso, cape:null, face };
+  // an animation pack (rbx/animpacks.js) changes how this avatar idles, walks and jumps
+  const animPack = typeof profile.animPack === 'string' ? profile.animPack : null;
+  return { group:g, leftLeg, rightLeg, leftArm, rightArm, headPivot, torso, cape:null, face, animPack };
 }
 // The local player's avatar as others will see it: shop items only if this account owns them.
 function myAvatarProfile(){
@@ -1919,11 +1934,17 @@ function myAvatarProfile(){
   return Object.assign({}, Profile, {
     accessories: (Profile.accessories||[]).filter(id=>inv.has(id)),
     face: Profile.face && inv.has(Profile.face) ? Profile.face : null,
+    animPack: Profile.animPack && inv.has(Profile.animPack) ? Profile.animPack : null,
   });
 }
 function myAvatarNet(extra){
   const a = myAvatarProfile();
-  return Object.assign({ skin:a.skin, shirt:a.shirt, pants:a.pants, customSkin:Profile.customSkin||null, accessories:a.accessories, face:a.face }, extra||{});
+  return Object.assign({ skin:a.skin, shirt:a.shirt, pants:a.pants, customSkin:Profile.customSkin||null, accessories:a.accessories, face:a.face, animPack:a.animPack }, extra||{});
+}
+// A UGC body (a whole avatar someone made and sold in the shop) you own: where its model is.
+function ugcBodyUrl(id){
+  if(!/^ugc_\d+$/.test(id||'') || !Session.user || !(Session.user.inventory||[]).includes(id)) return null;
+  return (typeof netHttpBase==='function' ? netHttpBase() : '') + '/api/ugc/file/' + id + '.glb';
 }
 
 // ---- custom glTF skins — cosmetic replacements for the box-avatar rig ----
@@ -2197,11 +2218,13 @@ function attachAdminSkin(rig){ attachSkin(rig, 'admin'); }
 function syncSkinPose(rig, t, opts){
   const p = rig.customSkinPivots;
   if(p){
-    if(p.head) p.head.rotation.x = rig.headPivot.rotation.x;
-    if(p.leftArm){ p.leftArm.rotation.x = rig.leftArm.rotation.x; p.leftArm.rotation.z = rig.leftArm.rotation.z || 0; }
-    if(p.rightArm){ p.rightArm.rotation.x = rig.rightArm.rotation.x; p.rightArm.rotation.z = rig.rightArm.rotation.z || 0; }
-    if(p.leftLeg) p.leftLeg.rotation.x = rig.leftLeg.rotation.x;
-    if(p.rightLeg) p.rightLeg.rotation.x = rig.rightLeg.rotation.x;
+    // turns/tilts (animation packs) go on top of each joint's own resting y/z
+    const rest = (o)=> o.userData.nbRest || (o.userData.nbRest = { y:o.rotation.y, z:o.rotation.z });
+    if(p.head){ const r = rest(p.head); p.head.rotation.x = rig.headPivot.rotation.x; p.head.rotation.y = r.y + rig.headPivot.rotation.y; p.head.rotation.z = r.z + rig.headPivot.rotation.z; }
+    if(p.leftArm){ const r = rest(p.leftArm); p.leftArm.rotation.x = rig.leftArm.rotation.x; p.leftArm.rotation.z = rig.leftArm.rotation.z || 0; p.leftArm.rotation.y = r.y + rig.leftArm.rotation.y; }
+    if(p.rightArm){ const r = rest(p.rightArm); p.rightArm.rotation.x = rig.rightArm.rotation.x; p.rightArm.rotation.z = rig.rightArm.rotation.z || 0; p.rightArm.rotation.y = r.y + rig.rightArm.rotation.y; }
+    if(p.leftLeg){ const r = rest(p.leftLeg); p.leftLeg.rotation.x = rig.leftLeg.rotation.x; p.leftLeg.rotation.z = r.z + rig.leftLeg.rotation.z; }
+    if(p.rightLeg){ const r = rest(p.rightLeg); p.rightLeg.rotation.x = rig.rightLeg.rotation.x; p.rightLeg.rotation.z = r.z + rig.rightLeg.rotation.z; }
     if(rig.customSkinMesh && rig.customSkinBaseY !== undefined){
       // Mirror the torso's little up/down bob so walking/dancing doesn't look flat-footed.
       rig.customSkinMesh.position.y = rig.customSkinBaseY + (rig.torso.position.y - (RIG.legH + RIG.torsoH/2));
@@ -2259,6 +2282,16 @@ function trySetPersonalSkin(name){
     syncProfileToNet();
     return { ok:true, message:'👤 Wearing your uploaded avatar' };
   }
+  // a UGC body from the Avatar Shop that you own
+  if(/^ugc_\d+$/.test(name)){
+    const url = ugcBodyUrl(name);
+    if(!url) return { ok:false, message:'🛍️ Get that body in the Avatar Shop first' };
+    Profile.customSkin = name;
+    saveLocal('nb_profile', Profile);
+    if(App.player && App.player.rig) attachUploadedAvatar(App.player.rig, url);
+    syncProfileToNet();
+    return { ok:true, message:'👤 Wearing your new body' };
+  }
   if(!SKIN_REGISTRY[name]){
     return { ok:false, message:'No skin named "'+name+'" — try: ' + Object.keys(SKIN_REGISTRY).join(', ') + ', or default' };
   }
@@ -2278,7 +2311,7 @@ function trySetPersonalSkin(name){
 // (AnimationTrack — rbx/animate.js puts back last frame's script pose first, then adds this frame's).
 function animateLocalAvatar(p, moving){
   if(window.NeoAnimate) NeoAnimate.unapply(p.rig);
-  animateAvatar(p.rig, App.clockT, { speedFactor: moving?1:0, jumping: !p.grounded, emote: App.emote });
+  animateAvatar(p.rig, App.clockT, { speedFactor: moving?1:0, jumping: !p.grounded, falling: !p.grounded && !!p.vel && p.vel.y < -2, emote: App.emote });
   const sa = window.NeoScript && NeoScript.anims ? NeoScript.anims() : null;
   if(sa) NeoAnimate.apply(p.rig, sa, moving || !p.grounded);
 }
@@ -2287,9 +2320,12 @@ function animateAvatar(rig, t, opts){
   const speed = opts.speedFactor || 0;   // 0..1 how fast moving
   const jumping = !!opts.jumping;
   const emote = opts.emote;              // {type, startedAt} or null
+  if(rig._liftBase && window.NeoAnimPacks) NeoAnimPacks.lift(rig, 0); // a pack may lift the body; back down first
 
   if(emote){
     const et = (t - emote.startedAt);
+    // emotes start from a neutral pose (an animation pack may have turned the head or legs)
+    [rig.headPivot, rig.leftArm, rig.rightArm, rig.leftLeg, rig.rightLeg].forEach(o=>{ if(o) o.rotation.set(0,0,0); });
     if(emote.type === 'wave'){
       rig.rightArm.rotation.x = -2.4;
       rig.rightArm.rotation.z = Math.sin(et*10)*0.5;
@@ -2314,8 +2350,14 @@ function animateAvatar(rig, t, opts){
     return;
   }
 
-  rig.headPivot.rotation.x = 0;
-  rig.leftArm.rotation.z = 0; rig.rightArm.rotation.z = 0;
+  // an equipped animation pack (Ninja, Robot…) does idle / walk / jump / fall its own way
+  if(rig.animPack && window.NeoAnimPacks && NeoAnimPacks.pose(rig, t, speed, jumping, !!opts.falling)){
+    syncSkinPose(rig, t, opts);
+    return;
+  }
+  rig.headPivot.rotation.set(0,0,0);
+  rig.leftArm.rotation.set(0,0,0); rig.rightArm.rotation.set(0,0,0);
+  rig.leftLeg.rotation.set(0,0,0); rig.rightLeg.rotation.set(0,0,0);
   if(jumping){
     // classic blocky jump/fall pose: both arms straight up, legs together
     rig.leftArm.rotation.x = -2.95; rig.rightArm.rotation.x = -2.95;
@@ -3576,6 +3618,7 @@ netOn('voice_speaking', (peerId, speaking)=>{
 // tampered Profile.customSkin==='admin' could show the exclusive look without real admin auth.
 function applyEquippedSkin(rig){
   if(Profile.customSkin === 'uploaded' && Session.user && Session.user.avatarUrl) attachUploadedAvatar(rig, Session.user.avatarUrl);
+  else if(ugcBodyUrl(Profile.customSkin)) attachUploadedAvatar(rig, ugcBodyUrl(Profile.customSkin));
   else if(Profile.customSkin && Profile.customSkin !== 'admin' && Profile.customSkin !== 'uploaded') attachSkin(rig, Profile.customSkin);
   else if(Admin.isAdmin) attachAdminSkin(rig);
 }
@@ -3593,7 +3636,7 @@ function spawnLocalAvatar(scene, pos){
 }
 
 function spawnRemoteAvatar(peerId, presence){
-  const prof = { skin:presence.skin||SKIN_TONES[1], shirt:presence.shirt||OUTFIT_COLORS[0], pants:presence.pants||TRIM_COLORS[0], accessories:presence.accessories||[], face:presence.face||null };
+  const prof = { skin:presence.skin||SKIN_TONES[1], shirt:presence.shirt||OUTFIT_COLORS[0], pants:presence.pants||TRIM_COLORS[0], accessories:presence.accessories||[], face:presence.face||null, animPack:presence.animPack||null };
   const rig = buildAvatar(prof);
   App.scene.add(rig.group);
   const label = makeNameSprite(presence.name||'Player');
@@ -3605,7 +3648,8 @@ function spawnRemoteAvatar(peerId, presence){
   // server-verified presence.isAdmin flag can do that. 'uploaded' avatars are similarly
   // server-attached (uploadedAvatarUrl only ever gets set by the server from that peer's real
   // account — see the 'hello' handler in server.js), so it's just as trustworthy as the name.
-  if(presence.customSkin === 'uploaded' && presence.uploadedAvatarUrl) attachUploadedAvatar(rig, presence.uploadedAvatarUrl);
+  // (a UGC body works the same way: the server puts its model in uploadedAvatarUrl after checking they own it)
+  if((presence.customSkin === 'uploaded' || /^ugc_\d+$/.test(presence.customSkin||'')) && presence.uploadedAvatarUrl) attachUploadedAvatar(rig, presence.uploadedAvatarUrl);
   else if(presence.customSkin && presence.customSkin !== 'admin' && presence.customSkin !== 'uploaded') attachSkin(rig, presence.customSkin);
   else if(presence.isAdmin) attachAdminSkin(rig);
   // Small mic icon that floats above the nameplate, shown only while the server tells us this
@@ -3718,7 +3762,12 @@ function syncRemotePeers(dt){
       seen.add(p.id);
       const av2 = (p.avatar)||{};
       let av = App.remoteAvatars[p.id];
-      if(!av){ av = App.remoteAvatars[p.id] = spawnRemoteAvatar(p.id, { skin:av2.skin, shirt:av2.shirt, pants:av2.pants, customSkin:av2.customSkin, uploadedAvatarUrl:av2.uploadedAvatarUrl, accessories:av2.accessories, face:av2.face, name:p.name, x:p.x, y:p.y, z:p.z, ry:p.ry, isAdmin:p.isAdmin }); }
+      // they changed their look (new item, pack, body…): build them again
+      if(av && (av._src !== av2 || av._admin !== !!p.isAdmin)){
+        if(av._sig !== JSON.stringify(av2) + '|' + !!p.isAdmin){ App.scene.remove(av.rig.group); disposeObj(av.rig.group); delete App.remoteAvatars[p.id]; av = null; }
+        else { av._src = av2; av._admin = !!p.isAdmin; }
+      }
+      if(!av){ av = App.remoteAvatars[p.id] = spawnRemoteAvatar(p.id, { skin:av2.skin, shirt:av2.shirt, pants:av2.pants, customSkin:av2.customSkin, uploadedAvatarUrl:av2.uploadedAvatarUrl, accessories:av2.accessories, face:av2.face, animPack:av2.animPack, name:p.name, x:p.x, y:p.y, z:p.z, ry:p.ry, isAdmin:p.isAdmin }); av._sig = JSON.stringify(av2) + '|' + !!p.isAdmin; av._src = av2; av._admin = !!p.isAdmin; }
       av.target.set(p.x||0, p.y||0, p.z||0);
       av.yaw = p.ry||0;
       av._name = p.name || 'Player';
@@ -3746,11 +3795,16 @@ function syncRemotePeers(dt){
     let ang = av.yaw - av.rig.group.rotation.y;
     ang = Math.atan2(Math.sin(ang), Math.cos(ang));
     av.rig.group.rotation.y += ang * Math.min(1, dt*10);
-    const moving = av.rig.group.position.distanceTo(av.target) > 0.05;
+    const flat = Math.hypot(av.rig.group.position.x - av.target.x, av.rig.group.position.z - av.target.z);
+    const moving = flat > 0.05 || av.rig.group.position.distanceTo(av.target) > 0.05;
+    // up in the air: their height keeps changing (their own device sends where they are)
+    const dy = av.target.y - (av._lastY === undefined ? av.target.y : av._lastY); av._lastY = av.target.y;
+    av._airT = Math.abs(dy) > 0.02 ? 0.25 : Math.max(0, (av._airT||0) - dt);
+    av._fall = dy < -0.02 ? true : dy > 0.02 ? false : av._fall;
     // animations their game's scripts are playing on them (sent by their own device)
     const pa = usingNet && Net.peers[id] ? Net.peers[id].scriptAnims : null;
     if(window.NeoAnimate){ NeoAnimate.unapply(av.rig); if(pa) NeoAnimate.step(pa, dt); }
-    animateAvatar(av.rig, App.clockT, { speedFactor: moving?0.8:0, jumping:false, emote: av.emote });
+    animateAvatar(av.rig, App.clockT, { speedFactor: flat > 0.05 ? 0.8 : 0, jumping: av._airT > 0, falling: av._airT > 0 && !!av._fall, emote: av.emote });
     if(pa) NeoAnimate.apply(av.rig, pa, moving);
   });
   renderPlayerList();
@@ -4847,6 +4901,11 @@ function initAccountUI(){
     if(!file || !Session.user) return;
     if(!/\.glb$/i.test(file.name)){ uploadStatus.textContent = 'Only .glb files are supported.'; return; }
     if(file.size > 20*1024*1024){ uploadStatus.textContent = 'That file is over the 20MB limit.'; return; }
+    // the setup window asks where the neck, shoulders and hips are, so it walks and emotes (rbx/ugc.js)
+    if(window.NeoUGC){
+      NeoUGC.openUploader({ mode:'avatar', file, onDone: ()=>{ uploadStatus.textContent = '✅ Uploaded — you\'re wearing it!'; buildLockerCatalog(); refreshLockerPreview(); } });
+      return;
+    }
     uploadStatus.textContent = 'Uploading…';
     try{
       const form = new FormData();
@@ -7075,6 +7134,8 @@ document.addEventListener('DOMContentLoaded', async ()=>{
 </script>
 <script src="rbx/hud.js"></script>
 <script src="rbx/animate.js"></script>
+<script src="rbx/animpacks.js"></script>
+<script src="rbx/ugc.js"></script>
 <script src="rbx/vr.js"></script>
 <script src="rbx/neoscript.js"></script>
 <script src="rbx/codeeditor.js"></script>

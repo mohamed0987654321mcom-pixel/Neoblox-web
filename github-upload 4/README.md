@@ -7,13 +7,27 @@
   Visited + search), a page for every experience with a big Play button, thumbs up/down,
   visits and active players.
 - **Avatar** — blocky characters with a smiley face, body colors, your owned items, the
-  Ender skin or your own uploaded `.glb`. An upload with empty joint nodes named `Head`,
-  `LeftArm`, `RightArm`, `LeftLeg` and `RightLeg` (at the neck, shoulders and hips, facing +Z)
-  walks, jumps and does every emote and script animation like the built-in avatar; any other
-  model plays its own baked clip or a gentle bob. Jointed uploads keep their own one-sided
-  faces, so Roblox-style inside-out outlines look right.
+  Ender skin or your own uploaded `.glb`. Uploading opens a setup window that asks **where the
+  joints are**: tap the neck, both shoulders and both hips on the model (good guesses are
+  filled in, "Color the parts" shows the cut, "Test it" walks, waves and jumps the real file).
+  The model is cut into head / arms / legs / torso around those points and saved with empty
+  joint nodes named `Head`, `LeftArm`, `RightArm`, `LeftLeg` and `RightLeg`, so it walks,
+  jumps and does every emote, animation pack and script animation like the built-in avatar.
+  A model that already has those joints (facing +Z) is kept as it is. Jointed uploads keep
+  their own one-sided faces, so Roblox-style inside-out outlines look right.
 - **Avatar Shop** — hats, faces, glasses, backpacks, capes and wings bought with tokens.
   Tokens come from **Quests** (new accounts get a 50-token welcome gift).
+- **Animation packs** — Toy, Zombie, Cartoony, Robot, Stylish, Ninja, Superhero and
+  Levitation, in the Avatar Shop. Each changes how you idle, walk, jump and fall, on any body
+  (classic, skins, uploads, UGC bodies); wear one from Avatar → Accessories. Everyone sees
+  the pack you wear (the server checks you own it). Emotes still play over a pack.
+- **UGC** — players make avatar items and sell them in the Avatar Shop: Create → **Make UGC**
+  → hat or hair / face item / back item / full body → upload a `.glb` → place it (accessories:
+  size, up/down, forward/back, left/right, turn on your own avatar; bodies: the joint setup
+  above) → name and price (0 = free). Buyers pay tokens and the creator earns 70%. Creators
+  change the price, take items off sale or delete unsold ones from Create; an admin can take
+  any item down for everyone (🗑 in the shop). Only real, self-contained `.glb` files are
+  accepted (no links to outside files), up to 15 MB, 30 items per account.
 - **Experiences** — Neoblox Lobby (the Fortnite-style hub), Sky Rush (a checkpoint obby),
   Thunder Battle, and every world people publish. In-game: menu (Players / Settings /
   Help, Reset Character, Leave), chat with bubble chat, a player list with leaderstats,
@@ -389,7 +403,8 @@ Without it, nobody can become admin. Change it any time you think it may have le
 Everything the server keeps lives in `data/` (created automatically): published worlds
 (`worlds.json`), accounts with tokens, quests and Avatar Shop items (`users.json`),
 uploaded avatars (`avatars/`), uploaded pictures (`images/` + `images.json`), players' game
-saves (`saves/`), paid items with who owns what (`market.json`) and game stats — visits and
+saves (`saves/`), paid items with who owns what (`market.json`), UGC items (`ugc.json` +
+`ugc/`) and game stats — visits and
 thumbs up/down (`gamestats.json`). Put `data/`
 on a persistent volume (a Railway Volume) or it resets on every redeploy.
 
@@ -405,11 +420,15 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
   NeoStudio's editor (`studio.js/css`), its script editor (`codeeditor.js/css`) and the
   scripting runtime (`neoscript.js` + `neoscript-runtime.js`), the picture picker
   (`pictures.js/css`), paid items — the buy window and 🛒 Paid Items (`market.js/css`) — and
-  the avatar animation player (`animate.js`) and VR for the Meta Quest browser (`vr.js`).
+  the avatar animation player (`animate.js`), animation packs (`animpacks.js`), UGC and the
+  avatar upload window with the joint setup (`ugc.js/css`) and VR for the Meta Quest browser
+  (`vr.js`).
 - `public/vendor/quickjs/` — the QuickJS engine (WebAssembly) that runs scripts.
 - `public/vendor/xr-controllers/` — the Meta Quest controller models VR shows while you use a menu.
 - `accounts.js` — accounts, tokens, quests and the Avatar Shop catalog.
 - `market.js` — paid items in games (game passes, developer products, receipts, earnings).
+- `ugc.js` — UGC items: uploads (with the `.glb` check), the shop list, buying, creator
+  controls and admin take-downs.
 - `test/api.test.js` — server checks (`npm test`).
 
 ## Credits
@@ -422,3 +441,5 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
   player character model.
 - `public/vendor/xr-controllers/` are the Meta Quest controller models from the WebXR Input
   Profiles assets (© Amazon, MIT-licensed — see its `LICENSE.md`), with their textures removed.
+- `public/vendor/GLTFLoader.js` and `public/vendor/GLTFExporter.js` are from three.js r128
+  (© three.js authors, MIT-licensed).

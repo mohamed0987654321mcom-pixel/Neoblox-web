@@ -14,6 +14,7 @@ const express = require('express');
 const multer = require('multer');
 const { WebSocketServer } = require('ws');
 const accounts = require('./accounts');
+const { checkGlb } = require('./ugc');
 
 const PORT = process.env.PORT || 8080;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -68,6 +69,19 @@ app.get('/api/worlds', (req, res) => {
   res.json(list.slice(0, limit));
 });
 
+// Only the avatar fields the game actually uses, each a short plain value — anything else a
+// client puts in its avatar is dropped before it's passed on to other players.
+function cleanAvatar(a){
+  a = a && typeof a === 'object' ? a : {};
+  const str = (v, n, re) => typeof v === 'string' && v.length <= n && (!re || re.test(v)) ? v : null;
+  return {
+    skin: str(a.skin, 24), shirt: str(a.shirt, 24), pants: str(a.pants, 24),
+    customSkin: str(a.customSkin, 40, /^[a-z0-9_]+$/i),
+    accessories: Array.isArray(a.accessories) ? a.accessories.filter(x => str(x, 40, /^[a-z0-9_]+$/i)).slice(0, 12) : [],
+    face: str(a.face, 40, /^[a-z0-9_]+$/i),
+    animPack: str(a.animPack, 40, /^[a-z0-9_]+$/i),
+  };
+}
 function optionalUser(req){
   const h = req.headers.authorization || '';
   return h.startsWith('Bearer ') ? accounts.userForToken(h.slice(7)) : null;
@@ -214,6 +228,10 @@ app.post('/api/avatar', requireAuth, (req, res) => {
   avatarUpload(req, res, (err) => {
     if(err) return res.status(400).json({ error: err.message || 'Upload failed.' });
     if(!req.file) return res.status(400).json({ error: 'No file received.' });
+    // a real, self-contained .glb only (same check as UGC items)
+    let bad = null;
+    try{ bad = checkGlb(fs.readFileSync(req.file.path)); }catch(e){ bad = 'Upload failed.'; }
+    if(bad){ try{ fs.unlinkSync(req.file.path); }catch(e){} req.authedUser.avatarFile = null; accounts.markDirty(); return res.status(400).json({ error: bad }); }
     req.authedUser.avatarFile = req.file.filename;
     accounts.noteAvatarUpload(req.authedUser);
     accounts.markDirty(); accounts.saveNow();
@@ -384,6 +402,9 @@ require('./market')(app, {
   worldById: (id) => worlds.find(w => w.id === id) || null,
   imageExists: (id) => isImageId(id) && imageById.has(id),
 });
+
+// ---- UGC: avatar items players make and sell in the Avatar Shop — ugc.js ----
+const ugc = require('./ugc')(app, { accounts, requireAuth, optionalUser, DATA_DIR, isAdminPassword });
 
 app.get('/healthz', (req, res) => res.json({ ok: true, players: players.size, parties: parties.size }));
 
@@ -680,12 +701,16 @@ wss.on('connection', (ws) => {
           player.userId = null;
           player.name = String(msg.name || 'Player').slice(0, 24);
         }
-        const avatarIn = msg.avatar || {};
-        player.avatar = Object.assign({}, avatarIn, authedUser
-          ? { uploadedAvatarUrl: accounts.avatarUrlOf(authedUser) }
-          : {});
-        // shop accessories/faces show only if this account really owns them (guests own none)
-        Object.assign(player.avatar, accounts.ownedCosmetics(authedUser, avatarIn));
+        const avatarIn = cleanAvatar(msg.avatar);
+        // the model URL always comes from the server: your own upload, or a UGC body you own
+        player.avatar = Object.assign({}, avatarIn, { uploadedAvatarUrl: authedUser ? accounts.avatarUrlOf(authedUser) : null });
+        if(/^ugc_\d+$/.test(avatarIn.customSkin || '')){
+          const ok = authedUser && accounts.ownsItem(authedUser, avatarIn.customSkin) && ugc.kindOf(avatarIn.customSkin) === 'body';
+          if(ok) player.avatar.uploadedAvatarUrl = ugc.modelUrl(avatarIn.customSkin);
+          else player.avatar.customSkin = null;
+        }
+        // shop accessories/faces/animation packs show only if this account really owns them (guests own none)
+        Object.assign(player.avatar, accounts.ownedCosmetics(authedUser, avatarIn, ugc.kindOf));
         broadcastAll({ t:'player_join', id, name:player.name, avatar:player.avatar, world:player.world, isAdmin:player.isAdmin }, id);
         break;
       }

@@ -1,5 +1,5 @@
 // Server checks for Neoblox: accounts + quests, Avatar Shop, game stats (visits / votes / playing),
-// world ownership, only-owned cosmetics, and in-experience state relay.
+// world ownership, only-owned cosmetics, in-experience state relay, animation packs and UGC.
 // Run: npm test   (starts its own server on a spare port with a throwaway data folder)
 const assert = require('node:assert/strict');
 const path = require('path');
@@ -13,7 +13,7 @@ const BASE = 'http://localhost:' + PORT;
 const ROOT = path.join(__dirname, '..');
 // run a copy of the app in a temp folder so the real ./data is never touched
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'neoblox-test-'));
-for(const f of ['server.js','accounts.js','market.js','package.json']) fs.copyFileSync(path.join(ROOT, f), path.join(TMP, f));
+for(const f of ['server.js','accounts.js','market.js','ugc.js','package.json']) fs.copyFileSync(path.join(ROOT, f), path.join(TMP, f));
 fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(TMP, 'node_modules'), 'dir');
 fs.mkdirSync(path.join(TMP, 'public'));
 
@@ -34,6 +34,31 @@ function wsClient(){
   });
 }
 const wait = (ms)=> new Promise(r=>setTimeout(r, ms));
+// a tiny real .glb (one triangle); opts.uri makes its buffer point at an outside file
+function makeGlb(opts){
+  opts = opts || {};
+  const bin = Buffer.alloc(36); [0,0,0, 1,0,0, 0,1,0].forEach((v, i)=> bin.writeFloatLE(v, i*4));
+  const json = { asset:{ version:'2.0' }, scene:0, scenes:[{ nodes:[0] }], nodes:[{ mesh:0, name:'Thing' }],
+    meshes:[{ primitives:[{ attributes:{ POSITION:0 } }] }],
+    accessors:[{ bufferView:0, componentType:5126, count:3, type:'VEC3', min:[0,0,0], max:[1,1,0] }],
+    bufferViews:[{ buffer:0, byteOffset:0, byteLength:36 }], buffers:[Object.assign({ byteLength:36 }, opts.uri ? { uri: opts.uri } : {})] };
+  let js = Buffer.from(JSON.stringify(json)); if(js.length % 4) js = Buffer.concat([js, Buffer.alloc(4 - js.length % 4, 0x20)]);
+  const total = 12 + 8 + js.length + (opts.uri ? 0 : 8 + bin.length);
+  const head = Buffer.alloc(12); head.writeUInt32LE(0x46546C67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(total, 8);
+  const jh = Buffer.alloc(8); jh.writeUInt32LE(js.length, 0); jh.writeUInt32LE(0x4E4F534A, 4);
+  const parts = [head, jh, js];
+  if(!opts.uri){ const bh = Buffer.alloc(8); bh.writeUInt32LE(bin.length, 0); bh.writeUInt32LE(0x004E4942, 4); parts.push(bh, bin); }
+  return Buffer.concat(parts);
+}
+const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082', 'hex');
+async function ugcUpload(token, fields, glb, png){
+  const fd = new FormData();
+  for(const [k, v] of Object.entries(fields || {})) fd.append(k, typeof v === 'string' ? v : JSON.stringify(v));
+  if(glb) fd.append('model', new Blob([glb], { type:'model/gltf-binary' }), 'item.glb');
+  if(png !== null) fd.append('thumb', new Blob([png || PNG], { type:'image/png' }), 'thumb.png');
+  const r = await fetch(BASE + '/api/ugc', { method:'POST', headers: token ? { authorization:'Bearer ' + token } : {}, body: fd });
+  return { status: r.status, data: await r.json().catch(()=>null) };
+}
 
 (async ()=>{
   const srv = spawn(process.execPath, ['server.js'], { cwd: TMP, env: Object.assign({}, process.env, { PORT: String(PORT), ADMIN_PASSWORD: 'test-admin-secret-42', UNLIMITED_TOKENS: 'RichKid1, someoneelse' }), stdio: 'ignore' });
@@ -386,6 +411,112 @@ const wait = (ms)=> new Promise(r=>setTimeout(r, ms));
       // kept on disk
       const disk = JSON.parse(fs.readFileSync(path.join(TMP, 'data', 'market.json'), 'utf8'));
       assert.ok(disk.items.length === 3 && disk.owned[buyer.user.id].includes(vip.id));
+    });
+    await check('animation packs: sold in the shop, shown on you only when you own them', async ()=>{
+      const packs = (await api('GET', '/api/shop')).data.filter(i => i.kind === 'anim');
+      assert.ok(packs.length >= 8 && packs.every(p => /^anim_/.test(p.id) && p.price > 0));
+      const rich = (await api('POST', '/api/auth/login', { username:'richkid1', password:'secret123' })).data;
+      assert.equal((await api('POST', '/api/shop/buy/anim_ninja', null, rich.token)).status, 200);
+      const a = await wsClient(), b = await wsClient();
+      a.send({ t:'hello', session: rich.token, avatar:{ animPack:'anim_ninja', accessories:['anim_ninja'] } });
+      b.send({ t:'hello', session: token, avatar:{ animPack:'anim_robot' } }); // shopper1 doesn't own it
+      await wait(300);
+      const joinA = b.inbox.find(m => m.t==='player_join' && m.name==='richkid1');
+      assert.equal(joinA.avatar.animPack, 'anim_ninja');
+      assert.deepEqual(joinA.avatar.accessories, []);       // a pack isn't something you wear on your head
+      const joinB = a.inbox.find(m => m.t==='player_join' && m.name==='shopper1');
+      assert.equal(joinB.avatar.animPack, null);
+      a.ws.close(); b.ws.close();
+    });
+    await check('only real, self-contained .glb files and safe avatar fields get through', async ()=>{
+      const maker = (await api('POST', '/api/auth/register', { username:'ugcmaker', password:'secret123' })).data;
+      const bad = async (fields, glb, png, re)=>{ const r = await ugcUpload(maker.token, fields, glb, png); assert.equal(r.status, 400, JSON.stringify(r.data)); assert.match(r.data.error, re); };
+      await bad({ kind:'hat', name:'X', price:'5' }, Buffer.from('not a glb at all, just text here!!'), undefined, /isn't a \.glb/);
+      await bad({ kind:'hat', name:'X', price:'5' }, makeGlb({ uri:'https://evil.example/x.bin' }), undefined, /outside files/);
+      await bad({ kind:'hat', name:'X', price:'5' }, makeGlb(), Buffer.from('nope'), /picture/);
+      await bad({ kind:'sword', name:'X', price:'5' }, makeGlb(), undefined, /Pick what it is/);
+      await bad({ kind:'hat', name:'  ', price:'5' }, makeGlb(), undefined, /name/);
+      await bad({ kind:'hat', name:'X', price:'-3' }, makeGlb(), undefined, /Prices/);
+      assert.equal((await ugcUpload(null, { kind:'hat', name:'X', price:'5' }, makeGlb())).status, 401);
+      // your own avatar upload gets the same .glb check
+      const fd = new FormData(); fd.append('model', new Blob([makeGlb({ uri:'http://x/y.bin' })]), 'a.glb');
+      const r = await fetch(BASE + '/api/avatar', { method:'POST', headers:{ authorization:'Bearer ' + maker.token }, body: fd });
+      assert.equal(r.status, 400);
+      // a guest can't point other players at any model they like
+      const a = await wsClient(), b = await wsClient();
+      a.send({ t:'hello', name:'sneaky', avatar:{ customSkin:'uploaded', uploadedAvatarUrl:'https://evil.example/x.glb', junk:'x'.repeat(5000) } });
+      b.send({ t:'hello', name:'watcher' });
+      await wait(300);
+      const join = b.inbox.find(m => m.t==='player_join' && m.name==='sneaky');
+      assert.equal(join.avatar.uploadedAvatarUrl, null);
+      assert.equal(join.avatar.junk, undefined);
+      a.ws.close(); b.ws.close();
+    });
+    await check('UGC: upload, shop, buy (creator earns 70%), free items, wearing, off sale, delete', async ()=>{
+      const maker = (await api('POST', '/api/auth/login', { username:'ugcmaker', password:'secret123' })).data;
+      const fit = { s:0.6, x:0, y:0.4, z:0, ry:0.5, extra:'dropped' };
+      const hat = await ugcUpload(maker.token, { kind:'hat', name:'Cool <b>Hat</b>', price:'30', fit }, makeGlb());
+      assert.equal(hat.status, 200, JSON.stringify(hat.data));
+      assert.equal(hat.data.item.name, 'Cool bHat/b');
+      assert.deepEqual(hat.data.item.fit, { s:0.6, x:0, y:0.4, z:0, ry:0.5 });
+      assert.ok(hat.data.user.inventory.includes(hat.data.item.id));   // the creator owns it
+      const body = (await ugcUpload(maker.token, { kind:'body', name:'Robo Body', price:'0' }, makeGlb())).data.item;
+      assert.equal(body.fit, null);
+      const list = (await api('GET', '/api/ugc')).data;
+      assert.deepEqual(list.map(i => i.name), ['Cool bHat/b', 'Robo Body']);
+      const glb = await fetch(BASE + list[0].model);
+      assert.equal(glb.status, 200); assert.equal(glb.headers.get('content-type'), 'model/gltf-binary');
+      assert.equal((await fetch(BASE + list[0].thumb)).headers.get('content-type'), 'image/png');
+      assert.equal((await fetch(BASE + '/api/ugc/file/ugc_999.glb')).status, 404);
+      assert.equal((await fetch(BASE + '/api/ugc/file/..%2Fusers.json')).status, 404);
+      // a buyer with 50 tokens (welcome gift)
+      const buyer = (await api('POST', '/api/auth/register', { username:'buyer9', password:'secret123' })).data;
+      await api('POST', '/api/quests/welcome/claim', null, buyer.token);
+      const bought = await api('POST', '/api/ugc/' + hat.data.item.id + '/buy', null, buyer.token);
+      assert.equal(bought.status, 200);
+      assert.equal(bought.data.user.tokens, 20);
+      assert.equal((await api('POST', '/api/ugc/' + hat.data.item.id + '/buy', null, buyer.token)).status, 400); // already own it
+      const got = await api('POST', '/api/ugc/' + body.id + '/buy', null, buyer.token);  // free
+      assert.equal(got.data.user.tokens, 20);
+      const mine = (await api('GET', '/api/ugc/mine', null, maker.token)).data;
+      const h = mine.find(i => i.id === hat.data.item.id);
+      assert.equal(h.sales, 1); assert.equal(h.earned, 21);
+      assert.equal((await api('GET', '/api/me', null, maker.token)).data.user.tokens, 21);
+      // wearing: owned UGC accessories show; a UGC body becomes the model others load
+      const a = await wsClient(), b = await wsClient();
+      a.send({ t:'hello', session: buyer.token, avatar:{ customSkin: body.id, accessories:[hat.data.item.id, 'ugc_999'] } });
+      b.send({ t:'hello', session: token, avatar:{ customSkin: body.id, accessories:[hat.data.item.id] } }); // shopper1 owns neither
+      await wait(300);
+      const ja = b.inbox.find(m => m.t==='player_join' && m.name==='buyer9');
+      assert.deepEqual(ja.avatar.accessories, [hat.data.item.id]);
+      assert.equal(ja.avatar.customSkin, body.id);
+      assert.equal(ja.avatar.uploadedAvatarUrl, '/api/ugc/file/' + body.id + '.glb');
+      const jb = a.inbox.find(m => m.t==='player_join' && m.name==='shopper1');
+      assert.deepEqual(jb.avatar.accessories, []); assert.equal(jb.avatar.customSkin, null);
+      a.ws.close(); b.ws.close();
+      // creator controls: only the creator; off sale stops buying, owners keep it
+      assert.equal((await api('PUT', '/api/ugc/' + hat.data.item.id, { price:5 }, buyer.token)).status, 403);
+      assert.equal((await api('PUT', '/api/ugc/' + hat.data.item.id, { onSale:false, price:45 }, maker.token)).data.item.price, 45);
+      const third = (await api('POST', '/api/auth/register', { username:'third9', password:'secret123' })).data;
+      assert.match((await api('POST', '/api/ugc/' + hat.data.item.id + '/buy', null, third.token)).data.error, /off sale/);
+      // delete: not once people own it (unless an admin takes it down)
+      assert.equal((await api('DELETE', '/api/ugc/' + hat.data.item.id, null, maker.token)).status, 400);
+      const solo = (await ugcUpload(maker.token, { kind:'back', name:'Wings', price:'10', fit:{ s:0.8 } }, makeGlb())).data.item;
+      assert.equal((await api('DELETE', '/api/ugc/' + solo.id, null, buyer.token)).status, 403);
+      assert.equal((await api('DELETE', '/api/ugc/' + solo.id, null, maker.token)).status, 200);
+      const td = await fetch(BASE + '/api/ugc/' + hat.data.item.id, { method:'DELETE', headers:{ 'x-admin-password':'test-admin-secret-42' } });
+      assert.equal(td.status, 200);
+      assert.equal((await fetch(BASE + '/api/ugc/file/' + hat.data.item.id + '.glb')).status, 404);
+      assert.deepEqual((await api('GET', '/api/ugc')).data.map(i => i.id), [body.id]);
+      const c = await wsClient(), d = await wsClient();
+      c.send({ t:'hello', session: buyer.token, avatar:{ accessories:[hat.data.item.id] } });
+      d.send({ t:'hello', name:'w2' });
+      await wait(300);
+      assert.deepEqual(d.inbox.find(m => m.t==='player_join' && m.name==='buyer9').avatar.accessories, []); // taken down: gone for everyone
+      c.ws.close(); d.ws.close();
+      // kept on disk
+      const disk = JSON.parse(fs.readFileSync(path.join(TMP, 'data', 'ugc.json'), 'utf8'));
+      assert.deepEqual(disk.items.map(i => i.id), [body.id]);
     });
     console.log('\nALL ' + passed + ' NEOBLOX SERVER CHECKS PASSED');
   }catch(err){

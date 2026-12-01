@@ -59,9 +59,18 @@
       stats = {}; list.forEach(s=>{ stats[s.key] = s; });
     }catch(e){}
   }
-  async function loadShop(){
-    try{ const r = await fetch(netHttpBase()+'/api/shop'); if(r.ok) shop = await r.json(); }catch(e){}
+  // the Avatar Shop: Neoblox's own items (hats, faces, animation packs…) plus everyone's UGC
+  let shopBase = [];
+  function ugcShopItem(i){
+    return { id:i.id, name:i.name, kind:i.kind, price:i.price, ugc:true, onSale:i.onSale, creatorId:i.creatorId, creatorName:i.creatorName, thumb: netHttpBase()+i.thumb, createdAt:i.createdAt };
   }
+  async function loadShop(){
+    try{ const r = await fetch(netHttpBase()+'/api/shop'); if(r.ok) shopBase = await r.json(); }catch(e){}
+    let ugc = [];
+    if(window.NeoUGC){ try{ ugc = await NeoUGC.load(true); }catch(e){} }
+    shop = shopBase.concat(ugc.slice().sort((a,b)=> (b.createdAt||0) - (a.createdAt||0)).map(ugcShopItem));
+  }
+  NH.refreshShop = async function(){ await loadShop(); render(); };
   NH.refresh = async function(){
     await Promise.all([loadCommunity(), loadStats(), shop.length ? null : loadShop()]);
     render();
@@ -231,6 +240,11 @@
     if(skin){
       if(SkinTemplates[skin]) attachSkin(rig, skin);
       else { pending = true; ensureSkinLoaded(skin, ()=>{ Object.keys(headCache).forEach(k=>{ if(k.indexOf('"'+skin+'"')>=0) delete headCache[k]; }); scheduleRender(); }); }
+    }
+    const ugcIds = (prof.accessories||[]).filter(id=> /^ugc_\d+$/.test(id));
+    if(ugcIds.length && window.NeoUGC && !ugcIds.every(id=> NeoUGC.isReady(id))){
+      pending = true;
+      NeoUGC.prefetch(ugcIds).then(()=>{ Object.keys(headCache).forEach(k=>{ if(ugcIds.some(id=> k.indexOf('"'+id+'"')>=0)) delete headCache[k]; }); scheduleRender(); });
     }
     scene.add(rig.group);
     scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 0.95));
@@ -489,8 +503,31 @@
     previewCtx.camera.updateProjectionMatrix();
   }
   function itemPic(item){
+    if(item.ugc) return item.thumb;
+    if(item.kind==='anim') return packPic(item);
     const prof = { skin:'#d9b08c', shirt:'#6c757d', pants:'#495057', accessories: item.kind==='face' ? [] : [item.id], face: item.kind==='face' ? item.id : null };
     return headshotFor(prof, item);
+  }
+  // an animation pack's picture: a whole avatar in the pack's walk (or jump) pose
+  function packPic(item){
+    if(itemPicCache[item.id]) return itemPicCache[item.id];
+    const R = thumbRenderer(); R.setSize(160, 160, false);
+    const scene = new THREE.Scene();
+    const rig = buildAvatar({ skin:'#d9b08c', shirt:'#4dabf7', pants:'#2a3350', accessories:[], animPack:item.id });
+    rig.group.rotation.y = 0.5;
+    const jumpy = item.id==='anim_superhero' || item.id==='anim_levitation';
+    animateAvatar(rig, 1.15, jumpy ? { speedFactor:0, jumping:true } : { speedFactor:1 });
+    scene.add(rig.group);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 0.95));
+    const d = new THREE.DirectionalLight(0xffffff, 0.55); d.position.set(2, 4, 5); scene.add(d);
+    const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20);
+    cam.position.set(0, 1.2, 5.8); cam.lookAt(0, 1.02, 0);
+    R.setClearColor(0x000000, 0);
+    R.render(scene, cam);
+    const url = R.domElement.toDataURL('image/png');
+    disposeObj(scene);
+    itemPicCache[item.id] = url;
+    return url;
   }
   const itemPicCache = {};
   function headshotFor(prof, item){
@@ -512,8 +549,26 @@
     return url;
   }
   function owned(id){ return !!(Session.user && (Session.user.inventory||[]).includes(id)); }
-  function wearing(item){ return item.kind==='face' ? Profile.face===item.id : (Profile.accessories||[]).includes(item.id); }
+  function wearing(item){
+    if(item.kind==='face') return Profile.face===item.id;
+    if(item.kind==='anim') return Profile.animPack===item.id;
+    if(item.kind==='body') return Profile.customSkin===item.id;
+    return (Profile.accessories||[]).includes(item.id);
+  }
   function setWear(item, on){
+    // an animation pack works on any body; a UGC body is worn like a character
+    if(item.kind==='anim'){
+      Profile.animPack = on ? item.id : null;
+      saveLocal('nb_profile', Profile);
+      if(App.player && App.player.rig) App.player.rig.animPack = on ? item.id : null;
+      onProfileVisualChange(); syncProfileToNet(); render();
+      return;
+    }
+    if(item.kind==='body'){
+      const r = trySetPersonalSkin(on ? item.id : 'default'); showToast(r.message);
+      onProfileVisualChange(); render();
+      return;
+    }
     if(on && Profile.customSkin && Profile.customSkin!=='admin'){
       trySetPersonalSkin('default');
       H_flash('Switched to the Classic body so your items show.');
@@ -539,27 +594,36 @@
   function itemCard(item, ctx){
     const own = owned(item.id), wear = own && wearing(item);
     let btn;
-    if(!own) btn = `<button class="nh-buy" data-buy="${esc(item.id)}">Buy</button>`;
+    if(!own) btn = `<button class="nh-buy" data-buy="${esc(item.id)}">${item.price ? 'Buy' : 'Get'}</button>`;
     else btn = `<button class="nh-buy ${wear?'off':'wear'}" data-wear="${esc(item.id)}">${wear?'Take off':'Wear'}</button>`;
-    return `<div class="nh-item${wear?' on':''}">${wear?'<span class="wearing">Wearing</span>':''}
+    const tag = item.ugc ? '<span class="ugc-tag">UGC</span>' : item.kind==='anim' ? '<span class="pack-tag">ANIMATION</span>' : '';
+    const by = item.ugc ? `<div class="by">by @${esc(item.creatorName||'someone')}</div>` : '';
+    const del = item.ugc && typeof Admin!=='undefined' && Admin.isAdmin ? `<button class="nh-del" data-takedown="${esc(item.id)}">🗑 Take down</button>` : '';
+    return `<div class="nh-item${wear?' on':''}">${wear?'<span class="wearing">Wearing</span>':''}${tag}
       <div class="pic"><img alt="" src="${itemPic(item)}"></div>
-      <div class="nm" title="${esc(item.name)}">${esc(item.name)}</div>
-      <div class="pr${own?' owned':''}">${own ? '✓ Owned' : COIN+' '+fmt(item.price)}</div>${btn}</div>`;
+      <div class="nm" title="${esc(item.name)}">${esc(item.name)}</div>${by}
+      <div class="pr${own?' owned':''}">${own ? '✓ Owned' : item.price ? COIN+' '+fmt(item.price) : 'Free'}</div>${btn}${del}</div>`;
   }
   function wireItems(root){
     $$('[data-buy]', root).forEach(b=> b.addEventListener('click', ()=> buy(b.dataset.buy, b)));
     $$('[data-wear]', root).forEach(b=> b.addEventListener('click', ()=>{ const it = shop.find(s=>s.id===b.dataset.wear); if(it) setWear(it, !wearing(it)); }));
+    $$('[data-takedown]', root).forEach(b=> b.addEventListener('click', async ()=>{
+      const it = shop.find(s=>s.id===b.dataset.takedown); if(!it) return;
+      if(!confirm('Take down "' + it.name + '" for everyone? This can\'t be undone.')) return;
+      try{ await NeoUGC.remove(it.id); showToast('🗑 Taken down'); await NH.refreshShop(); }
+      catch(e){ showToast(e.message || 'Couldn\'t take it down'); }
+    }));
   }
   async function buy(id, btn){
     const item = shop.find(s=>s.id===id); if(!item) return;
     if(!Session.user){ openLogin('register', 'Sign up to buy items — new accounts get a 50-token welcome gift!'); return; }
-    if((Session.user.tokens||0) < item.price){ showToast('Not enough tokens — finish quests to earn more!'); go('quests'); return; }
-    if(!(await confirmBuy(item))) return;
+    if(!Session.user.unlimited && (Session.user.tokens||0) < item.price && !(item.ugc && item.creatorId===Session.user.id)){ showToast('Not enough tokens — finish quests to earn more!'); go('quests'); return; }
+    if(item.price && !(await confirmBuy(item))) return;
     if(btn) btn.disabled = true;
     try{
-      const data = await apiFetch('/api/shop/buy/'+encodeURIComponent(id), { method:'POST' });
+      const data = item.ugc ? await NeoUGC.buy(item.id) : await apiFetch('/api/shop/buy/'+encodeURIComponent(id), { method:'POST' });
       Session.user = data.user;
-      showToast('🛍️ You bought '+item.name+'!');
+      showToast((item.price ? '🛍️ You bought ' : '🎁 You got ')+item.name+'!');
       setWear(item, true);
       refreshAccountUI();
     }catch(e){ showToast(e.message || 'Could not buy that right now'); if(btn) btn.disabled = false; }
@@ -588,17 +652,21 @@
     $$('#nhShopChips .nh-chip').forEach(c=> c.classList.toggle('on', c.dataset.kind===shopKind));
     const grid = $('#nhShopGrid');
     if(!shop.length){ grid.innerHTML = '<div class="nh-empty">The Avatar Shop needs the Neoblox server — it\'s offline right now.</div>'; return; }
-    const list = shop.filter(i=> shopKind==='all' || i.kind===shopKind).filter(i=> !search || i.name.toLowerCase().includes(search));
+    const list = shop.filter(i=> !i.ugc || i.onSale)
+      .filter(i=> shopKind==='all' || (shopKind==='ugc' ? i.ugc : i.kind===shopKind))
+      .filter(i=> !search || (i.name+' '+(i.creatorName||'')).toLowerCase().includes(search));
     grid.innerHTML = list.map(i=>itemCard(i)).join('');
     wireItems(grid);
   }
   function renderAccPane(){
     const pane = $('#nhAccPane');
-    const mine = shop.filter(i=>owned(i.id));
+    const mine = shop.filter(i=>owned(i.id) && i.kind!=='body');
     if(!Session.user){ pane.innerHTML = '<div class="nh-note"><b>Log in</b> to wear items from the Avatar Shop.</div><button class="nh-cta green" id="nhAccLogin">Log In</button>'; $('#nhAccLogin').addEventListener('click', ()=>openLogin('login')); return; }
     if(!mine.length){ pane.innerHTML = '<div class="nh-note">You don\'t own any items yet. Visit the <b>Avatar Shop</b> to get hats, faces and gear.</div><button class="nh-cta green" id="nhToShop">Go to the Avatar Shop</button>'; $('#nhToShop').addEventListener('click', ()=>go('shop')); return; }
-    pane.innerHTML = (Profile.customSkin && Profile.customSkin!=='admin' ? '<div class="nh-note">Items show on the <b>Classic</b> body — wearing one switches you to it.</div>' : '') +
-      '<div class="nh-items">' + mine.map(i=>itemCard(i)).join('') + '</div>';
+    const packs = mine.filter(i=> i.kind==='anim'), gear = mine.filter(i=> i.kind!=='anim');
+    pane.innerHTML = (Profile.customSkin && Profile.customSkin!=='admin' && gear.length ? '<div class="nh-note">Items show on the <b>Classic</b> body — wearing one switches you to it. Animation packs work on every body.</div>' : '') +
+      (packs.length ? '<h2 style="font-size:17px;">Animations</h2><div class="nh-items">' + packs.map(i=>itemCard(i)).join('') + '</div>' : '') +
+      (gear.length ? (packs.length ? '<h2 style="font-size:17px;">Items</h2>' : '') + '<div class="nh-items">' + gear.map(i=>itemCard(i)).join('') + '</div>' : '');
     wireItems(pane);
   }
   function renderCharPane(){
@@ -608,10 +676,11 @@
                   { id:'ender', name:'Ender', pic: headshot({ skin:'#000', shirt:'#000', pants:'#000', customSkin:'ender' }, 160) }];
     if(Admin && Admin.isAdmin) opts.push({ id:'admin', name:'Admin', pic: headshot({ skin:'#000', shirt:'#000', pants:'#000', customSkin:'admin' }, 160) });
     if(Session.user && Session.user.avatarUrl) opts.push({ id:'uploaded', name:'My upload', emoji:'📦' });
+    shop.filter(i=> i.kind==='body' && owned(i.id)).forEach(i=> opts.push({ id:i.id, name:i.name, pic:i.thumb }));
     pane.innerHTML = '<div class="nh-items">' + opts.map(o=>`<div class="nh-item${cur===o.id?' on':''}" data-skin="${o.id}">${cur===o.id?'<span class="wearing">Wearing</span>':''}
         <div class="pic">${o.pic ? `<img alt="" src="${o.pic}">` : o.emoji}</div><div class="nm">${esc(o.name)}</div></div>`).join('') + '</div>' +
       '<h2 style="font-size:17px;">Upload your own 3D avatar</h2>' +
-      (Session.user ? '<div class="nh-note">Upload a <b>.glb</b> model (up to 20 MB) and wear it everywhere in Neoblox.</div><input type="file" id="nhGlb" accept=".glb" hidden><button class="nh-upload" id="nhGlbBtn">📦 Upload .glb</button> <span class="sub" id="nhGlbStatus"></span>'
+      (Session.user ? '<div class="nh-note">Upload a <b>.glb</b> model (up to 20 MB) and wear it everywhere in Neoblox. You\'ll show where its neck, shoulders and hips are so it walks and emotes.</div><input type="file" id="nhGlb" accept=".glb" hidden><button class="nh-upload" id="nhGlbBtn">📦 Upload .glb</button> <span class="sub" id="nhGlbStatus"></span>'
                     : '<div class="nh-note"><b>Log in</b> to upload your own 3D avatar.</div>');
     $$('[data-skin]', pane).forEach(el=> el.addEventListener('click', ()=>{
       const r = trySetPersonalSkin(el.dataset.skin); showToast(r.message);
@@ -626,6 +695,7 @@
         if(!f) return;
         if(!/\.glb$/i.test(f.name)){ status.textContent = 'Only .glb files are supported.'; return; }
         if(f.size > 20*1024*1024){ status.textContent = 'That file is over 20 MB.'; return; }
+        if(window.NeoUGC){ NeoUGC.openUploader({ mode:'avatar', file:f, onDone: ()=> render() }); return; }
         status.textContent = 'Uploading…';
         try{
           const form = new FormData(); form.append('model', f);
@@ -676,6 +746,36 @@
     const mine = community.filter(g=> g.authorId===Profile.id);
     $('#nhMyGames').innerHTML = mine.length ? mine.map(tileHtml).join('') : '<div class="nh-empty">Nothing published yet — hit Start Creating and build your first experience!</div>';
     wireTiles($('#nhMyGames'));
+    renderMyUgc();
+  }
+  // UGC: make avatar items for the Avatar Shop, and look after the ones you made
+  async function renderMyUgc(){
+    const box = $('#nhMyUgc'); if(!box) return;
+    if(!Session.user){ box.innerHTML = '<div class="nh-note"><b>Log in</b> to make UGC items.</div>'; return; }
+    let list = [];
+    try{ list = await NeoUGC.mine(); }catch(e){ box.innerHTML = '<div class="nh-empty">UGC needs the Neoblox server — it\'s offline right now.</div>'; return; }
+    if(page!=='create') return;
+    box.innerHTML = list.length ? list.map(i=> `<div class="nh-ugc-row">
+        <img alt="" src="${netHttpBase()+i.thumb}">
+        <div class="tx"><b>${esc(i.name)}</b><small>${esc((NeoUGC.KINDS[i.kind]||{}).label||i.kind)} · ${i.price ? COIN+' '+fmt(i.price) : 'Free'} · ${fmt(i.sales)} sold · earned ${COIN} ${fmt(i.earned)}${i.onSale ? '' : ' · <b>off sale</b>'}</small></div>
+        <button data-ugc-price="${esc(i.id)}">Price</button>
+        <button data-ugc-sale="${esc(i.id)}">${i.onSale ? 'Off sale' : 'On sale'}</button>
+        ${i.sales ? '' : `<button data-ugc-del="${esc(i.id)}">Delete</button>`}
+      </div>`).join('') : '<div class="nh-empty">No UGC yet — hit <b>Make UGC</b> to upload a hat, face item, back item or a whole body.</div>';
+    const byId = (id)=> list.find(i=> i.id===id);
+    $$('[data-ugc-price]', box).forEach(b=> b.addEventListener('click', async ()=>{
+      const it = byId(b.dataset.ugcPrice); const v = prompt('New price in tokens for "'+it.name+'" (0 = free):', String(it.price));
+      if(v===null) return;
+      try{ await NeoUGC.update(it.id, { price: Number(v) }); showToast('Price updated'); await loadShop(); renderMyUgc(); }catch(e){ showToast(e.message); }
+    }));
+    $$('[data-ugc-sale]', box).forEach(b=> b.addEventListener('click', async ()=>{
+      const it = byId(b.dataset.ugcSale);
+      try{ await NeoUGC.update(it.id, { onSale: !it.onSale }); showToast(it.onSale ? 'Taken off sale' : 'Back on sale'); await loadShop(); renderMyUgc(); }catch(e){ showToast(e.message); }
+    }));
+    $$('[data-ugc-del]', box).forEach(b=> b.addEventListener('click', async ()=>{
+      const it = byId(b.dataset.ugcDel); if(!confirm('Delete "'+it.name+'"?')) return;
+      try{ await NeoUGC.remove(it.id); showToast('Deleted'); await loadShop(); renderMyUgc(); }catch(e){ showToast(e.message); }
+    }));
   }
 
   // ------------------------------------------------------------------ login modal
@@ -715,6 +815,8 @@
     $('#nhPartyLink').addEventListener('click', ()=>{ const d = $('#partyDock'); if(d) d.click(); });
     $('#nhSideMe').addEventListener('click', ()=> go('avatar'));
     $('#nhStartCreating').addEventListener('click', ()=> launch(()=> goToStudio()));
+    const mu = $('#nhMakeUgc');
+    if(mu) mu.addEventListener('click', ()=>{ if(!window.NeoUGC) return; if(!Session.user){ openLogin('register', 'Sign up to make UGC items'); return; } NeoUGC.openUploader({ mode:'ugc', onDone: ()=>{ go('shop'); } }); });
     $('#nhLoginClose').addEventListener('click', ()=>{ $('#nhLoginModal').hidden = true; });
     $('#nhLoginModal').addEventListener('click', (e)=>{ if(e.target.id==='nhLoginModal') e.currentTarget.hidden = true; });
     $$('#nhSortChips .nh-chip').forEach(c=> c.addEventListener('click', ()=>{ sortMode = c.dataset.sort; renderDiscover(); }));
