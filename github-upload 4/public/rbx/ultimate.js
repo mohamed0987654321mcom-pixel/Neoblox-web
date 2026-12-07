@@ -762,9 +762,8 @@
     const slopeF = w.gx * fx + w.gz * fz, slopeS = w.gx * fz - w.gz * fx;
     r.mesh.position.set(r.x, w.y - 0.05 + Math.abs(r.speed) / BOAT_MAX * 0.18, r.z);
     r.mesh.rotation.set(-Math.atan(slopeF) * 0.9 - Math.abs(r.speed) / BOAT_MAX * 0.07, r.yaw, Math.atan(slopeS) * 0.9 + steer * r.speed / BOAT_MAX * 0.12);
-    // the wake
-    r.foamT -= dt;
-    if(Math.abs(r.speed) > 3 && r.foamT <= 0){ r.foamT = 0.07; foam(r.x - fx * 3, r.z - fz * 3, Math.abs(r.speed) / BOAT_MAX); }
+    // the wake, bow spray, prop wash, slams and turns (rbx/ultimate-fx.js)
+    if(NU.Splash) NU.Splash.boat('me', r.x, r.mesh.position.y, r.z, r.yaw, r.speed, dt, { mine: true });
     engineSound(0.35 + Math.abs(r.speed) / BOAT_MAX * 0.65, 48 + Math.abs(r.speed) * 3.2);
     if(ui){ $('#nuSpd').textContent = Math.round(Math.abs(r.speed) * 1.3); $('#nuSpdU').textContent = 'knots'; $('#nuDriveMsg').textContent = r.auto && target ? 'Auto-driving to ' + (target.kind === 'hub' ? 'Avenue Island' : target.name) : (target ? 'T: auto-drive' : 'W/S · A/D'); }
   }
@@ -790,7 +789,14 @@
     r.mesh.position.set(x, y - 0.05, z);
     r.mesh.rotation.set(-r.pitch, r.yaw, Math.sin(t * 0.9) * 0.05 * sm(0.1, 0.3, s) * (1 - sm(0.7, 0.9, s)));
     if(r.mesh.userData.prop) r.mesh.userData.prop.rotation.z += dt * 45;
-    if(alt < 0.4 && r.speed > 4){ r.foamT = (r.foamT || 0) - dt; if(r.foamT <= 0){ r.foamT = 0.06; foam(x, z, 0.7); } }
+    // on the water: spray off the floats; touching down: a big sheet of it
+    if(alt < 0.4 && r.speed > 4){
+      if(NU.Splash){
+        NU.Splash.skim('me-plane', x, z, r.yaw, r.speed, dt);
+        if(r.inAir && s > 0.5){ for(const sd of [-1, 1]) NU.Splash.burst(x + Math.cos(r.yaw) * sd * 1.4, z - Math.sin(r.yaw) * sd * 1.4, { n: 40, out: [1, 4], up: [2, 5], r: 0.8, size: [0.06, 0.13], vx: Math.sin(r.yaw) * r.speed * 0.3, vz: Math.cos(r.yaw) * r.speed * 0.3, mist: 6, mistSize: 1.5 }); NU.Splash.sound(0.7, x, z); }
+      }
+      r.inAir = false;
+    } else if(alt > 1) r.inAir = true;
     engineSound(0.6 + 0.4 * sm(0.03, 0.2, s), 70 + r.speed * 1.6);
     if(ui){ $('#nuSpd').textContent = Math.round(r.speed * 1.9); $('#nuSpdU').textContent = 'km/h'; $('#nuDriveMsg').textContent = '✈️ ' + (r.dest.kind === 'hub' ? 'Avenue Island' : r.dest.name) + ' · ' + Math.max(0, Math.ceil(r.dur * (1 - s))) + 's'; $('#nuAuto').hidden = true; $('#nuExit').hidden = true; }
     if(s >= 1){
@@ -806,11 +812,11 @@
     return true;
   }
   function foam(x, z, k){
-    if(!foamGeo){ foamGeo = new THREE.CircleGeometry(1, 16); foamGeo.rotateX(-Math.PI/2); foamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false }); }
+    if(!foamGeo){ foamGeo = new THREE.PlaneGeometry(2, 2); foamGeo.rotateX(-Math.PI/2); foamMat = new THREE.MeshBasicMaterial({ map: NU.Splash ? NU.Splash.foamTex() : null, color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); }
     let f = foams.find(o=> !o.alive);
     if(!f){ if(foams.length >= 70) return; f = { m: new THREE.Mesh(foamGeo, foamMat.clone()) }; f.m.renderOrder = 2; foams.push(f); }
     if(!f.m.parent) App.scene.add(f.m);
-    f.alive = true; f.t = 0; f.k = k; f.x = x; f.z = z;
+    f.alive = true; f.t = 0; f.k = k; f.x = x; f.z = z; f.m.rotation.y = Math.random() * Math.PI * 2;
   }
   NU._foam = (x, z, k)=> foam(x, z, k);
   function tickFoam(dt, t){
@@ -820,10 +826,10 @@
       const life = 2.2;
       if(f.t > life){ f.alive = false; f.m.visible = false; return; }
       f.m.visible = true;
-      const s = 0.6 + f.t * 1.6 * (0.5 + f.k);
+      const s = 0.5 + f.t * 1.1 * (0.4 + f.k);
       f.m.scale.set(s, 1, s);
       f.m.position.set(f.x, W.waveAt(f.x, f.z, t).y + 0.06, f.z);
-      f.m.material.opacity = 0.55 * (1 - f.t / life) * (0.4 + f.k * 0.6);
+      f.m.material.opacity = 0.75 * Math.pow(1 - f.t / life, 1.5) * (0.3 + f.k * 0.7);
     });
     for(let i = planesLeaving.length - 1; i >= 0; i--){
       const pl = planesLeaving[i]; pl.t += dt;
@@ -842,6 +848,18 @@
   }
   // what other players are riding: their boat / plane under them
   NU.remoteVehicle = function(av, anim){
+    // their splashes: wake and spray under their boat or seaplane, strokes when they swim
+    if(NU.Splash && W.ready() && av.rig){
+      const dt = Math.min(0.1, Math.max(0, App.clockT - (av._wkAt === undefined ? App.clockT : av._wkAt))), g = av.rig.group;
+      av._wkAt = App.clockT;
+      const sp = dt > 0 && av._wkX !== undefined ? Math.hypot(g.position.x - av._wkX, g.position.z - av._wkZ) / dt : 0;
+      av._wkX = g.position.x; av._wkZ = g.position.z;
+      av._wkSp = (av._wkSp || 0) * 0.85 + Math.min(sp, 80) * 0.15;
+      if(!av._wkId) av._wkId = 'peer-' + Math.random().toString(36).slice(2, 9);
+      if(anim === 'boat') NU.Splash.boat(av._wkId, g.position.x, g.position.y - 0.2, g.position.z, g.rotation.y, av._wkSp, dt);
+      else if(anim === 'plane'){ if(g.position.y - W.waveAt(g.position.x, g.position.z, App.clockT).y < 1.6 && av._wkSp > 4) NU.Splash.skim(av._wkId, g.position.x, g.position.z, g.rotation.y, av._wkSp, dt); }
+      else if(anim === 'swim') waterBody(av, g.position.x, g.position.z, g.rotation.y, av._wkSp > 0.5, true, dt);
+    }
     const want = anim === 'boat' || anim === 'plane' ? anim : null;
     const have = av._veh ? av._veh.userData.kind : null;
     if(want === have) return;
@@ -907,11 +925,42 @@
   };
 
   // the old lobby: if the event was reset while you were in the new one, etc.
+  // splashes from someone in the water: strokes in time with their arms, legs kicking, treading
+  // water, and little splashes with every step when wading
+  function waterBody(o, x, z, yaw, moving, swim, dt){
+    const S = NU.Splash; if(!S || !dt) return;
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    if(swim){
+      if(moving){
+        // the swim animation's arms (same clock): a hand goes in, in front, every half stroke
+        const cyc = Math.floor((App.clockT * 4.6 - Math.PI * 1.5 - 0.3) / Math.PI);
+        if(o._cyc !== undefined && cyc !== o._cyc){ const sd = (cyc % 2 === 0) ? 1 : -1; S.stroke(x + fx * 0.75 + rx * sd * 0.32, z + fz * 0.75 + rz * sd * 0.32, fx, fz, 1); }
+        o._cyc = cyc;
+        o._kick = (o._kick || 0) + dt; if(o._kick > 0.14){ o._kick = 0; S.kick(x - fx * 0.95, z - fz * 0.95, fx, fz); }
+      } else {
+        o._cyc = undefined;
+        o._tread = (o._tread || 0) + dt;
+        if(o._tread > 0.75){ o._tread = 0; const sd = Math.random() < 0.5 ? -1 : 1; S.burst(x + rx * sd * 0.5, z + rz * sd * 0.5, { n: 3, out: [0.1, 0.4], up: [0.4, 0.9], r: 0.1, size: [0.03, 0.05] }); }
+      }
+    } else if(moving){
+      o._step = (o._step || 0) + dt;
+      if(o._step > 0.3){ o._step = 0; S.burst(x + fx * 0.3, z + fz * 0.3, { n: 7, dir: Math.atan2(fx, fz), spread: 1.3, out: [0.3, 1.2], up: [0.8, 1.8], r: 0.2, size: [0.035, 0.075] }); S.sound(0.07, x, z); }
+    }
+  }
   NU.feet = function(p){
     const f = W.feet(p.pos.x, p.pos.z, App.clockT);
-    const was = !!p.swimming;
     p.swimming = f.swim;
-    if(f.swim && !was && p.vel && p.vel.y < -3) foam(p.pos.x, p.pos.z, 1);
+    const fdt = Math.min(0.1, Math.max(0, App.clockT - (p._feetAt === undefined ? App.clockT : p._feetAt))); p._feetAt = App.clockT;
+    // landing in the water from a jump or a fall: a big splash (bigger the harder you hit it)
+    const above = p.pos.y - f.y;
+    if(f.wet && p._inAir && above < 0.3 && p.vel && p.vel.y < -2.5){
+      if(NU.Splash) NU.Splash.jump(p.pos.x, p.pos.z, Math.min(1.3, -p.vel.y / 11) * (f.swim ? 1 : 0.55)); else foam(p.pos.x, p.pos.z, 1);
+    }
+    p._inAir = above > 0.45;
+    if(f.wet && fdt > 0){
+      const sp = p._spX !== undefined ? Math.hypot(p.pos.x - p._spX, p.pos.z - p._spZ) / fdt : 0; p._spX = p.pos.x; p._spZ = p.pos.z;
+      waterBody(p, p.pos.x, p.pos.z, p.rig ? p.rig.group.rotation.y : App.yaw, sp > 0.6, f.swim, fdt);
+    } else { p._spX = undefined; }
     // ripples around you while you swim or wade
     if(f.wet){
       const now = performance.now(), lp = p._ripLast || (p._ripLast = { x: p.pos.x, z: p.pos.z, at: 0 });

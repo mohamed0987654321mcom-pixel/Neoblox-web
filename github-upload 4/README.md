@@ -52,8 +52,12 @@
   over Thunder Battle, swaying grass and wildflowers that bend away from your feet, paving stones
   on the plaza and paths, and camera effects — HDR glow, sun glare with lens ghosts, a film-like
   highlight roll-off and colour grade. Seagulls circle overhead, dolphins leap out at sea, and you
-  hear surf on the beaches, wind on open water and gulls calling; swimming and wading leave
-  ripples. Settings → **Realistic Graphics** turns the camera effects and grass off for more speed.
+  hear surf on the beaches, wind on open water and gulls calling. **Splashes:** jump into the
+  sea for a crown of spray and a sploosh; every swimming stroke splashes in time with your arms
+  (kicks churn white water, wading kicks up drops); boats throw spray off the bow, white water
+  off the hull and prop, sheets of it when they slam a wave or carve a turn, and leave a real
+  V-shaped wake; seaplanes spray off their floats when they touch down; dolphins splash too —
+  for everyone, other players' boats and swimming included. Settings → **Realistic Graphics** turns the camera effects and grass off for more speed.
 - **Experiences** — Neoblox Lobby (the Fortnite-style hub), Sky Rush (a checkpoint obby),
   Thunder Battle, and every world people publish. In-game: menu (Players / Settings /
   Help, Reset Character, Leave), chat with bubble chat, a player list with leaderstats,
