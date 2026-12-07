@@ -406,6 +406,19 @@ require('./market')(app, {
 // ---- UGC: avatar items players make and sell in the Avatar Shop — ugc.js ----
 const ugc = require('./ugc')(app, { accounts, requireAuth, optionalUser, DATA_DIR, isAdminPassword });
 
+// ---- the Storm: a live lobby event, the same moment for everyone (public/rbx/ultimate.js) ----
+// An admin schedules it; at that moment every lobby sees the storm, and the zap turns Lobby Avenue
+// into Lobby Avenue Ultimate for good (phase 'done' after it). Kept in data/lobby_event.json.
+const LOBBY_EVENT_FILE = path.join(DATA_DIR, 'lobby_event.json');
+const LOBBY_EVENT_SHOW_MS = 60 * 1000; // after this long the show is over and the new lobby just is
+let lobbyEvent = (()=>{ try{ const e = JSON.parse(fs.readFileSync(LOBBY_EVENT_FILE, 'utf8')); return e && typeof e.phase === 'string' ? e : null; }catch(e){ return null; } })() || { phase:'idle', at:0 };
+function saveLobbyEvent(){ try{ fs.mkdirSync(DATA_DIR, { recursive:true }); fs.writeFileSync(LOBBY_EVENT_FILE, JSON.stringify(lobbyEvent)); }catch(e){ console.error('failed to save lobby_event.json', e); } }
+function lobbyEventMsg(){
+  if(lobbyEvent.phase === 'scheduled' && Date.now() > lobbyEvent.at + LOBBY_EVENT_SHOW_MS){ lobbyEvent = { phase:'done', at: lobbyEvent.at }; saveLobbyEvent(); }
+  return { t:'lobby_event', phase: lobbyEvent.phase, at: lobbyEvent.at, now: Date.now() };
+}
+app.get('/api/lobby-event', (req, res) => { const m = lobbyEventMsg(); res.json({ phase: m.phase, at: m.at, now: m.now }); });
+
 app.get('/healthz', (req, res) => res.json({ ok: true, players: players.size, parties: parties.size }));
 
 const server = http.createServer(app);
@@ -677,6 +690,7 @@ wss.on('connection', (ws) => {
     id,
     players: [...players.values()].filter(p=>p.id!==id).map(p=>({ id:p.id, name:p.name, avatar:p.avatar, x:p.x,y:p.y,z:p.z, ry:p.ry, anim:p.anim, world:p.world, isAdmin:p.isAdmin })),
     gvoiceMembers: globalVoiceRoster(),
+    lobbyEvent: lobbyEventMsg(),
   });
 
   ws.on('message', (raw) => {
@@ -716,7 +730,7 @@ wss.on('connection', (ws) => {
       }
       case 'presence': {
         player.x = +msg.x || 0; player.y = +msg.y || 0; player.z = +msg.z || 0;
-        player.ry = +msg.ry || 0; player.anim = msg.anim || 'idle';
+        player.ry = +msg.ry || 0; player.anim = typeof msg.anim === 'string' && msg.anim ? msg.anim.slice(0, 16) : 'idle';
         if(player.userId){
           const u = accounts.getUser(player.userId);
           if(u) accounts.noteMove(u, player.x, player.z);
@@ -755,6 +769,25 @@ wss.on('connection', (ws) => {
         } else {
           send(ws, { t:'admin_fail' });
         }
+        break;
+      }
+      case 'lobby_event_admin': {
+        // only a verified admin can schedule, skip or reset the Storm; everyone hears about it
+        if(!player.isAdmin) break;
+        const now = Date.now();
+        if(msg.action === 'schedule'){
+          const secs = Math.round(Number(msg.seconds));
+          if(!Number.isFinite(secs) || secs < 5 || secs > 7 * 24 * 3600) break;
+          lobbyEvent = { phase:'scheduled', at: now + secs * 1000 };
+          const when = secs < 90 ? secs + ' seconds' : Math.round(secs / 60) + ' minutes';
+          broadcastAll({ t:'chat', scope:'global', from:id, name:'Neoblox', text: '⚡ THE STORM is coming to Lobby Avenue in ' + when + '! Be in the lobby to see it.', ts: now });
+        } else if(msg.action === 'skip'){
+          lobbyEvent = { phase:'done', at: now - LOBBY_EVENT_SHOW_MS };
+        } else if(msg.action === 'reset'){
+          lobbyEvent = { phase:'idle', at: 0 };
+        } else break;
+        saveLobbyEvent();
+        broadcastAll(lobbyEventMsg());
         break;
       }
       case 'admin_kick': {

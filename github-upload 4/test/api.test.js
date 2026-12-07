@@ -1,5 +1,6 @@
 // Server checks for Neoblox: accounts + quests, Avatar Shop, game stats (visits / votes / playing),
-// world ownership, only-owned cosmetics, in-experience state relay, animation packs and UGC.
+// world ownership, only-owned cosmetics, in-experience state relay, animation packs, UGC and
+// the Storm lobby event.
 // Run: npm test   (starts its own server on a spare port with a throwaway data folder)
 const assert = require('node:assert/strict');
 const path = require('path');
@@ -517,6 +518,41 @@ async function ugcUpload(token, fields, glb, png){
       // kept on disk
       const disk = JSON.parse(fs.readFileSync(path.join(TMP, 'data', 'ugc.json'), 'utf8'));
       assert.deepEqual(disk.items.map(i => i.id), [body.id]);
+    });
+    await check('the Storm lobby event: only admins run it, everyone hears, it sticks', async ()=>{
+      assert.deepEqual(Object.assign({}, (await api('GET', '/api/lobby-event')).data, { now: 0 }), { phase:'idle', at:0, now:0 });
+      const a = await wsClient(), b = await wsClient();
+      await wait(150);
+      const welcome = b.inbox.find(m => m.t === 'welcome');
+      assert.equal(welcome.lobbyEvent.phase, 'idle'); assert.equal(typeof welcome.lobbyEvent.now, 'number');
+      a.send({ t:'hello', name:'boss' }); b.send({ t:'hello', name:'fan' });
+      b.send({ t:'lobby_event_admin', action:'schedule', seconds: 60 });       // not an admin: ignored
+      await wait(200);
+      assert.equal((await api('GET', '/api/lobby-event')).data.phase, 'idle');
+      a.send({ t:'admin_auth', pass:'test-admin-secret-42' });
+      await wait(150);
+      a.send({ t:'lobby_event_admin', action:'schedule', seconds: 2 });         // too soon: ignored
+      a.send({ t:'lobby_event_admin', action:'schedule', seconds: 600 });
+      await wait(250);
+      const ev = b.inbox.filter(m => m.t === 'lobby_event').pop();
+      assert.equal(ev.phase, 'scheduled'); assert.ok(Math.abs(ev.at - (Date.now() + 600000)) < 5000);
+      assert.ok(b.inbox.some(m => m.t === 'chat' && /THE STORM/.test(m.text) && /10 minutes/.test(m.text)));
+      a.send({ t:'lobby_event_admin', action:'skip' });
+      await wait(200);
+      assert.equal(b.inbox.filter(m => m.t === 'lobby_event').pop().phase, 'done');
+      assert.equal(JSON.parse(fs.readFileSync(path.join(TMP, 'data', 'lobby_event.json'), 'utf8')).phase, 'done');
+      // presence anims (swim / boat / plane) pass through, but short
+      a.send({ t:'presence', x:1, y:1, z:1, ry:0, anim:'boat'.repeat(20), world:'lobby' });
+      b.send({ t:'presence', x:2, y:1, z:2, ry:0, anim:'idle', world:'lobby' });
+      await wait(200);
+      a.send({ t:'presence', x:1, y:1, z:1, ry:0, anim:'boat'.repeat(20), world:'lobby' });
+      await wait(200);
+      const pr = b.inbox.filter(m => m.t === 'presence').pop();
+      assert.equal(pr.anim.length, 16);
+      a.send({ t:'lobby_event_admin', action:'reset' });
+      await wait(200);
+      assert.equal((await api('GET', '/api/lobby-event')).data.phase, 'idle');
+      a.ws.close(); b.ws.close();
     });
     console.log('\nALL ' + passed + ' NEOBLOX SERVER CHECKS PASSED');
   }catch(err){

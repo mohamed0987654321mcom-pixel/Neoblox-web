@@ -544,6 +544,7 @@
 <link rel="stylesheet" href="rbx/market.css">
 <link rel="stylesheet" href="rbx/flagday.css">
 <link rel="stylesheet" href="rbx/ugc.css">
+<link rel="stylesheet" href="rbx/ultimate.css">
 </head>
 <body>
 <div id="app">
@@ -1539,8 +1540,15 @@ function netHandleMessage(msg){
       delete Net.peers[msg.id];
       netEmit('peer_leave', msg.id);
       break;
+    case 'welcome':
+      if(msg.lobbyEvent && window.NeoUltimate) NeoUltimate.onEvent(msg.lobbyEvent);
+      break;
+    case 'lobby_event':
+      if(window.NeoUltimate) NeoUltimate.onEvent(msg);
+      break;
     case 'player_join_world': {
       const p = Net.peers[msg.id] || (Net.peers[msg.id] = { x:0,y:1,z:0, ry:0, anim:'idle' });
+      p.arrivedAt = Date.now(); // for the portal they step out of
       p.id = msg.id; p.name = msg.name; p.avatar = msg.avatar; p.world = msg.world; p.isAdmin = !!msg.isAdmin;
       if(msg.pstate) p.pstate = msg.pstate;
       p.scriptAnims = null; // a new game: whatever they were playing before is over
@@ -2311,7 +2319,7 @@ function trySetPersonalSkin(name){
 // (AnimationTrack — rbx/animate.js puts back last frame's script pose first, then adds this frame's).
 function animateLocalAvatar(p, moving){
   if(window.NeoAnimate) NeoAnimate.unapply(p.rig);
-  animateAvatar(p.rig, App.clockT, { speedFactor: moving?1:0, jumping: !p.grounded, falling: !p.grounded && !!p.vel && p.vel.y < -2, emote: App.emote });
+  animateAvatar(p.rig, App.clockT, { speedFactor: moving?1:0, jumping: !p.grounded, falling: !p.grounded && !!p.vel && p.vel.y < -2, emote: App.emote, pose: p.pose || (p.swimming && App.mode==='lobby' ? 'swim' : null) });
   const sa = window.NeoScript && NeoScript.anims ? NeoScript.anims() : null;
   if(sa) NeoAnimate.apply(p.rig, sa, moving || !p.grounded);
 }
@@ -2350,6 +2358,32 @@ function animateAvatar(rig, t, opts){
     return;
   }
 
+  // swimming (a slight forward lean, arms stroking, legs kicking) and sitting (boat, seaplane)
+  if(rig._swimLean && opts.pose !== 'swim'){ rig.group.rotation.x = 0; rig._swimLean = false; }
+  if(opts.pose === 'swim' || opts.pose === 'sit'){
+    [rig.headPivot, rig.leftArm, rig.rightArm, rig.leftLeg, rig.rightLeg].forEach(o=>{ if(o) o.rotation.set(0,0,0); });
+    rig.torso.position.y = RIG.legH + RIG.torsoH/2;
+    if(opts.pose === 'swim'){
+      if(rig.group.rotation.order !== 'YXZ') rig.group.rotation.order = 'YXZ';
+      rig.group.rotation.x = 0.3; rig._swimLean = true;
+      const w = t * (speed > 0.02 ? 4.6 : 2.2);
+      if(speed > 0.02){
+        rig.leftArm.rotation.set(-1.55 + Math.sin(w)*1.45, 0, -0.18);
+        rig.rightArm.rotation.set(-1.55 + Math.sin(w + Math.PI)*1.45, 0, 0.18);
+      } else {
+        rig.leftArm.rotation.set(-0.5, 0, -(0.85 + Math.sin(w)*0.35));
+        rig.rightArm.rotation.set(-0.5, 0, 0.85 + Math.sin(w)*0.35);
+      }
+      rig.leftLeg.rotation.x = Math.sin(w*1.8)*0.35; rig.rightLeg.rotation.x = -Math.sin(w*1.8)*0.35;
+      rig.headPivot.rotation.x = -0.3;
+      rig.torso.position.y += Math.sin(w*2)*0.02;
+    } else {
+      rig.leftLeg.rotation.x = -1.45; rig.rightLeg.rotation.x = -1.45;
+      rig.leftArm.rotation.set(-0.75, 0, 0.05); rig.rightArm.rotation.set(-0.75, 0, -0.05);
+    }
+    syncSkinPose(rig, t, opts);
+    return;
+  }
   // an equipped animation pack (Ninja, Robot…) does idle / walk / jump / fall its own way
   if(rig.animPack && window.NeoAnimPacks && NeoAnimPacks.pose(rig, t, speed, jumping, !!opts.falling)){
     syncSkinPose(rig, t, opts);
@@ -2675,6 +2709,7 @@ function disposeObj(obj){
 }
 
 function teardownScene(){
+  if(window.NeoUltimate && NeoUltimate.teardown) NeoUltimate.teardown();
   if(window.NeoScript) NeoScript.stop();
   if(App.scene){
     disposeObj(App.scene);
@@ -3052,6 +3087,8 @@ function makeBuilding(x, z, wallColor, roofColor, accentColor, label, opts){
 }
 
 function buildLobbyScene(){
+  // after the Storm event the lobby is Lobby Avenue Ultimate (rbx/ultimate.js + ultimate-world.js)
+  if(window.NeoUltimate && NeoUltimate.isUltimate && NeoUltimate.isUltimate()) return NeoUltimate.buildScene();
   teardownScene();
   const { scene } = newBaseScene('#8fd0ff','#eaf7ff', 0xd7f0ff, 90, {
     hemiSky:0xffffff, hemiGround:0x9fcf7a, hemiI:1.15,
@@ -3163,6 +3200,7 @@ function buildLobbyScene(){
 
 function refreshCommunityPortals(worldsArr){
   const scene = App.scene; if(!scene) return;
+  if(App.lobbyUltimate){ if(window.NeoUltimate) NeoUltimate.setCommunity(worldsArr); return; } // every game gets an island instead
   // clear old
   App.communityPortals.forEach(p=>{ scene.remove(p); disposeObj(p); });
   App.communityPortals = [];
@@ -3767,7 +3805,10 @@ function syncRemotePeers(dt){
         if(av._sig !== JSON.stringify(av2) + '|' + !!p.isAdmin){ App.scene.remove(av.rig.group); disposeObj(av.rig.group); delete App.remoteAvatars[p.id]; av = null; }
         else { av._src = av2; av._admin = !!p.isAdmin; }
       }
-      if(!av){ av = App.remoteAvatars[p.id] = spawnRemoteAvatar(p.id, { skin:av2.skin, shirt:av2.shirt, pants:av2.pants, customSkin:av2.customSkin, uploadedAvatarUrl:av2.uploadedAvatarUrl, accessories:av2.accessories, face:av2.face, animPack:av2.animPack, name:p.name, x:p.x, y:p.y, z:p.z, ry:p.ry, isAdmin:p.isAdmin }); av._sig = JSON.stringify(av2) + '|' + !!p.isAdmin; av._src = av2; av._admin = !!p.isAdmin; }
+      if(!av){
+        av = App.remoteAvatars[p.id] = spawnRemoteAvatar(p.id, { skin:av2.skin, shirt:av2.shirt, pants:av2.pants, customSkin:av2.customSkin, uploadedAvatarUrl:av2.uploadedAvatarUrl, accessories:av2.accessories, face:av2.face, animPack:av2.animPack, name:p.name, x:p.x, y:p.y, z:p.z, ry:p.ry, isAdmin:p.isAdmin }); av._sig = JSON.stringify(av2) + '|' + !!p.isAdmin; av._src = av2; av._admin = !!p.isAdmin;
+        if(App.mode==='lobby' && window.NeoUltimate) NeoUltimate.maybeArrive(av, p); // they just came in through a portal
+      }
       av.target.set(p.x||0, p.y||0, p.z||0);
       av.yaw = p.ry||0;
       av._name = p.name || 'Player';
@@ -3804,7 +3845,11 @@ function syncRemotePeers(dt){
     // animations their game's scripts are playing on them (sent by their own device)
     const pa = usingNet && Net.peers[id] ? Net.peers[id].scriptAnims : null;
     if(window.NeoAnimate){ NeoAnimate.unapply(av.rig); if(pa) NeoAnimate.step(pa, dt); }
-    animateAvatar(av.rig, App.clockT, { speedFactor: flat > 0.05 ? 0.8 : 0, jumping: av._airT > 0, falling: av._airT > 0 && !!av._fall, emote: av.emote });
+    // swimming / riding a boat or seaplane in the Ultimate lobby
+    const ranim = usingNet && Net.peers[id] && App.lobbyUltimate ? Net.peers[id].anim : null;
+    const rpose = ranim==='swim' ? 'swim' : (ranim==='boat' || ranim==='plane') ? 'sit' : null;
+    if(window.NeoUltimate && App.mode==='lobby') NeoUltimate.remoteVehicle(av, ranim);
+    animateAvatar(av.rig, App.clockT, { speedFactor: flat > 0.05 ? 0.8 : 0, jumping: av._airT > 0 && !rpose, falling: av._airT > 0 && !!av._fall, emote: av.emote, pose: rpose });
     if(pa) NeoAnimate.apply(av.rig, pa, moving);
   });
   renderPlayerList();
@@ -3832,7 +3877,7 @@ function sendPresence(){
   if(Net.connected){
     netSend({
       t:'presence', x:App.player.pos.x, y:App.player.pos.y, z:App.player.pos.z, ry:(App.player.rig ? App.player.rig.group.rotation.y : App.yaw),
-      anim: (App.emote&&App.emote.type) || 'idle', world: netWorldLabel(),
+      anim: (App.emote&&App.emote.type) || (window.NeoUltimate && NeoUltimate.netAnim && NeoUltimate.netAnim()) || 'idle', world: netWorldLabel(),
     });
   } else if(App.caps.room){
     App.caps.room.presence({
@@ -4038,7 +4083,7 @@ function columnTopAt(x,z,feetY){
 }
 
 function canEnterColumn(x,z,feetY){
-  if(App.mode==='lobby') return Math.hypot(x,z) < 23;
+  if(App.mode==='lobby') return App.lobbyUltimate ? NeoUltimate.World.canGo(x,z) : Math.hypot(x,z) < 23;
   const top = columnTopAt(x,z,feetY);
   // Battle's open field has no real ground blocks (see THUNDER_ARENA) — a real block (a POI
   // wall/tower/cover piece, or a player build) still blocks movement normally above; absent one,
@@ -4066,6 +4111,8 @@ function updateAvatarController(dt){
     updateBattleIntroPhase(dt);
     return;
   }
+  // Lobby Avenue Ultimate: driving a boat or riding a seaplane (rbx/ultimate.js)
+  if(App.mode==='lobby' && App.lobbyUltimate && NeoUltimate.controls(dt, p)) return;
   const forward = new THREE.Vector3(Math.sin(App.yaw),0,Math.cos(App.yaw));
   const right = new THREE.Vector3(Math.sin(App.yaw-Math.PI/2),0,Math.cos(App.yaw-Math.PI/2)); // screen-right (A/D used to be swapped)
   const mv = new THREE.Vector3();
@@ -4083,7 +4130,7 @@ function updateAvatarController(dt){
   // scripts can change these: Humanoid.WalkSpeed / JumpPower, workspace.Gravity, a velocity push,
   // and a moving part you're standing on carries you along with it
   const h = humActive() ? App.hum : null;
-  const speed = MOVE_SPEED * (h && h.walkMul !== undefined ? h.walkMul : 1);
+  const speed = MOVE_SPEED * (h && h.walkMul !== undefined ? h.walkMul : 1) * (App.lobbyUltimate && p.swimming ? 0.62 : 1);
   if(h && p.grounded && p.groundMesh && p.groundMesh.userData.carry){
     const c = p.groundMesh.userData.carry;
     if(c.x || c.z){ if(canEnterColumn(p.pos.x + c.x, p.pos.z, p.pos.y)) p.pos.x += c.x; if(canEnterColumn(p.pos.x, p.pos.z + c.z, p.pos.y)) p.pos.z += c.z; }
@@ -4110,7 +4157,8 @@ function updateAvatarController(dt){
   const battleFallback = Math.hypot(p.pos.x,p.pos.z) <= BATTLE_GROUND_R ? 1 : -999;
   const plateFallback = (humActive() && worldHasBaseplate() && insideBuildArea(p.pos)) ? 0 : -999;
   const colTop = App.mode==='lobby' ? null : columnTopAt(p.pos.x,p.pos.z,p.pos.y);
-  const groundY = App.mode==='lobby' ? 0 : (colTop ?? (App.mode==='battle' ? battleFallback : plateFallback));
+  // the Ultimate lobby has islands, beaches, piers and the sea (you swim in deep water)
+  const groundY = App.mode==='lobby' ? (App.lobbyUltimate ? NeoUltimate.feet(p) : 0) : (colTop ?? (App.mode==='battle' ? battleFallback : plateFallback));
   p.groundMesh = colTop !== null ? columnTopMesh : null;
   const wasAirborne = !p.grounded;
   if(p.pos.y <= groundY){
@@ -4174,6 +4222,7 @@ function updateAvatarController(dt){
     const dist = 5.6;
     const camPos = headPos.clone().sub(camDir.clone().multiplyScalar(dist));
     camPos.y = Math.max(camPos.y, p.pos.y + 0.35);
+    if(App.lobbyUltimate) camPos.y = Math.max(camPos.y, 0.8); // never under the sea
     App.camera.position.copy(camPos);
     App.camera.lookAt(headPos);
   }
@@ -4614,10 +4663,11 @@ function animate(){
 
   if(App.mode==='lobby'){
     if(App.lobbyBus){ App.lobbyBus.position.y = 13 + Math.sin(App.clockT*0.6)*0.6; App.lobbyBus.rotation.y += dt*0.05; }
-    App.portals.forEach(p=>{ p.rotation.y += dt*0.6; });
+    if(!App.lobbyUltimate) App.portals.forEach(p=>{ p.rotation.y += dt*0.6; });
     updateAvatarController(dt);
     updateBots(dt);
     syncRemotePeers(dt);
+    if(window.NeoUltimate) NeoUltimate.tick(dt); // the Storm event, the Ultimate lobby, arrivals through portals
   } else if(App.mode==='play'){
     if(App.markers.goal && App.markers.goal.userData.trophy){ const tr = App.markers.goal.userData.trophy; tr.rotation.y += dt*1.6; tr.position.y = 1.0 + Math.sin(App.clockT*2)*0.08; }
     if(window.NeoScript) NeoScript.step(dt);
@@ -4654,6 +4704,7 @@ function goToLobby(){
   App.bots = []; // no filler NPCs in the lobby — only real connected players show up
   showHudFor('lobby');
   refreshCommunityWorldsForLobby();
+  if(window.NeoUltimate) NeoUltimate.onEnterLobby(); // you arrive through a portal
 }
 
 function goToPlay(worldData, worldId){
@@ -6859,6 +6910,8 @@ function handleChatCommand(text){
     netSend({ t:'admin_auth', pass: arg });
     return true;
   }
+  // /event — the Storm (admin: /event 10 · start · skip · reset · preview); anyone: when is it?
+  if(t==='/event' || t.indexOf('/event ')===0){ if(window.NeoUltimate) return NeoUltimate.command(raw); return false; }
   if(t==='/kick' || t.indexOf('/kick ')===0){
     const name = raw.slice(5).trim();
     if(!Admin.isAdmin){ showToast('🔒 /kick is admin-only — use /admin <password> first'); return true; }
@@ -7136,6 +7189,8 @@ document.addEventListener('DOMContentLoaded', async ()=>{
 <script src="rbx/animate.js"></script>
 <script src="rbx/animpacks.js"></script>
 <script src="rbx/ugc.js"></script>
+<script src="rbx/ultimate-world.js"></script>
+<script src="rbx/ultimate.js"></script>
 <script src="rbx/vr.js"></script>
 <script src="rbx/neoscript.js"></script>
 <script src="rbx/codeeditor.js"></script>

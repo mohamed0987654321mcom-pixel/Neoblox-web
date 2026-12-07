@@ -28,6 +28,24 @@
   change the price, take items off sale or delete unsold ones from Create; an admin can take
   any item down for everyone (🗑 in the shop). Only real, self-contained `.glb` files are
   accepted (no links to outside files), up to 15 MB, 30 items per account.
+- **The Storm → Lobby Avenue Ultimate** — a live lobby event, the same moment for everyone.
+  An admin schedules it in chat: `/event 10` (in 10 minutes) or `/event start` (in 15 seconds);
+  everyone sees a countdown in the lobby, then storm clouds, rain, a giant vortex, lightning
+  all over the island, an energy column charging at the plaza — and one huge bolt ZAPS the
+  lobby. Out of the white flash comes **Lobby Avenue Ultimate**, and it stays that way (the
+  server remembers; people who join later get it straight away). `/event skip` jumps straight
+  to it, `/event reset` brings back the old lobby, `/event preview` shows it only on your own
+  device, `/event` says when it is.
+- **Lobby Avenue Ultimate** — a golden-hour sky and a real ocean (rolling waves, sky
+  reflections, sun glints, turquoise lagoons and surf at every beach). Avenue Island is the hub
+  (plaza, NEOBLOX sign, Locker, NeoStudio, a boat pier and a seaplane pier) and **every game has
+  its own island** with a glowing portal, its name, a picture of the game and a dock. A new UI:
+  glassy bars, an **Islands** panel (pick a game → directions: a glowing path on the water, a
+  light beam over the island, a compass with the distance, and a map you can tap), and three
+  ways to get there: drive a **motor boat** (W/S speed, A/D steer, E get off, T auto-drive —
+  it can drive itself to the island), catch a **seaplane** (a short flight that lands at the
+  island's dock), or **swim**. Walk into an island's portal to play. Everyone arrives in the
+  lobby through a portal; others see you swimming, boating and flying.
 - **Experiences** — Neoblox Lobby (the Fortnite-style hub), Sky Rush (a checkpoint obby),
   Thunder Battle, and every world people publish. In-game: menu (Players / Settings /
   Help, Reset Character, Leave), chat with bubble chat, a player list with leaderstats,
@@ -394,7 +412,7 @@ for your players, look into adding a TURN provider and add its `urls`/`username`
 ## Admin password
 
 There is no built-in admin password (the code is public, so one would be public too). Admin —
-kicking people, taking down pictures — only exists once you set **`ADMIN_PASSWORD`** (10+
+kicking people, taking down pictures and UGC, running the Storm event — only exists once you set **`ADMIN_PASSWORD`** (10+
 characters) as an environment variable on your host (Railway → your service → Variables).
 Without it, nobody can become admin. Change it any time you think it may have leaked.
 
@@ -404,7 +422,7 @@ Everything the server keeps lives in `data/` (created automatically): published 
 (`worlds.json`), accounts with tokens, quests and Avatar Shop items (`users.json`),
 uploaded avatars (`avatars/`), uploaded pictures (`images/` + `images.json`), players' game
 saves (`saves/`), paid items with who owns what (`market.json`), UGC items (`ugc.json` +
-`ugc/`) and game stats — visits and
+`ugc/`), the Storm event (`lobby_event.json`) and game stats — visits and
 thumbs up/down (`gamestats.json`). Put `data/`
 on a persistent volume (a Railway Volume) or it resets on every redeploy.
 
@@ -421,8 +439,9 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
   scripting runtime (`neoscript.js` + `neoscript-runtime.js`), the picture picker
   (`pictures.js/css`), paid items — the buy window and 🛒 Paid Items (`market.js/css`) — and
   the avatar animation player (`animate.js`), animation packs (`animpacks.js`), UGC and the
-  avatar upload window with the joint setup (`ugc.js/css`) and VR for the Meta Quest browser
-  (`vr.js`).
+  avatar upload window with the joint setup (`ugc.js/css`), Lobby Avenue Ultimate — the world
+  (`ultimate-world.js`) and the Storm event, boats, flights, directions and its UI
+  (`ultimate.js/css`) — and VR for the Meta Quest browser (`vr.js`).
 - `public/vendor/quickjs/` — the QuickJS engine (WebAssembly) that runs scripts.
 - `public/vendor/xr-controllers/` — the Meta Quest controller models VR shows while you use a menu.
 - `accounts.js` — accounts, tokens, quests and the Avatar Shop catalog.
