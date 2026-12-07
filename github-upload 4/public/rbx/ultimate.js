@@ -85,6 +85,7 @@
     W.build(scene, camera, App.renderer);
     App.lobbyUltimate = true;
     setGames();
+    if(NU.Life) NU.Life.start(scene);
     return scene;
   };
   function gamesList(){
@@ -109,6 +110,7 @@
   NU.teardown = function(){
     stopRide(true);
     clearRoute();
+    if(NU.Life) NU.Life.stop();
     if(App.lobbyUltimate){ W.dispose(); App.lobbyUltimate = false; }
     storm = null; arrivals.length = 0; foams.length = 0; boatsAdrift.length = 0;
     stopSounds();
@@ -810,6 +812,7 @@
     if(!f.m.parent) App.scene.add(f.m);
     f.alive = true; f.t = 0; f.k = k; f.x = x; f.z = z;
   }
+  NU._foam = (x, z, k)=> foam(x, z, k);
   function tickFoam(dt, t){
     foams.forEach(f=>{
       if(!f.alive) return;
@@ -894,6 +897,7 @@
       } else { title(false); if(ui && $('#nuFlash').style.opacity !== '0') flash(0, 0.6); }
       if(!App.lobbyUltimate) return;
       W.update(dt, t, App.camera);
+      if(NU.Life) NU.Life.tick(dt, t, App.camera);
       updateRoute(t);
       tickFoam(dt, t);
       if(performance.now() - mapAt > 180){ mapAt = performance.now(); updateMap(); updateCompass(); updatePrompt(); }
@@ -908,6 +912,12 @@
     const was = !!p.swimming;
     p.swimming = f.swim;
     if(f.swim && !was && p.vel && p.vel.y < -3) foam(p.pos.x, p.pos.z, 1);
+    // ripples around you while you swim or wade
+    if(f.wet){
+      const now = performance.now(), lp = p._ripLast || (p._ripLast = { x: p.pos.x, z: p.pos.z, at: 0 });
+      const moved = Math.hypot(p.pos.x - lp.x, p.pos.z - lp.z);
+      if(now - lp.at > (moved > 0.15 ? 320 : 1400)){ foam(p.pos.x, p.pos.z, moved > 0.15 ? (f.swim ? 0.28 : 0.16) : 0.06); lp.at = now; lp.x = p.pos.x; lp.z = p.pos.z; }
+    }
     return f.y;
   };
 })();

@@ -411,7 +411,8 @@
       <div class="rbx-set-row"><div><div class="lab">Camera Sensitivity</div><div class="sub">How fast the camera turns</div></div><input type="range" id="rbxSens" min="0.2" max="3" step="0.1" value="${st.sens}"></div>
       <div class="rbx-set-row"><div><div class="lab">Volume</div><div class="sub">Game sounds</div></div><input type="range" id="rbxVol" min="0" max="1" step="0.05" value="${st.volume}"></div>
       <div class="rbx-set-row"><div><div class="lab">Shift Lock Switch</div><div class="sub">Press Shift to lock the camera behind your character</div></div><button class="rbx-switch${st.shiftLock?' on':''}" id="rbxShift"></button></div>
-      <div class="rbx-set-row"><div><div class="lab">Shadows</div><div class="sub">Turn off for more speed on older devices</div></div><button class="rbx-switch${st.shadows?' on':''}" id="rbxShadows"></button></div>`;
+      <div class="rbx-set-row"><div><div class="lab">Shadows</div><div class="sub">Turn off for more speed on older devices</div></div><button class="rbx-switch${st.shadows?' on':''}" id="rbxShadows"></button></div>
+      <div class="rbx-set-row"><div><div class="lab">Realistic Graphics</div><div class="sub">Sun glare, glow and swaying grass in Lobby Avenue Ultimate. Turn off for more speed</div></div><button class="rbx-switch${st.fx!==false?' on':''}" id="rbxFx"></button></div>`;
     body.querySelector('#rbxSens').addEventListener('input', (e)=>{ st.sens = +e.target.value; saveSettings(); });
     body.querySelector('#rbxVol').addEventListener('input', (e)=>{ st.volume = +e.target.value; saveSettings(); });
     body.querySelector('#rbxVol').addEventListener('change', ()=>{ try{ SFX.click(); }catch(e){} });
@@ -419,6 +420,10 @@
     body.querySelector('#rbxShadows').addEventListener('click', (e)=>{
       st.shadows = !st.shadows; saveSettings(); e.currentTarget.classList.toggle('on', st.shadows);
       if(App.sunLight) App.sunLight.castShadow = st.shadows;
+    });
+    body.querySelector('#rbxFx').addEventListener('click', (e)=>{
+      st.fx = st.fx === false; saveSettings(); e.currentTarget.classList.toggle('on', st.fx);
+      if(window.NeoUltimate && NeoUltimate.World && NeoUltimate.World.setFx) NeoUltimate.World.setFx(st.fx);
     });
   }
   function renderHelpTab(body){

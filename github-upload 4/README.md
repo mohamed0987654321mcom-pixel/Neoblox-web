@@ -46,6 +46,14 @@
   it can drive itself to the island), catch a **seaplane** (a short flight that lands at the
   island's dock), or **swim**. Walk into an island's portal to play. Everyone arrives in the
   lobby through a portal; others see you swimming, boating and flying.
+  **Realistic graphics:** clear water you can see the sand through in the shallows (it goes
+  turquoise, then deep blue, with moving caustics on the sea floor and a drop-off to the deep),
+  choppy ripples from every direction, sunlit clouds with dark undersides and a puffy storm cloud
+  over Thunder Battle, swaying grass and wildflowers that bend away from your feet, paving stones
+  on the plaza and paths, and camera effects — HDR glow, sun glare with lens ghosts, a film-like
+  highlight roll-off and colour grade. Seagulls circle overhead, dolphins leap out at sea, and you
+  hear surf on the beaches, wind on open water and gulls calling; swimming and wading leave
+  ripples. Settings → **Realistic Graphics** turns the camera effects and grass off for more speed.
 - **Experiences** — Neoblox Lobby (the Fortnite-style hub), Sky Rush (a checkpoint obby),
   Thunder Battle, and every world people publish. In-game: menu (Players / Settings /
   Help, Reset Character, Leave), chat with bubble chat, a player list with leaderstats,
@@ -440,7 +448,8 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
   (`pictures.js/css`), paid items — the buy window and 🛒 Paid Items (`market.js/css`) — and
   the avatar animation player (`animate.js`), animation packs (`animpacks.js`), UGC and the
   avatar upload window with the joint setup (`ugc.js/css`), Lobby Avenue Ultimate — the world
-  (`ultimate-world.js`) and the Storm event, boats, flights, directions and its UI
+  (`ultimate-world.js`), its camera effects, seagulls, dolphins and ocean sounds
+  (`ultimate-fx.js`) and the Storm event, boats, flights, directions and its UI
   (`ultimate.js/css`) — and VR for the Meta Quest browser (`vr.js`).
 - `public/vendor/quickjs/` — the QuickJS engine (WebAssembly) that runs scripts.
 - `public/vendor/xr-controllers/` — the Meta Quest controller models VR shows while you use a menu.

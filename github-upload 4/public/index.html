@@ -4690,7 +4690,8 @@ function animate(){
   }
   if(window.RbxHud && App.mode!=='boot') RbxHud.tick(dt);
   if(App.renderer && App.scene && App.camera){
-    App.renderer.render(App.scene, App.camera);
+    // Lobby Avenue Ultimate draws through its camera effects (glow, sun glare, film look)
+    if(!(App.lobbyUltimate && window.NeoUltimate && NeoUltimate.FX && NeoUltimate.FX.render(App.renderer, App.scene, App.camera))) App.renderer.render(App.scene, App.camera);
   }
 }
 
@@ -7190,6 +7191,7 @@ document.addEventListener('DOMContentLoaded', async ()=>{
 <script src="rbx/animpacks.js"></script>
 <script src="rbx/ugc.js"></script>
 <script src="rbx/ultimate-world.js"></script>
+<script src="rbx/ultimate-fx.js"></script>
 <script src="rbx/ultimate.js"></script>
 <script src="rbx/vr.js"></script>
 <script src="rbx/neoscript.js"></script>
