@@ -545,6 +545,7 @@
 <link rel="stylesheet" href="rbx/flagday.css">
 <link rel="stylesheet" href="rbx/ugc.css">
 <link rel="stylesheet" href="rbx/ultimate.css">
+<link rel="stylesheet" href="rbx/meteor.css">
 </head>
 <body>
 <div id="app">
@@ -4262,6 +4263,9 @@ function enterPortal(ref){
     NeoVR.portal({ name: sky ? 'Sky Rush' : ((ref.data && ref.data.name) || 'A game'), sub: sky ? 'by Neoblox' : (ref.data && ref.data.authorName ? 'by ' + ref.data.authorName : ''), key: sky ? 'sky' : String(ref.id) }, ()=> enterPortalNow(ref));
     return;
   }
+  // into a game: blast off into space and fall into it as a meteor (rbx/meteor.js)
+  const meteorTrip = toGame || (ref.kind==='builtin' && ref.id==='thunderbattle');
+  if(meteorTrip && !vrOn() && App.mode==='lobby' && window.NeoMeteor && NeoMeteor.go(ref, ()=> enterPortalNow(ref))) return;
   enterPortalNow(ref);
 }
 function enterPortalNow(ref){
@@ -4660,6 +4664,8 @@ function animate(){
   const dt = Math.min(App.clock.getDelta(), 0.05);
   App.clockT += dt;
   if(vrOn()) NeoVR.tick(dt); // headset + controllers: where you look, thumbsticks, buttons, pointing
+  // the Meteor Drop (rbx/meteor.js): blasting off from a portal, space, landing in the game
+  if(window.NeoMeteor && NeoMeteor.busy() && NeoMeteor.frame(dt)) return;
 
   if(App.mode==='lobby'){
     if(App.lobbyBus){ App.lobbyBus.position.y = 13 + Math.sin(App.clockT*0.6)*0.6; App.lobbyBus.rotation.y += dt*0.05; }
@@ -7193,6 +7199,7 @@ document.addEventListener('DOMContentLoaded', async ()=>{
 <script src="rbx/ultimate-world.js"></script>
 <script src="rbx/ultimate-fx.js"></script>
 <script src="rbx/ultimate.js"></script>
+<script src="rbx/meteor.js"></script>
 <script src="rbx/vr.js"></script>
 <script src="rbx/neoscript.js"></script>
 <script src="rbx/codeeditor.js"></script>

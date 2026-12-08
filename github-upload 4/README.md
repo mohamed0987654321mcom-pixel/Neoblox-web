@@ -58,6 +58,16 @@
   off the hull and prop, sheets of it when they slam a wave or carve a turn, and leave a real
   V-shaped wake; seaplanes spray off their floats when they touch down; dolphins splash too —
   for everyone, other players' boats and swimming included. Settings → **Realistic Graphics** turns the camera effects and grass off for more speed.
+- **Meteor Drop** — walking into a game's portal (an island portal in Lobby Avenue Ultimate, or
+  a portal in the old lobby) blasts you up into the sky in a beam of light. The loading screen
+  is space: your own avatar falls head-first from orbit toward a planet, wrapped in fire, with
+  sparks and smoke streaming off you, stars giving way to blue sky, then you punch through the
+  clouds — with the game's name and picture, your altitude, speed and heat, and a progress bar
+  (tap / click / Space to skip). In the game you come in across the sky as a fireball and slam
+  into the spawn: a white flash, a shockwave, flying rubble, dust, a glowing scorched crater,
+  the camera shakes, a boom — and you rise from a superhero landing (the obby timer starts
+  then). Thunder Battle gets the space trip and then its battle bus. Not in VR (that has its
+  own portal tunnel).
 - **Experiences** — Neoblox Lobby (the Fortnite-style hub), Sky Rush (a checkpoint obby),
   Thunder Battle, and every world people publish. In-game: menu (Players / Settings /
   Help, Reset Character, Leave), chat with bubble chat, a player list with leaderstats,
@@ -454,7 +464,8 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
   avatar upload window with the joint setup (`ugc.js/css`), Lobby Avenue Ultimate — the world
   (`ultimate-world.js`), its camera effects, seagulls, dolphins and ocean sounds
   (`ultimate-fx.js`) and the Storm event, boats, flights, directions and its UI
-  (`ultimate.js/css`) — and VR for the Meta Quest browser (`vr.js`).
+  (`ultimate.js/css`), the Meteor Drop into games (`meteor.js/css`) — and VR for the Meta Quest
+  browser (`vr.js`).
 - `public/vendor/quickjs/` — the QuickJS engine (WebAssembly) that runs scripts.
 - `public/vendor/xr-controllers/` — the Meta Quest controller models VR shows while you use a menu.
 - `accounts.js` — accounts, tokens, quests and the Avatar Shop catalog.
