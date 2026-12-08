@@ -225,9 +225,9 @@
         <div class="nm-by" id="nmBy">Neoblox original</div>
       </div>
       <div class="nm-stats">
-        <div><small>ALTITUDE</small><b id="nmAlt">120</b><small>km</small></div>
+        <div><small>TO THE PORTAL</small><b id="nmAlt">120</b><small>km</small></div>
         <div><small>SPEED</small><b id="nmSpd">0</b><small>km/h</small></div>
-        <div class="nm-heat"><small>HEAT</small><b id="nmHeat">0</b><small>°C</small></div>
+        <div class="nm-heat"><small>PORTAL PULL</small><b id="nmHeat">0</b><small>%</small></div>
       </div>
       <div class="nm-card" id="nmCard"><img id="nmPic" alt=""></div>
       <div class="nm-bottom">
@@ -245,6 +245,87 @@
   }
   function flash(to, secs){ const f = $('nmFlash'); if(!f) return; f.style.transition = 'opacity ' + (secs || 0.3) + 's ease'; f.style.opacity = String(to); }
 
+  // ================================================================== portals
+  // a swirling energy portal (a disc facing +Z before you turn it); day = normal blending for a
+  // bright sky, otherwise it glows (added on top)
+  function vortexMaterial(color, day){
+    return new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, uCol: { value: new THREE.Color(color) }, uI: { value: 1 }, uOpen: { value: 1 } },
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: day ? THREE.NormalBlending : THREE.AdditiveBlending,
+      defines: day ? { DAY: '' } : {},
+      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `uniform float uTime; uniform vec3 uCol; uniform float uI; uniform float uOpen; varying vec2 vUv; ${NOISE}
+        void main(){
+          vec2 p = (vUv * 2.0 - 1.0) / max(uOpen, 0.001); float r = length(p);
+          if(r > 1.0) discard;
+          float a = atan(p.y, p.x);
+          float tw = a + 3.2 / (r + 0.18) - uTime * 1.7;             // twisted harder toward the middle
+          float arms = 0.5 + 0.5 * sin(tw * 3.0);
+          float n = fbm(vec3(cos(tw) * r * 3.5, sin(tw) * r * 3.5, uTime * 0.35));
+          float edge = smoothstep(1.0, 0.82, r);
+          float rim = exp(-pow((r - 0.84) / 0.055, 2.0));
+          float core = smoothstep(0.42, 0.0, r);
+          float sw = (arms * 0.5 + n * 0.75) * edge * (0.35 + 0.65 * smoothstep(0.05, 0.7, r));
+          vec3 col = mix(uCol * (0.6 + 0.6 * n), vec3(1.0), core * 0.95 + rim * 0.35);
+          float g = sw + rim * 1.3 + core * 1.4;
+          #ifdef DAY
+            col = mix(uCol * 0.55, col, 0.6 + 0.4 * n);
+            gl_FragColor = vec4(col, clamp(g * 1.1 + 0.25 * edge, 0.0, 1.0) * uI);
+          #else
+            gl_FragColor = vec4(col, clamp(g, 0.0, 1.0) * uI);
+          #endif
+        }`,
+    });
+  }
+  // streams of light spiralling into a portal (all worked out on the graphics card)
+  function accretion(color, R, n){
+    const geo = new THREE.BufferGeometry(), seed = new Float32Array(n * 4), pos = new Float32Array(n * 3);
+    for(let i = 0; i < n; i++){ seed[i*4] = Math.random() * TAU; seed[i*4+1] = rr(0.7, 1.9); seed[i*4+2] = rr(0.12, 0.35); seed[i*4+3] = Math.random(); }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4));
+    const m = new THREE.Points(geo, new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, uR: { value: R }, uCol: { value: new THREE.Color(color) }, uPx: { value: 600 }, uI: { value: 1 } },
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `attribute vec4 aSeed; uniform float uTime; uniform float uR; uniform float uPx; varying float vK;
+        void main(){
+          float ph = fract(uTime * aSeed.z + aSeed.w);
+          float r = uR * aSeed.y * (1.0 - ph * 0.96);
+          float a = aSeed.x + ph * 7.0 + uTime * 0.25;
+          vec3 p = vec3(cos(a) * r, (1.0 - ph) * (aSeed.y - 0.7) * 6.0, sin(a) * r);
+          vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
+          vK = ph; gl_PointSize = clamp((0.14 + ph * 0.32) * uPx / max(-mv.z, 0.1), 1.0, 14.0);
+        }`,
+      fragmentShader: `uniform vec3 uCol; uniform float uI; varying float vK;
+        void main(){ vec2 q = gl_PointCoord * 2.0 - 1.0; float d = dot(q, q); if(d > 1.0) discard; gl_FragColor = vec4(mix(uCol, vec3(1.0), vK * 0.8), exp(-d * 3.0) * (0.35 + 0.65 * vK) * uI); }`,
+    }));
+    m.frustumCulled = false;
+    return m;
+  }
+  // the tunnel of light on the far side of the portal
+  function warpTunnel(color){
+    const geo = new THREE.CylinderGeometry(7, 7, 420, 64, 1, true);
+    const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, uCol: { value: new THREE.Color(color) }, uI: { value: 0 } },
+      transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending,
+      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `uniform float uTime; uniform vec3 uCol; uniform float uI; varying vec2 vUv; ${NOISE}
+        void main(){
+          float ang = vUv.x * 6.2831853;
+          float n = vnoise(vec3(cos(ang) * 9.0, sin(ang) * 9.0, vUv.y * 30.0 + uTime * 26.0));
+          float m = vnoise(vec3(cos(ang) * 3.0, sin(ang) * 3.0, vUv.y * 8.0 + uTime * 9.0));
+          float streak = smoothstep(0.55, 0.95, n);
+          vec3 col = mix(uCol, vec3(1.0), streak * 0.85);
+          gl_FragColor = vec4(col, (0.12 + 0.3 * m + streak * 0.9) * uI);
+        }`,
+    }));
+    m.frustumCulled = false;
+    return m;
+  }
+  // the game's colour (its island's colour in Lobby Avenue Ultimate)
+  function gameColor(key){
+    try{ const is = window.NeoUltimate && NeoUltimate.World && NeoUltimate.World.islands.find(i=> i.key === key); if(is && is.color) return is.color; }catch(e){}
+    return key === 'sky' ? 0xff5c72 : key === 'battle' ? 0xffd23f : 0x4de3ff;
+  }
+
   // ================================================================== space (its own renderer)
   let SP = null;
   function buildSpace(){
@@ -252,7 +333,7 @@
     const r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, low() ? 1.5 : 2));
     const scene = new THREE.Scene(); scene.background = new THREE.Color(0x01020a);
-    const cam = new THREE.PerspectiveCamera(55, 1, 0.1, 6000);
+    const cam = new THREE.PerspectiveCamera(62, 1, 0.1, 6000);
     // stars
     const sp = [], sc = [];
     for(let i = 0; i < 1600; i++){
@@ -262,51 +343,47 @@
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
     const stars = new THREE.Points(sg, new THREE.PointsMaterial({ size: 2.2, sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false }));
     scene.add(stars);
-    // the planet, seen from orbit: oceans, continents, clouds, a blue edge of air
-    const R = 1100, sun = new V3(0.55, 0.55, -0.62).normalize();
-    const planet = new THREE.Mesh(new THREE.SphereGeometry(R, 128, 96), new THREE.ShaderMaterial({
-      uniforms: { uSun: { value: sun }, uTime: { value: 0 } },
-      vertexShader: `varying vec3 vP; varying vec3 vN; varying vec3 vW; void main(){ vP = position; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: `uniform vec3 uSun; uniform float uTime; varying vec3 vP; varying vec3 vN; varying vec3 vW; ${NOISE}
+    // deep space: faint coloured nebula behind the stars
+    const neb = new THREE.Mesh(new THREE.SphereGeometry(3200, 48, 24), new THREE.ShaderMaterial({
+      uniforms: { uCol: { value: new THREE.Color(0x7c5cff) } }, side: THREE.BackSide, depthWrite: false,
+      vertexShader: `varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `uniform vec3 uCol; varying vec3 vD; ${NOISE}
         void main(){
-          vec3 p = normalize(vP);
-          float h = fbm(p * 6.0) * 0.75 + fbm(p * 22.0) * 0.25;
-          float land = smoothstep(0.5, 0.53, h);
-          vec3 ocean = mix(vec3(0.01, 0.07, 0.22), vec3(0.03, 0.3, 0.45), smoothstep(0.4, 0.5, h));
-          vec3 ground = mix(vec3(0.12, 0.27, 0.09), vec3(0.5, 0.42, 0.26), smoothstep(0.45, 0.7, fbm(p * 14.0)));
-          ground = mix(ground, vec3(0.92), smoothstep(0.62, 0.68, h));                       // snowy peaks
-          vec3 col = mix(ocean, ground, land);
-          float cl = smoothstep(0.5, 0.72, fbm(p * 9.0 + vec3(uTime * 0.004, 0.0, 0.0)));
-          col = mix(col, vec3(0.97), cl * 0.9);
-          float diff = max(dot(vN, uSun), 0.0);
-          col *= 0.08 + 1.05 * diff;
-          col += vec3(0.9, 0.95, 1.0) * pow(max(dot(reflect(-uSun, vN), normalize(cameraPosition - vW)), 0.0), 40.0) * (1.0 - land) * (1.0 - cl) * 0.5;
-          vec3 V = normalize(cameraPosition - vW); float rim = pow(1.0 - max(dot(vN, V), 0.0), 3.0);
-          col = mix(col, vec3(0.35, 0.62, 1.0) * (0.25 + diff), clamp(rim * 1.2, 0.0, 0.85));
-          gl_FragColor = vec4(col, 1.0);
+          float n = fbm(vD * 2.2), m = fbm(vD * 5.0 + 3.0);
+          vec3 c = vec3(0.004, 0.008, 0.03) + uCol * pow(n, 2.6) * 0.32 + vec3(0.1, 0.18, 0.4) * pow(m, 3.0) * 0.28;
+          gl_FragColor = vec4(c, 1.0);
         }`,
     }));
-    scene.add(planet);
-    const atmo = new THREE.Mesh(new THREE.SphereGeometry(R * 1.03, 96, 64), new THREE.ShaderMaterial({
-      uniforms: { uSun: { value: sun } }, side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: `varying vec3 vN; varying vec3 vW; void main(){ vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: `uniform vec3 uSun; varying vec3 vN; varying vec3 vW;
-        void main(){ vec3 V = normalize(cameraPosition - vW); float a = pow(clamp(1.0 + dot(vN, V), 0.0, 1.0), 6.0); float lit = 0.4 + 0.6 * max(dot(vN, uSun) + 0.3, 0.0);
-          gl_FragColor = vec4(vec3(0.3, 0.58, 1.0) * lit, a * 0.9); }`,
+    neb.renderOrder = -2; scene.add(neb);
+    stars.renderOrder = -1;
+    // the portal you fall into: a swirling disc of energy in the game's colour, a blazing rim,
+    // a white-hot heart, streams of light spiralling in, and a tunnel of light on the other side
+    const portal = new THREE.Group(); scene.add(portal);
+    const PR = 42;
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(PR, 96), vortexMaterial(0x7c5cff, false));
+    disc.rotation.x = -Math.PI / 2; portal.add(disc);
+    const halo = new THREE.Mesh(new THREE.CircleGeometry(PR * 1.6, 64), new THREE.ShaderMaterial({
+      uniforms: { uCol: disc.material.uniforms.uCol, uI: disc.material.uniforms.uI }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `uniform vec3 uCol; uniform float uI; varying vec2 vUv; void main(){ float r = length(vUv * 2.0 - 1.0); gl_FragColor = vec4(uCol, smoothstep(1.0, 0.55, r) * smoothstep(0.35, 0.62, r) * 0.45 * uI); }`,
     }));
-    scene.add(atmo);
-    // the sky you fall into (fades in once you're in the air), and clouds you punch through
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(2500, 32, 16), new THREE.ShaderMaterial({
-      uniforms: { uA: { value: 0 } }, side: THREE.BackSide, transparent: true, depthWrite: false,
-      vertexShader: `varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `uniform float uA; varying vec3 vD; void main(){ vec3 c = mix(vec3(0.62, 0.78, 0.95), vec3(0.16, 0.38, 0.78), smoothstep(-0.1, 0.7, vD.y)); gl_FragColor = vec4(c, uA); }`,
-    }));
-    sky.renderOrder = -1; scene.add(sky);
-    scene.add(new THREE.HemisphereLight(0x9cc4ff, 0x1a1408, 0.55));
-    const sunL = new THREE.DirectionalLight(0xfff1dc, 1.1); sunL.position.copy(sun).multiplyScalar(50); scene.add(sunL);
-    // you, on fire
+    halo.rotation.x = -Math.PI / 2; halo.position.y = -0.3; portal.add(halo);
+    const swirl = accretion(0x7c5cff, PR, low() ? 700 : 1500); portal.add(swirl);
+    const glow = new THREE.PointLight(0x7c5cff, 0, 120, 1.6); scene.add(glow);
+    const tunnel = warpTunnel(0x7c5cff); tunnel.visible = false; scene.add(tunnel);
+    scene.add(new THREE.HemisphereLight(0xb8c8ff, 0x10081c, 0.5));
+    const sunL = new THREE.DirectionalLight(0xfff1dc, 0.9); sunL.position.set(30, 40, 50); scene.add(sunL);
+    // you: no fire in empty space (no air to burn) — a glow of the portal's energy instead
     const holder = new THREE.Group(); scene.add(holder);
-    const fire = fireball(1); scene.add(fire);
+    const fire = fireball(1); fire.visible = false; scene.add(fire);
+    const aura = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.ShaderMaterial({
+      uniforms: { uCol: { value: new THREE.Color(0x7c5cff) }, uI: { value: 0.3 }, uTime: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ vP = position; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform vec3 uCol; uniform float uI; uniform float uTime; varying vec3 vN; varying vec3 vV; varying vec3 vP; ${NOISE}
+        void main(){ float fres = pow(1.0 - abs(dot(vN, vV)), 2.2); float n = fbm(vP * 3.0 + vec3(0.0, uTime * 2.5, 0.0));
+          gl_FragColor = vec4(mix(uCol, vec3(1.0), fres * 0.35), clamp(fres * (0.45 + 0.8 * n), 0.0, 1.0) * uI); }`,
+    }));
+    aura.scale.set(0.85, 1.45, 0.85); scene.add(aura);
     const embers = particles(scene, low() ? 140 : 260, true), smoke = particles(scene, low() ? 60 : 110, false);
     // dust streaking past
     const N = 140, dp = new Float32Array(N * 6), seeds = [];
@@ -314,9 +391,7 @@
     const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(dp, 3).setUsage(THREE.DynamicDrawUsage));
     const dust = new THREE.LineSegments(dg, new THREE.LineBasicMaterial({ color: 0xcfe3ff, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }));
     dust.frustumCulled = false; scene.add(dust);
-    const clouds = [];
-    for(let i = 0; i < 26; i++){ const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTexture(), transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; scene.add(s); clouds.push(s); }
-    SP = { r, scene, cam, stars, planet, atmo, sky, holder, fire, embers, smoke, dust, seeds, clouds, R, sun, size: new THREE.Vector2() };
+    SP = { r, scene, cam, stars, neb, portal, disc, halo, swirl, glow, tunnel, PR, holder, fire, aura, embers, smoke, dust, seeds, col: [0.5, 0.4, 1], size: new THREE.Vector2() };
   }
   function setAvatar(){
     SP.holder.children.slice().forEach(c=> SP.holder.remove(c));
@@ -329,10 +404,10 @@
   // the trip's lines on the loading screen
   function phaseMsg(p){
     if(p < 0.12) return 'Leaving ' + (trip.from || 'the lobby') + '…';
-    if(p < 0.3) return 'Falling from orbit…';
-    if(p < 0.62) return 'Hitting the atmosphere 🔥';
-    if(p < 0.82) return 'Burning in like a meteor ☄️';
-    if(p < 0.95) return 'Breaking through the clouds…';
+    if(p < 0.32) return 'Falling through space…';
+    if(p < 0.56) return 'The portal to ' + trip.info.name + ' is pulling you in 🌀';
+    if(p < 0.74) return 'Diving into the portal…';
+    if(p < 0.93) return 'Warping to ' + trip.info.name + '…';
     return 'Landing in ' + trip.info.name + '!';
   }
   const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler();
@@ -345,14 +420,16 @@
     // size
     const w = window.innerWidth, h = window.innerHeight;
     SP.r.getSize(SP.size); if(SP.size.x !== w || SP.size.y !== h){ SP.r.setSize(w, h, false); SP.cam.aspect = w / h; SP.cam.updateProjectionMatrix(); }
-    // how hot / how high
-    const heat = sm(0.06, 0.3, p) * (1 - 0.35 * sm(0.78, 0.98, p));
-    const alt = 6 + 124 * Math.pow(1 - sm(0, 1, p * 0.98), 1.25);
-    const air = sm(55, 12, alt);
-    // the falling avatar: head-first toward the planet, tipped toward us, slowly turning
-    const trailDir = new V3(0, 0.9, -0.43).normalize(), head = trailDir.clone().negate();
+    // how hot, how far to the portal (it's under you), then through it
+    const MOUTH = 0.74;
+    const heat = sm(0.06, 0.3, p);
+    const D = p < MOUTH ? 3 + 240 * Math.pow(1 - p / MOUTH, 1.6) : 3 - (p - MOUTH) * 700;
+    const inside = sm(MOUTH - 0.015, MOUTH + 0.05, p);
+    const pull = sm(0, MOUTH, p);
+    // the falling avatar: head-first, diving at the portal below, slowly turning
+    const head = new V3(0, -1, -0.27).normalize(), trailDir = head.clone().negate();
     _q.setFromUnitVectors(UP, head);
-    _q2.setFromAxisAngle(head, t * 0.55);
+    _q2.setFromAxisAngle(head, t * 0.5);
     if(SP.rig){
       animateAvatar(SP.rig, t, { jumping: true });
       SP.rig.leftArm.rotation.z = -0.25 + Math.sin(t * 7) * 0.05 * heat; SP.rig.rightArm.rotation.z = 0.25 - Math.sin(t * 7.3) * 0.05 * heat;
@@ -360,29 +437,20 @@
       SP.rig.group.quaternion.copy(_q2).multiply(_q);
       SP.rig.group.position.copy(head).multiplyScalar(-1.15);     // body centre on the fireball
     }
-    // fire
-    SP.fire.quaternion.setFromUnitVectors(UP, trailDir);
-    SP.fire.update(t, 0.12 + 0.95 * heat, 0.4 + 0.8 * heat);
-    const fr = SP.fire.userData.scale;
-    // sparks off the front, smoke behind
-    const em = (low() ? 70 : 150) * heat * dt; trip.emAcc = (trip.emAcc || 0) + em;
+    // the portal's energy wraps around you as it pulls you in; sparks of it stream off you
+    SP.aura.quaternion.setFromUnitVectors(UP, head);
+    SP.aura.material.uniforms.uI.value = 0.2 + 0.9 * pull + 0.4 * inside; SP.aura.material.uniforms.uTime.value = t;
+    const em = (low() ? 60 : 130) * (0.15 + pull) * dt; trip.emAcc = (trip.emAcc || 0) + em;
     while(trip.emAcc >= 1){
       trip.emAcc -= 1;
-      const a = rr(0, TAU), rad = rr(0.3, 1.2), side = new V3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(rad);
-      const p0 = head.clone().multiplyScalar(rr(0.6, 1.5)).add(side);
-      const v = trailDir.clone().multiplyScalar(rr(9, 22)).add(side.multiplyScalar(rr(1, 3)));
-      SP.embers.add(p0.x, p0.y, p0.z, v.x, v.y, v.z, { life: rr(0.35, 0.9), s0: rr(0.08, 0.2), s1: 0.03, c: Math.random() < 0.3 ? [1, 0.95, 0.75] : [1, rr(0.4, 0.7), 0.1], a: 1 });
-    }
-    trip.smAcc = (trip.smAcc || 0) + (low() ? 10 : 18) * heat * dt;
-    while(trip.smAcc >= 1){
-      trip.smAcc -= 1;
-      const p0 = trailDir.clone().multiplyScalar(rr(4, 7)).add(new V3(rr(-0.8, 0.8), rr(-0.8, 0.8), rr(-0.8, 0.8)));
-      const v = trailDir.clone().multiplyScalar(rr(6, 11));
-      SP.smoke.add(p0.x, p0.y, p0.z, v.x, v.y, v.z, { life: rr(1.0, 1.8), s0: 1.2, s1: 4.5, c: [0.32, 0.3, 0.3], a: 0.32 });
+      const a = rr(0, TAU), rad = rr(0.4, 1.3), side = new V3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(rad).applyQuaternion(_q);
+      const p0 = head.clone().multiplyScalar(rr(-0.8, 1.2)).add(side);
+      const v = trailDir.clone().multiplyScalar(rr(6, 16)).add(side.multiplyScalar(rr(0.5, 2)));
+      SP.embers.add(p0.x, p0.y, p0.z, v.x, v.y, v.z, { life: rr(0.4, 1.0), s0: rr(0.06, 0.16), s1: 0.02, c: Math.random() < 0.35 ? [1, 1, 1] : SP.col, a: 1 });
     }
     SP.embers.update(dt, SP.cam, SP.r); SP.smoke.update(dt, SP.cam, SP.r);
     // dust lines rushing past (faster and brighter as you heat up)
-    const spd = 18 + 70 * heat + 40 * air, dpa = SP.dust.geometry.attributes.position.array;
+    const spd = 18 + 70 * heat + 90 * inside, dpa = SP.dust.geometry.attributes.position.array;
     SP.seeds.forEach((s, i)=>{
       s.p.addScaledVector(trailDir, spd * dt);
       if(s.p.y > 60) s.p.set(rr(-30, 30), s.p.y - 120, rr(-30, 12));
@@ -392,39 +460,39 @@
     });
     SP.dust.geometry.attributes.position.needsUpdate = true;
     SP.dust.material.opacity = 0.18 + 0.4 * heat;
-    // the planet comes up to meet you
-    SP.planet.position.set(0, -SP.R - alt, -alt * 0.25); SP.atmo.position.copy(SP.planet.position);
-    SP.planet.material.uniforms.uTime.value = t;
-    SP.sky.material.uniforms.uA.value = air * 0.96;
-    SP.stars.material.opacity = 1 - air;
-    // clouds rushing up past you near the end
-    const cl = sm(0.7, 0.8, p) * (1 - sm(0.97, 1, p));
-    SP.clouds.forEach((c)=>{
-      if(!c.userData.init || c.position.y > 40){ c.userData.init = true; c.position.set(rr(-22, 22), rr(-110, -40), rr(-26, 6)); const s = rr(14, 30); c.scale.set(s, s * 0.6, 1); }
-      if(cl > 0) c.position.y += (60 + 40 * cl) * dt;
-      c.visible = cl > 0.01; c.material.opacity = cl * 0.85;
-    });
-    // the camera: beside you, a little above, shaking as you burn
-    const shake = 0.05 + 0.22 * heat;
-    SP.cam.position.set(Math.sin(t * 0.25) * 1.4 + rr(-1, 1) * shake * 0.4, 1.5 + rr(-1, 1) * shake * 0.4, 7.6 - heat * 1.0);
-    SP.cam.lookAt(rr(-1, 1) * shake * 0.15, -0.5, 0);
+    // the portal rushes up to meet you; on the other side, a tunnel of light
+    SP.portal.position.copy(head).multiplyScalar(D + 1.2);
+    SP.portal.quaternion.setFromUnitVectors(UP, trailDir);       // facing you
+    SP.portal.visible = D > -4;
+    SP.disc.material.uniforms.uTime.value = t; SP.swirl.material.uniforms.uTime.value = t;
+    SP.disc.material.uniforms.uI.value = 0.85 + 0.15 * Math.sin(t * 9) * sm(0.4, 0.74, p);
+    SP.glow.position.copy(head).multiplyScalar(Math.min(Math.max(D, 0) + 2, 28));
+    SP.glow.intensity = (0.4 + 4.6 * sm(220, 8, D)) * (1 - 0.6 * inside);
+    SP.tunnel.visible = inside > 0.001; SP.tunnel.material.uniforms.uI.value = inside; SP.tunnel.material.uniforms.uTime.value = t;
+    SP.tunnel.quaternion.setFromUnitVectors(UP, head);
+    SP.stars.material.opacity = 1 - inside;
+    // the camera: above and behind you, looking down past you into the portal; then down the tunnel
+    const shake = 0.03 + 0.12 * pull + 0.15 * sm(60, 4, D) + 0.1 * inside;
+    SP.cam.position.set(Math.sin(t * 0.3) * 1.0 * (1 - inside) + rr(-1, 1) * shake * 0.3, 4.2 - 1.2 * inside + rr(-1, 1) * shake * 0.3, 5.2 - 1.8 * inside);
+    const look = head.clone().multiplyScalar(7); SP.cam.lookAt(look.x + rr(-1, 1) * shake * 0.4, look.y, look.z);
+    SP.swirl.material.uniforms.uPx.value = SP.size.y * SP.r.getPixelRatio() / (2 * Math.tan(SP.cam.fov * Math.PI / 360));
     SP.r.render(SP.scene, SP.cam);
     // sound
-    roarSet(0.15 + 0.85 * heat + 0.2 * cl);
+    roarSet(0.1 + 0.6 * pull + 0.5 * inside);
     // the screen
     if(now - (trip.uiAt || 0) > 60){
       trip.uiAt = now;
       $('nmBar').style.width = (p * 100).toFixed(1) + '%';
       $('nmMsg').textContent = phaseMsg(p);
-      const km = alt - 6;
+      const km = Math.max(0, D - 3) * 0.5;
       $('nmAlt').textContent = km >= 1 ? Math.round(km) : Math.max(0, Math.round(km * 1000)).toLocaleString();
       $('nmAlt').nextElementSibling.textContent = km >= 1 ? 'km' : 'm';
-      $('nmSpd').textContent = Math.round(1800 + 26000 * heat * (1 - 0.6 * air)).toLocaleString();
-      $('nmHeat').textContent = Math.round(20 + 1580 * heat).toLocaleString();
+      $('nmSpd').textContent = Math.round(1800 + 26000 * heat + 70000 * inside).toLocaleString();
+      $('nmHeat').textContent = Math.round(100 * Math.max(pull, inside));
     }
     // build the game while you're up here (a hiccup here is hidden by the fall)
     if(p >= 0.84 && !trip.built){ trip.built = true; try{ trip.enter(); }catch(e){ console.error('[Neoblox] couldn\'t enter the game', e); } }
-    if(p > 0.9 && !trip.white){ trip.white = true; flash(1, 0.35); }
+    if(p > 0.92 && !trip.white){ trip.white = true; flash(1, 0.3); }
     if(p >= 1) endSpace();
   }
   function endSpace(){
@@ -493,6 +561,10 @@
     if(!SP){ try{ buildSpace(); }catch(e){ console.warn('[Neoblox] no space scene on this device', e); SP = null; } }
     if(!SP){ state = 'idle'; flash(0, 0.4); trip.enter(); return; }
     setAvatar();
+    const col = gameColor(trip.key);
+    [SP.disc.material, SP.swirl.material, SP.tunnel.material, SP.neb.material, SP.aura.material].forEach(m=> m.uniforms.uCol.value.set(col));
+    SP.glow.color.set(col);
+    const cc = new THREE.Color(col); SP.col = [cc.r, cc.g, cc.b];
     $('nmName').textContent = trip.info.name; $('nmBy').textContent = trip.info.by;
     let pic = ''; try{ pic = window.NeoHome && NeoHome.thumbUrl ? NeoHome.thumbUrl(trip.key, 480, 300) : ''; }catch(e){}
     $('nmCard').hidden = !pic; if(pic) $('nmPic').src = pic;
@@ -511,7 +583,12 @@
     const S = E.clone().addScaledVector(fwd, 8).addScaledVector(right, 30 * side).add(new V3(0, 30, 0));   // across the sky, so you see its trail
     App.pitch = -0.3;
     const fire = fireball(1.3, true); App.scene.add(fire);
-    trip.land = { t: 0, E, S, fwd, fire, fov0: App.camera.fov, embers: particles(App.scene, 220, true), smoke: particles(App.scene, 120, false), scene: App.scene, hit: false };
+    // the portal in the sky you come flying out of
+    const gate = new THREE.Mesh(new THREE.CircleGeometry(7, 72), vortexMaterial(gameColor(trip.key), true));
+    gate.position.copy(S).add(new V3(0, 1.1, 0)); gate.lookAt(E.clone().add(new V3(0, 1.1, 0)));
+    gate.material.uniforms.uOpen.value = 0.01; gate.renderOrder = 3; App.scene.add(gate);
+    const gateLight = new THREE.PointLight(gameColor(trip.key), 4, 40, 1.5); gateLight.position.copy(gate.position); App.scene.add(gateLight);
+    trip.land = { t: 0, E, S, fwd, fire, gate, gateLight, fov0: App.camera.fov, embers: particles(App.scene, 220, true), smoke: particles(App.scene, 120, false), scene: App.scene, hit: false };
     state = 'land';
     flash(0, 0.5);
     roarSet(0.9);
@@ -528,15 +605,24 @@
     if(App.scene !== L.scene || App.mode !== 'play'){ cleanupLanding(true); return false; }
     L.t += dt;
     const k = clamp(L.t / LAND_T, 0, 1), e = Math.pow(k, 1.7);
+    if(L.gate){
+      const open = sm(0, 0.12, k) * (1 - sm(0.42, 0.68, k));
+      L.gate.material.uniforms.uOpen.value = Math.max(0.01, open); L.gate.material.uniforms.uTime.value = App.clockT;
+      L.gateLight.intensity = 4 * open;
+      if(k > 0.7){ disposeGroup(L.gate); disposeGroup(L.gateLight); L.gate = null; }
+    }
     const fc = followCam(L.E);
     if(!L.hit){
       // the fireball's path, accelerating down onto the spawn
       // (the path is for the middle of your body; it ends with your feet on the spawn)
       const lift = new V3(0, 1.1, 0);
-      const center = _a.copy(L.S).add(lift).lerp(_b.copy(L.E).add(lift), e).clone();
-      const next = L.S.clone().add(lift).lerp(L.E.clone().add(lift), Math.pow(Math.min(1, k + 0.02), 1.7));
+      const kk = Math.max(0, (k - 0.08) / 0.92), ee = Math.pow(kk, 1.7);      // (out of the portal once it's open)
+      const center = _a.copy(L.S).add(lift).lerp(_b.copy(L.E).add(lift), ee).clone();
+      const next = L.S.clone().add(lift).lerp(L.E.clone().add(lift), Math.pow(Math.min(1, kk + 0.02), 1.7));
       const vel = next.sub(center); if(vel.lengthSq() < 1e-8) vel.set(0, -1, 0); vel.normalize();
       const flip = sm(0.82, 0.97, k);   // flip feet-first just before you hit
+      const out = k > 0.06;              // you appear once the portal is open
+      P.rig.group.visible = out; L.fire.visible = out;
       animateAvatar(P.rig, App.clockT, { jumping: true });
       _q.setFromUnitVectors(UP, vel);   // head first
       _q2.setFromAxisAngle(UP, App.yaw);
@@ -548,9 +634,9 @@
       L.fire.update(App.clockT, 1 - 0.3 * flip, 1);
       // sparks and smoke streaming off it
       const trail = vel.clone().negate();
-      L.emAcc = (L.emAcc || 0) + 140 * dt;
+      L.emAcc = (L.emAcc || 0) + (out ? 140 : 0) * dt;
       while(L.emAcc >= 1){ L.emAcc -= 1; const s = new V3(rr(-0.8, 0.8), rr(-0.8, 0.8), rr(-0.8, 0.8)); const v = trail.clone().multiplyScalar(rr(4, 14)).add(s.clone().multiplyScalar(2)); L.embers.add(center.x + s.x, center.y + s.y, center.z + s.z, v.x, v.y, v.z, { life: rr(0.3, 0.8), s0: rr(0.08, 0.2), s1: 0.03, c: Math.random() < 0.3 ? [1, 0.95, 0.75] : [1, rr(0.4, 0.7), 0.1], g: 3 }); }
-      L.smAcc = (L.smAcc || 0) + 46 * dt;
+      L.smAcc = (L.smAcc || 0) + (out ? 46 : 0) * dt;
       while(L.smAcc >= 1){ L.smAcc -= 1; const v = trail.clone().multiplyScalar(rr(1, 3)); const back = rr(0.5, 2.5); L.smoke.add(center.x + trail.x * back + rr(-0.5, 0.5), center.y + trail.y * back + rr(-0.5, 0.5), center.z + trail.z * back + rr(-0.5, 0.5), v.x, v.y + 0.5, v.z, { life: rr(2.4, 3.6), s0: 1.1, s1: 4.2, c: [0.3, 0.28, 0.27], a: 0.5, drag: 0.7 }); }
       L.embers.update(dt, App.camera, App.renderer); L.smoke.update(dt, App.camera, App.renderer);
       // the camera waits where it'll follow you from, watching you come in
@@ -677,6 +763,7 @@
   }
   function endLanding(){
     const P = App.player;
+    P.rig.group.visible = true;
     P.rig.group.quaternion.identity(); P.rig.group.rotation.set(0, App.yaw, 0);
     P.pos.copy(trip.land.E); P.vel.set(0, 0, 0); P.grounded = true; P.rig.group.position.copy(P.pos);
     App.playStart = App.clockT;        // the obby timer starts when you're on your feet
@@ -686,8 +773,9 @@
   }
   function cleanupLanding(){
     roarStop();
+    try{ if(App.player && App.player.rig) App.player.rig.group.visible = true; }catch(e){}
     const L = trip && trip.land;
-    if(L){ try{ disposeGroup(L.fire); if(!L.hit){ L.embers.dispose(); L.smoke.dispose(); } if(App.camera && L.fov0){ App.camera.fov = L.fov0; App.camera.updateProjectionMatrix(); } }catch(e){} }
+    if(L){ try{ disposeGroup(L.fire); disposeGroup(L.gate); disposeGroup(L.gateLight); if(!L.hit){ L.embers.dispose(); L.smoke.dispose(); } if(App.camera && L.fov0){ App.camera.fov = L.fov0; App.camera.updateProjectionMatrix(); } }catch(e){} }
     state = 'idle'; flash(0, 0.3);
   }
 

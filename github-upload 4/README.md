@@ -60,11 +60,13 @@
   for everyone, other players' boats and swimming included. Settings → **Realistic Graphics** turns the camera effects and grass off for more speed.
 - **Meteor Drop** — walking into a game's portal (an island portal in Lobby Avenue Ultimate, or
   a portal in the old lobby) blasts you up into the sky in a beam of light. The loading screen
-  is space: your own avatar falls head-first from orbit toward a planet, wrapped in fire, with
-  sparks and smoke streaming off you, stars giving way to blue sky, then you punch through the
-  clouds — with the game's name and picture, your altitude, speed and heat, and a progress bar
-  (tap / click / Space to skip). In the game you come in across the sky as a fireball and slam
-  into the spawn: a white flash, a shockwave, flying rubble, dust, a glowing scorched crater,
+  is deep space: your own avatar dives head-first toward a giant swirling portal in the game's
+  colour (a blazing rim, a white-hot heart, streams of light spiralling in), glowing with its
+  energy as it pulls you in — no fire in empty space — then you shoot through a tunnel of
+  light. It shows the game's name and picture, the distance to the portal, your speed, the
+  portal's pull, and a progress bar (tap / click / Space to skip). In the game a portal tears
+  open in the sky, you burst out of it as a fireball (now there's air to burn) and slam into
+  the spawn: a white flash, a shockwave, flying rubble, dust, a glowing scorched crater,
   the camera shakes, a boom — and you rise from a superhero landing (the obby timer starts
   then). Thunder Battle gets the space trip and then its battle bus. Not in VR (that has its
   own portal tunnel).
