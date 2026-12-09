@@ -6,6 +6,19 @@
   and Recommended rows with live 3D thumbnails, Discover (Popular / Top Rated / New / Most
   Visited + search), a page for every experience with a big Play button, thumbs up/down,
   visits and active players.
+- **NeoConnect** — chat and call anyone on Neoblox, right from the home menu (💬 NeoConnect in
+  the sidebar, top bar and phone tab bar). Your chats on the left — with everyone online one
+  tab over, and search to find anyone by username, even when they're offline — and one
+  conversation on the right: ✓ sent / ✓✓ seen, typing dots, emoji, big emoji-only messages
+  and your call history ("Video call · 2:31", "Missed voice call" — tap to call back).
+  **Voice and video calls** are 1:1 WebRTC straight between the two browsers: they ring
+  wherever the other person is (the home, a game, NeoStudio) with a ringtone, Accept /
+  Decline, mute, camera on/off, a call timer and a minimise button that shrinks the call to
+  a small bar you can drag around (a voice call picked up mid-game shrinks by itself so you
+  keep playing). New messages pop up anywhere; in a game you can reply right in the pop-up.
+  Logged-in accounts' chats are saved and messages wait for people who are offline; guests
+  can chat while they're online. Block anyone from the ⋯ menu. Unread counts show on the
+  NeoConnect link.
 - **Avatar** — blocky characters with a smiley face, body colors, your owned items, the
   Ender skin or your own uploaded `.glb`. Uploading opens a setup window that asks **where the
   joints are**: tap the neck, both shoulders and both hips on the model (good guesses are
@@ -426,12 +439,13 @@ no address bar.
 
 ## A note on voice chat reliability
 
-Voice uses WebRTC with a free public STUN server, which works for most networks. It
-does **not** include a TURN relay (that typically needs a paid service like Twilio's
-or a self-hosted `coturn`), so voice can fail to connect for players on strict
-corporate/school networks or behind certain routers. If that becomes a real problem
-for your players, look into adding a TURN provider and add its `urls`/`username`/
-`credential` to the `ICE_SERVERS` array in the game's client code.
+Voice chat and NeoConnect calls use WebRTC with a free public STUN server, which works for
+most networks. It does **not** include a TURN relay (that typically needs a paid service
+like Twilio's or a self-hosted `coturn`), so a call can fail to connect for players on strict
+corporate/school networks or behind certain routers ("Couldn't connect — try again"). If that
+becomes a real problem, get a TURN provider and set **`TURN_URL`** (one or more `turn:` /
+`turns:` URLs, comma-separated), **`TURN_USERNAME`** and **`TURN_CREDENTIAL`** on your host —
+NeoConnect calls pick them up from `/api/ice` automatically.
 
 ## Admin password
 
@@ -446,7 +460,8 @@ Everything the server keeps lives in `data/` (created automatically): published 
 (`worlds.json`), accounts with tokens, quests and Avatar Shop items (`users.json`),
 uploaded avatars (`avatars/`), uploaded pictures (`images/` + `images.json`), players' game
 saves (`saves/`), paid items with who owns what (`market.json`), UGC items (`ugc.json` +
-`ugc/`), the Storm event (`lobby_event.json`) and game stats — visits and
+`ugc/`), NeoConnect chats between accounts and who blocked whom (`neoconnect.json`), the
+Storm event (`lobby_event.json`) and game stats — visits and
 thumbs up/down (`gamestats.json`). Put `data/`
 on a persistent volume (a Railway Volume) or it resets on every redeploy.
 
@@ -466,14 +481,18 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
   avatar upload window with the joint setup (`ugc.js/css`), Lobby Avenue Ultimate — the world
   (`ultimate-world.js`), its camera effects, seagulls, dolphins and ocean sounds
   (`ultimate-fx.js`) and the Storm event, boats, flights, directions and its UI
-  (`ultimate.js/css`), the Meteor Drop into games (`meteor.js/css`) — and VR for the Meta Quest
-  browser (`vr.js`).
+  (`ultimate.js/css`), the Meteor Drop into games (`meteor.js/css`), NeoConnect chats and
+  calls (`connect.js/css`) — and VR for the Meta Quest browser (`vr.js`).
 - `public/vendor/quickjs/` — the QuickJS engine (WebAssembly) that runs scripts.
 - `public/vendor/xr-controllers/` — the Meta Quest controller models VR shows while you use a menu.
 - `accounts.js` — accounts, tokens, quests and the Avatar Shop catalog.
 - `market.js` — paid items in games (game passes, developer products, receipts, earnings).
 - `ugc.js` — UGC items: uploads (with the `.glb` check), the shop list, buying, creator
   controls and admin take-downs.
+- `neoconnect.js` — NeoConnect on the server: direct messages (saved for accounts, waiting
+  for people who are offline), read receipts, typing, blocking, and calls — ringing every tab
+  the other person has open, relaying the WebRTC offer/answer/ICE only between the two people
+  in the call, and logging calls into the chat.
 - `test/api.test.js` — server checks (`npm test`).
 
 ## Credits

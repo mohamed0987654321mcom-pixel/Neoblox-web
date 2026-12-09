@@ -546,6 +546,7 @@
 <link rel="stylesheet" href="rbx/ugc.css">
 <link rel="stylesheet" href="rbx/ultimate.css">
 <link rel="stylesheet" href="rbx/meteor.css">
+<link rel="stylesheet" href="rbx/connect.css">
 </head>
 <body>
 <div id="app">
@@ -576,7 +577,7 @@
         <button class="nh-burger" id="nhBurger" aria-label="Menu">&#9776;</button>
         <div class="nh-logo" id="nhLogo"><span class="mark">N</span>NEOBLOX</div>
         <nav class="nh-topnav" id="nhTopnav">
-          <a data-go="home">Home</a><a data-go="discover">Discover</a><a data-go="shop">Avatar Shop</a><a data-go="create">Create</a>
+          <a data-go="home">Home</a><a data-go="discover">Discover</a><a data-go="connect">NeoConnect<span class="nc-tpill" id="ncTopPill" hidden></span></a><a data-go="shop">Avatar Shop</a><a data-go="create">Create</a>
         </nav>
         <label class="nh-search"><span aria-hidden="true">&#128269;</span><input id="nhSearch" type="text" placeholder="Search experiences" autocomplete="off"></label>
         <div class="nh-right" id="nhRight"></div>
@@ -585,11 +586,12 @@
         <div class="me" id="nhSideMe"><img id="nhSideHead" alt=""><div><b id="nhSideName">Guest</b><small id="nhSideSub">Not logged in</small></div></div>
         <button class="nh-link" data-go="home"><span class="ic">&#127968;</span>Home</button>
         <button class="nh-link" data-go="discover"><span class="ic">&#129517;</span>Discover</button>
+        <button class="nh-link" data-go="connect"><span class="ic">&#128172;</span>NeoConnect<span class="pill" id="ncPill" hidden>0</span></button>
         <button class="nh-link" data-go="avatar"><span class="ic">&#129489;</span>Avatar</button>
         <button class="nh-link" data-go="shop"><span class="ic">&#128717;&#65039;</span>Avatar Shop</button>
         <button class="nh-link" data-go="quests"><span class="ic">&#127919;</span>Quests<span class="pill" id="nhQuestPill" hidden>0</span></button>
         <button class="nh-link" data-go="create"><span class="ic">&#128736;&#65039;</span>Create</button>
-        <button class="nh-link" id="nhPartyLink"><span class="ic">&#128172;</span>Party &amp; Chat</button>
+        <button class="nh-link" id="nhPartyLink"><span class="ic">&#127881;</span>Party &amp; Chat</button>
         <div class="foot"><span class="dot" id="nhConnDot"></span><span id="connFlag">connecting…</span></div>
       </aside>
       <main class="nh-main" id="nhMain">
@@ -654,6 +656,7 @@
           <div class="sub" style="margin-bottom:18px;">Finish quests to earn tokens for the Avatar Shop.</div>
           <div id="nhQuests"></div>
         </section>
+        <section class="nh-page" data-page="connect"><div id="ncRoot"></div></section>
         <section class="nh-page" data-page="create">
           <div class="nh-create-hero">
             <div>
@@ -676,6 +679,7 @@
       <nav class="nh-bottom" id="nhBottom">
         <button data-go="home"><span class="ic">&#127968;</span>Home</button>
         <button data-go="discover"><span class="ic">&#129517;</span>Discover</button>
+        <button data-go="connect"><span class="ic">&#128172;</span>Connect<span class="nc-bdot" id="ncBottomPill" hidden></span></button>
         <button data-go="avatar"><span class="ic">&#129489;</span>Avatar</button>
         <button data-go="shop"><span class="ic">&#128717;&#65039;</span>Shop</button>
         <button data-go="create"><span class="ic">&#128736;&#65039;</span>Create</button>
@@ -1478,7 +1482,10 @@ function initNet(){
       ws = new WebSocket(window.NEOBLOX_SERVER || (proto+'//'+location.host+'/ws'));
     }catch(e){ resolve(false); return; }
     let settled = false;
-    const to = setTimeout(()=>{ if(!settled){ settled=true; try{ws.close();}catch(e){} resolve(false); } }, 3000);
+    // the first try only holds up startup for 3s; if the server is slow to answer (a busy phone,
+    // a slow network) keep trying in the background instead of staying offline until a reload
+    const to = setTimeout(()=>{ if(!settled){ settled=true; Net._wantReconnect = true; try{ws.close();}catch(e){} resolve(false); } }, Net._tried ? 12000 : 3000);
+    Net._tried = true;
     ws.addEventListener('open', ()=>{
       Net.ws = ws;
       netSend({ t:'hello', name:Profile.name, session:Session.token||null, avatar:myAvatarNet() });
@@ -1533,9 +1540,11 @@ function netWorldLabel(){
 }
 
 function netHandleMessage(msg){
+  // NeoConnect (direct messages + calls) — handled in rbx/connect.js
+  if(typeof msg.t === 'string' && msg.t.slice(0, 3) === 'nc_'){ netEmit('nc', msg); return; }
   switch(msg.t){
     case 'player_join':
-      Net.peers[msg.id] = { id:msg.id, name:msg.name, avatar:msg.avatar, world:msg.world||null, x:0,y:1,z:0, ry:0, anim:'idle', isAdmin:!!msg.isAdmin };
+      Net.peers[msg.id] = { id:msg.id, ck:msg.ck||null, name:msg.name, avatar:msg.avatar, world:msg.world||null, x:0,y:1,z:0, ry:0, anim:'idle', isAdmin:!!msg.isAdmin };
       break;
     case 'player_leave':
       delete Net.peers[msg.id];
@@ -1550,7 +1559,7 @@ function netHandleMessage(msg){
     case 'player_join_world': {
       const p = Net.peers[msg.id] || (Net.peers[msg.id] = { x:0,y:1,z:0, ry:0, anim:'idle' });
       p.arrivedAt = Date.now(); // for the portal they step out of
-      p.id = msg.id; p.name = msg.name; p.avatar = msg.avatar; p.world = msg.world; p.isAdmin = !!msg.isAdmin;
+      p.id = msg.id; p.name = msg.name; p.avatar = msg.avatar; p.world = msg.world; p.isAdmin = !!msg.isAdmin; if(msg.ck) p.ck = msg.ck;
       if(msg.pstate) p.pstate = msg.pstate;
       p.scriptAnims = null; // a new game: whatever they were playing before is over
       break;
@@ -7206,6 +7215,7 @@ document.addEventListener('DOMContentLoaded', async ()=>{
 <script src="rbx/pictures.js"></script>
 <script src="rbx/market.js"></script>
 <script src="rbx/home.js"></script>
+<script src="rbx/connect.js"></script>
 <script src="rbx/flagday.js"></script>
 <script src="rbx/studio.js"></script>
 </body>

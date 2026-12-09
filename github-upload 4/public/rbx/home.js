@@ -259,6 +259,7 @@
     if(!pending) headCache[key] = url;
     return url;
   }
+  NH.headshot = headshot;
   function myHeadshot(size){ return headshot(Object.assign({}, myAvatarProfile(), { customSkin: Profile.customSkin }), size); }
 
   // ------------------------------------------------------------------ rendering
@@ -307,6 +308,7 @@
     else if(page==='shop') renderShop();
     else if(page==='quests') renderQuestsPage();
     else if(page==='create') renderCreate();
+    else if(page==='connect' && window.NeoConnect) NeoConnect.render();
   }
   function renderTop(){
     const u = Session.user;
@@ -364,6 +366,7 @@
     if(String(world).indexOf('play:')===0){ const g = gameByKey(String(world).slice(5)); return 'Playing ' + (g ? g.name : 'a world'); }
     return 'Online';
   }
+  NH.whereLabel = whereLabel;
   function renderOnline(){
     const box = $('#nhOnline'); if(!box) return;
     const peers = (typeof Net!=='undefined' && Net.connected) ? Object.values(Net.peers||{}) : [];
@@ -374,10 +377,12 @@
       const prof = { skin:a.skin||'#f0b98d', shirt:a.shirt||'#4dabf7', pants:a.pants||'#2a3350', accessories:a.accessories||[], face:a.face||null, customSkin:a.customSkin||null };
       const inGame = p.world && p.world!=='lobby';
       const g = p.world && String(p.world).indexOf('play:')===0 ? String(p.world).slice(5) : (p.world==='battle' ? 'battle' : p.world==='lobby' ? 'lobby' : null);
-      return `<div class="nh-friend"${g ? ` data-join="${esc(g)}" style="cursor:pointer" title="Join them"` : ''}><div class="av"><img alt="" src="${headshot(prof, 120)}"><span class="st${inGame?' game':''}"></span></div>
+      const msg = p.ck && window.NeoConnect ? `<button class="nc-msgbtn" data-chat="${esc(p.ck)}" title="Message ${esc(p.name||'Player')}" aria-label="Message"><svg viewBox="0 0 24 24" width="100%" height="100%"><path fill="currentColor" d="M20 2H4a2 2 0 0 0-1.99 2L2 22l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z"/></svg></button>` : '';
+      return `<div class="nh-friend"${g ? ` data-join="${esc(g)}" style="cursor:pointer" title="Join them"` : ''}>${msg}<div class="av"><img alt="" src="${headshot(prof, 120)}"><span class="st${inGame?' game':''}"></span></div>
         <div class="nm">${esc(p.name||'Player')}</div><div class="wh">${esc(whereLabel(p.world))}</div></div>`;
     }).join('');
     $$('[data-join]', box).forEach(el=> el.addEventListener('click', ()=> openGame(el.dataset.join)));
+    $$('[data-chat]', box).forEach(el=> el.addEventListener('click', (e)=>{ e.stopPropagation(); NeoConnect.openChat(el.dataset.chat); }));
   }
   function renderDiscover(){
     $$('#nhSortChips .nh-chip').forEach(c=> c.classList.toggle('on', c.dataset.sort===sortMode));
@@ -390,6 +395,7 @@
     currentKey = key;
     go('game');
   }
+  NH.openGame = openGame;
   function renderGame(){
     const g = gameByKey(currentKey);
     const el = $('#nhGame');
@@ -798,7 +804,8 @@
     $$('.nh-page').forEach(s=> s.classList.toggle('on', s.dataset.page===p));
     $$('.nh-bottom [data-go]').forEach(b=> b.classList.toggle('on', b.dataset.go===p));
     $('#nhSide').classList.remove('open');
-    const main = $('#nhMain'); if(main) main.scrollTop = 0;
+    const main = $('#nhMain'); if(main){ main.scrollTop = 0; main.classList.toggle('nc-full', p==='connect'); }
+    document.body.classList.toggle('nc-page', p==='connect');
     render();
   }
   NH.go = go;

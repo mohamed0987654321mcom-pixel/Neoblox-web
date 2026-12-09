@@ -242,6 +242,7 @@ function login(username, password){
   return { user: u };
 }
 function getUser(id){ return byId.get(id) || null; }
+function findUser(username){ return byUsernameLower.get(String(username||'').trim().toLowerCase()) || null; }
 
 // ---- sessions: simple bearer tokens, kept in memory only. A redeploy without a bound
 // persistent session store logs everyone out (they just log back in) — a deliberate
@@ -311,7 +312,7 @@ function claimQuest(u, questId){
 
 module.exports = {
   AVATARS_DIR,
-  register, login, getUser, createSession, userForToken, publicUser,
+  register, login, getUser, findUser, createSession, userForToken, publicUser,
   noteLogin, noteChat, noteWorldVisit, noteMove, notePartyJoin, noteGVoiceJoin, noteAvatarUpload, avatarUrlOf, ownsItem, addToInventory,
   claimQuest, saveNow, markDirty,
   SHOP_ITEMS, buyItem, ownedCosmetics, noteWorldPublish,

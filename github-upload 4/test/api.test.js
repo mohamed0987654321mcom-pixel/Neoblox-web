@@ -1,6 +1,6 @@
 // Server checks for Neoblox: accounts + quests, Avatar Shop, game stats (visits / votes / playing),
 // world ownership, only-owned cosmetics, in-experience state relay, animation packs, UGC and
-// the Storm lobby event.
+// the Storm lobby event, and NeoConnect (direct messages + calls).
 // Run: npm test   (starts its own server on a spare port with a throwaway data folder)
 const assert = require('node:assert/strict');
 const path = require('path');
@@ -14,7 +14,7 @@ const BASE = 'http://localhost:' + PORT;
 const ROOT = path.join(__dirname, '..');
 // run a copy of the app in a temp folder so the real ./data is never touched
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'neoblox-test-'));
-for(const f of ['server.js','accounts.js','market.js','ugc.js','package.json']) fs.copyFileSync(path.join(ROOT, f), path.join(TMP, f));
+for(const f of ['server.js','accounts.js','market.js','ugc.js','neoconnect.js','package.json']) fs.copyFileSync(path.join(ROOT, f), path.join(TMP, f));
 fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(TMP, 'node_modules'), 'dir');
 fs.mkdirSync(path.join(TMP, 'public'));
 
@@ -553,6 +553,187 @@ async function ugcUpload(token, fields, glb, png){
       await wait(200);
       assert.equal((await api('GET', '/api/lobby-event')).data.phase, 'idle');
       a.ws.close(); b.ws.close();
+    });
+
+    // ---------------------------------------------------------------- NeoConnect
+    const nc1 = (await api('POST', '/api/auth/register', { username:'caller_one', password:'secret123' })).data.token;
+    const nc2 = (await api('POST', '/api/auth/register', { username:'callee_two', password:'secret123' })).data.token;
+    const nc3 = (await api('POST', '/api/auth/register', { username:'third_wheel', password:'secret123' })).data.token;
+    const ncHello = async (token, name)=>{ const c = await wsClient(); c.send({ t:'hello', name: name || 'x', session: token || null, avatar:{ shirt:'#ff0000' } }); await wait(200); c.me = c.inbox.find(m => m.t==='nc_inbox').me; return c; };
+    const last = (c, t)=> c.inbox.filter(m => m.t===t).pop();
+    let K1, K2;
+    await check('NeoConnect: everyone gets a contact key, and players see each other\'s', async ()=>{
+      const a = await ncHello(nc1), g = await ncHello(null, 'GuestGuy');
+      K1 = a.me;
+      assert.match(a.me, /^u:\d+$/);
+      assert.match(g.me, /^g:p\d+_/);
+      const j = g.inbox.find(m => m.t==='welcome').players.find(p => p.name==='caller_one');
+      assert.equal(j.ck, a.me);
+      const j2 = a.inbox.find(m => m.t==='player_join' && m.name==='GuestGuy');
+      assert.equal(j2.ck, g.me);
+      a.ws.close(); g.ws.close(); await wait(100);
+    });
+    await check('NeoConnect: find someone by username and message them live', async ()=>{
+      const a = await ncHello(nc1), b = await ncHello(nc2);
+      K2 = b.me;
+      a.send({ t:'nc_lookup', name:'CALLEE_TWO' });
+      a.send({ t:'nc_lookup', name:'nobody_here' });
+      await wait(150);
+      const looks = a.inbox.filter(m => m.t==='nc_lookup');
+      assert.equal(looks[0].contact.key, K2); assert.equal(looks[0].contact.online, true); assert.equal(looks[0].contact.name, 'callee_two');
+      assert.equal(looks[1].contact, null);
+      a.send({ t:'nc_send', to:K2, text:'  hey there!\u0007  ', ref:'r1' });
+      await wait(150);
+      const got = last(b, 'nc_msg'), echo = last(a, 'nc_msg');
+      assert.equal(got.with, K1); assert.equal(got.msg.text, 'hey there!'); assert.equal(got.contact.name, 'caller_one');
+      assert.equal(echo.ref, 'r1'); assert.equal(echo.with, K2); assert.equal(echo.msg.id, got.msg.id);
+      // reading it tells the sender
+      b.send({ t:'nc_open', with:K1 });
+      await wait(150);
+      const h = last(b, 'nc_history');
+      assert.equal(h.msgs.length, 1); assert.equal(h.contact.key, K1);
+      assert.ok(last(a, 'nc_seen').ts >= got.msg.ts);
+      // typing dots
+      b.send({ t:'nc_typing', to:K1 });
+      await wait(100);
+      assert.equal(last(a, 'nc_typing').from, K2);
+      // empty / too long / to nobody
+      a.send({ t:'nc_send', to:K2, text:'   ' });
+      a.send({ t:'nc_send', to:'u:99999', text:'hello?', ref:'r2' });
+      a.send({ t:'nc_send', to:K2, text:'x'.repeat(5000) });
+      await wait(150);
+      assert.equal(last(a, 'nc_error').reason, 'not_found');
+      assert.equal(last(b, 'nc_msg').msg.text.length, 1000);
+      a.ws.close(); b.ws.close(); await wait(100);
+    });
+    await check('NeoConnect: messages wait for you while you\'re offline', async ()=>{
+      const a = await ncHello(nc1);
+      a.send({ t:'nc_send', to:K2, text:'you there?' });
+      a.send({ t:'nc_send', to:K2, text:'call me 📞' });
+      await wait(150);
+      const b = await ncHello(nc2);
+      const inbox = b.inbox.find(m => m.t==='nc_inbox');
+      const row = inbox.list.find(r => r.key===K1);
+      assert.equal(row.unread, 3); assert.equal(row.last.text, 'call me 📞'); // (+ the long one from before) assert.equal(row.online, true);
+      assert.equal(row.face.shirt, '#ff0000');
+      a.send({ t:'nc_inbox' });
+      await wait(100);
+      assert.equal(last(a, 'nc_inbox').list.find(r => r.key===K2).unread, 0);
+      a.ws.close(); b.ws.close(); await wait(100);
+    });
+    await check('NeoConnect: too many messages too fast get slowed down', async ()=>{
+      const a = await ncHello(nc1);
+      for(let i=0;i<14;i++) a.send({ t:'nc_send', to:K2, text:'spam ' + i, ref:'s'+i });
+      await wait(250);
+      assert.equal(a.inbox.filter(m => m.t==='nc_msg').length, 12);
+      assert.equal(last(a, 'nc_error').reason, 'slow');
+      a.ws.close(); await wait(100);
+    });
+    await check('NeoConnect: a call rings, connects, relays WebRTC and logs its length', async ()=>{
+      const a = await ncHello(nc1), b = await ncHello(nc2), b2 = await ncHello(nc2), c = await ncHello(nc3);
+      a.send({ t:'nc_call', to:K2, video:true, ref:'c1' });
+      await wait(150);
+      const calling = last(a, 'nc_calling');
+      assert.equal(calling.ref, 'c1'); assert.equal(calling.video, true);
+      const ring = last(b, 'nc_ring'), ring2 = last(b2, 'nc_ring');
+      assert.equal(ring.id, calling.id); assert.equal(ring2.id, calling.id); assert.equal(ring.with, K1); assert.equal(ring.contact.name, 'caller_one');
+      // someone else can't call them now, or slip into the call
+      c.send({ t:'nc_call', to:K2, ref:'c2' });
+      c.send({ t:'nc_answer', id: calling.id });
+      await wait(150);
+      assert.ok(c.inbox.some(m => m.t==='nc_call_end' && m.reason==='busy'));
+      assert.ok(c.inbox.some(m => m.t==='nc_call_end' && m.reason==='gone'));
+      b.send({ t:'nc_answer', id: calling.id });
+      await wait(150);
+      assert.equal(last(a, 'nc_answered').id, calling.id);
+      assert.equal(last(b2, 'nc_call_end').reason, 'elsewhere'); // the other tab stops ringing
+      a.send({ t:'nc_sig', id: calling.id, data:{ sdp:{ type:'offer', sdp:'v=0 fake' } } });
+      b.send({ t:'nc_sig', id: calling.id, data:{ candidate:{ candidate:'c', sdpMid:'0' } } });
+      c.send({ t:'nc_sig', id: calling.id, data:{ sdp:{ type:'offer', sdp:'evil' } } });
+      b2.send({ t:'nc_sig', id: calling.id, data:{ sdp:{ type:'offer', sdp:'evil' } } });
+      await wait(150);
+      assert.deepEqual(b.inbox.filter(m => m.t==='nc_sig').map(m => m.data.sdp.sdp), ['v=0 fake']);
+      assert.equal(a.inbox.filter(m => m.t==='nc_sig').length, 1);
+      assert.equal(b2.inbox.filter(m => m.t==='nc_sig').length, 0);
+      await wait(1100);
+      a.send({ t:'nc_hangup', id: calling.id });
+      await wait(150);
+      assert.equal(last(b, 'nc_call_end').reason, 'ended');
+      const log = last(b, 'nc_msg').msg;
+      assert.equal(log.kind, 'call'); assert.equal(log.video, true); assert.ok(log.dur >= 1); assert.equal(log.from, K1);
+      [a, b, b2, c].forEach(x => x.ws.close()); await wait(100);
+    });
+    await check('NeoConnect: declined, missed and dropped calls', async ()=>{
+      const a = await ncHello(nc1), b = await ncHello(nc2);
+      a.send({ t:'nc_call', to:K2 });
+      await wait(120);
+      b.send({ t:'nc_decline', id: last(b, 'nc_ring').id });
+      await wait(120);
+      assert.equal(last(a, 'nc_call_end').reason, 'declined');
+      assert.equal(last(a, 'nc_msg').msg.missed, true);
+      // the caller gives up
+      a.send({ t:'nc_call', to:K2 });
+      await wait(120);
+      a.send({ t:'nc_hangup', id: last(a, 'nc_calling').id });
+      await wait(120);
+      assert.equal(last(b, 'nc_call_end').reason, 'cancelled');
+      // a live call where one side's connection drops
+      a.send({ t:'nc_call', to:K2 });
+      await wait(120);
+      b.send({ t:'nc_answer', id: last(b, 'nc_ring').id });
+      await wait(120);
+      b.ws.close();
+      await wait(150);
+      assert.equal(last(a, 'nc_call_end').reason, 'dropped');
+      // nobody to call
+      a.send({ t:'nc_call', to:K2 });
+      await wait(120);
+      assert.equal(last(a, 'nc_call_end').reason, 'offline');
+      a.ws.close(); await wait(100);
+    });
+    await check('NeoConnect: blocking stops messages and calls', async ()=>{
+      const a = await ncHello(nc1), b = await ncHello(nc2);
+      b.send({ t:'nc_block', with:K1, on:true });
+      await wait(120);
+      assert.equal(last(b, 'nc_blocked').on, true);
+      a.send({ t:'nc_send', to:K2, text:'hello??', ref:'b1' });
+      a.send({ t:'nc_call', to:K2 });
+      await wait(150);
+      assert.equal(last(a, 'nc_error').reason, 'blocked');
+      assert.equal(last(a, 'nc_call_end').reason, 'blocked');
+      assert.ok(!b.inbox.some(m => m.t==='nc_msg' || m.t==='nc_ring'));
+      b.send({ t:'nc_block', with:K1, on:false });
+      await wait(120);
+      a.send({ t:'nc_send', to:K2, text:'unblocked!' });
+      await wait(150);
+      assert.equal(last(b, 'nc_msg').msg.text, 'unblocked!');
+      a.ws.close(); b.ws.close(); await wait(100);
+    });
+    await check('NeoConnect: guests can chat while online; their chats end when they leave', async ()=>{
+      const a = await ncHello(nc1), g = await ncHello(null, 'Visitor');
+      g.send({ t:'nc_send', to:K1, text:'hi from a guest' });
+      await wait(150);
+      assert.equal(last(a, 'nc_msg').contact.guest, true);
+      assert.equal(last(a, 'nc_msg').contact.name, 'Visitor');
+      g.ws.close(); await wait(150);
+      a.send({ t:'nc_send', to:g.me, text:'still there?', ref:'g1' });
+      a.send({ t:'nc_inbox' });
+      await wait(150);
+      assert.equal(last(a, 'nc_error').reason, 'not_found');
+      assert.ok(!last(a, 'nc_inbox').list.some(r => r.key===g.me));
+      a.ws.close(); await wait(100);
+    });
+    await check('NeoConnect: chats between accounts are saved to disk', async ()=>{
+      await wait(10500);
+      const d = JSON.parse(fs.readFileSync(path.join(TMP, 'data', 'neoconnect.json'), 'utf8'));
+      const conv = d.convs.find(c => [c.a, c.b].sort().join() === [K1, K2].sort().join());
+      assert.ok(conv.msgs.some(m => m.text==='unblocked!'));
+      assert.ok(!d.convs.some(c => c.a.startsWith('g:') || c.b.startsWith('g:')));
+      assert.equal(d.faces[K1].shirt, '#ff0000');
+    });
+    await check('ICE servers for calls', async ()=>{
+      const r = await api('GET', '/api/ice');
+      assert.ok(r.data.iceServers[0].urls.some(u => u.startsWith('stun:')));
     });
     console.log('\nALL ' + passed + ' NEOBLOX SERVER CHECKS PASSED');
   }catch(err){

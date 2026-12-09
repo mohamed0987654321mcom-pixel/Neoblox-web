@@ -419,6 +419,15 @@ function lobbyEventMsg(){
 }
 app.get('/api/lobby-event', (req, res) => { const m = lobbyEventMsg(); res.json({ phase: m.phase, at: m.at, now: m.now }); });
 
+// WebRTC ICE servers for NeoConnect calls (and voice chat): public STUN always; a TURN relay too
+// when TURN_URL / TURN_USERNAME / TURN_CREDENTIAL are set, for people behind strict networks.
+app.get('/api/ice', (req, res) => {
+  const ice = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+  const turn = String(process.env.TURN_URL || '').split(',').map(s => s.trim()).filter(Boolean);
+  if(turn.length) ice.push({ urls: turn, username: process.env.TURN_USERNAME || '', credential: process.env.TURN_CREDENTIAL || '' });
+  res.json({ iceServers: ice });
+});
+
 app.get('/healthz', (req, res) => res.json({ ok: true, players: players.size, parties: parties.size }));
 
 const server = http.createServer(app);
@@ -458,6 +467,8 @@ function broadcastAll(msg, exceptId){
     if(p.id !== exceptId) send(p.ws, msg);
   }
 }
+// ---- NeoConnect: direct messages + 1:1 voice/video calls (neoconnect.js) ----
+const nc = require('./neoconnect')({ players, accounts, send, DATA_DIR });
 // What an 'anim' message may carry: up to 8 tracks, each an animation of up to 200 keyframes moving
 // known joints by bounded angles. Anything else is dropped. Returns null if it's not a list at all.
 const ANIM_JOINTS = new Set(['h','t','b','la','ra','ll','rl']);
@@ -688,7 +699,7 @@ wss.on('connection', (ws) => {
   send(ws, {
     t:'welcome',
     id,
-    players: [...players.values()].filter(p=>p.id!==id).map(p=>({ id:p.id, name:p.name, avatar:p.avatar, x:p.x,y:p.y,z:p.z, ry:p.ry, anim:p.anim, world:p.world, isAdmin:p.isAdmin })),
+    players: [...players.values()].filter(p=>p.id!==id).map(p=>({ id:p.id, ck:nc.keyOf(p), name:p.name, avatar:p.avatar, x:p.x,y:p.y,z:p.z, ry:p.ry, anim:p.anim, world:p.world, isAdmin:p.isAdmin })),
     gvoiceMembers: globalVoiceRoster(),
     lobbyEvent: lobbyEventMsg(),
   });
@@ -706,6 +717,7 @@ wss.on('connection', (ws) => {
         // any) rides along in the same avatar object the client already broadcasts cosmetics
         // through. No session token at all just means "playing as a guest", same as before —
         // guests can still play, they just don't earn tokens or have an account-tied avatar.
+        const prevKey = nc.keyOf(player);
         const authedUser = msg.session ? accounts.userForToken(String(msg.session)) : null;
         if(authedUser){
           player.userId = authedUser.id;
@@ -725,7 +737,8 @@ wss.on('connection', (ws) => {
         }
         // shop accessories/faces/animation packs show only if this account really owns them (guests own none)
         Object.assign(player.avatar, accounts.ownedCosmetics(authedUser, avatarIn, ugc.kindOf));
-        broadcastAll({ t:'player_join', id, name:player.name, avatar:player.avatar, world:player.world, isAdmin:player.isAdmin }, id);
+        broadcastAll({ t:'player_join', id, ck:nc.keyOf(player), name:player.name, avatar:player.avatar, world:player.world, isAdmin:player.isAdmin }, id);
+        nc.onHello(player, prevKey);
         break;
       }
       case 'presence': {
@@ -744,7 +757,7 @@ wss.on('connection', (ws) => {
           }
           player.animState = null; // a new game: animations from the last one are over
           broadcastWorld(prevWorld, { t:'player_leave_world', id, world: prevWorld }, id);
-          broadcastWorld(player.world, { t:'player_join_world', id, name:player.name, avatar:player.avatar, world:player.world, isAdmin:player.isAdmin, pstate:player.pstate || null }, id);
+          broadcastWorld(player.world, { t:'player_join_world', id, ck:nc.keyOf(player), name:player.name, avatar:player.avatar, world:player.world, isAdmin:player.isAdmin, pstate:player.pstate || null }, id);
           // and the newcomer gets everyone-already-here's leaderboard stats / knocked-out state
           for(const other of players.values()){
             if(other.id !== id && other.world === player.world && other.pstate) send(ws, { t:'pstate', id:other.id, dead:other.pstate.dead, stats:other.pstate.stats });
@@ -960,12 +973,14 @@ wss.on('connection', (ws) => {
         break;
       }
       default:
+        if(msg.t.startsWith('nc_')) nc.handle(player, msg);
         break;
     }
   });
 
   ws.on('close', () => {
     players.delete(id);
+    nc.onClose(player);
     leavePartyInternal(id);
     if(globalVoice.has(id)){
       globalVoice.delete(id);
