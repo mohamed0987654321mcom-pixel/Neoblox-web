@@ -2157,6 +2157,19 @@ function findAvatarPivots(root, rig){
   if(Math.abs(xOf(arms[0]) - xOf(arms[1])) < 1e-4 || Math.abs(xOf(legs[0]) - xOf(legs[1])) < 1e-4) return null;
   return { head, leftArm: arms[0], rightArm: arms[1], leftLeg: legs[0], rightLeg: legs[1] };
 }
+// The box an uploaded avatar is sized and centred by: its body only. Accessories (nodes named
+// Accessory… / Handle…, like a Roblox export's hats, auras and wings) can stick out past the body,
+// and must not shrink the avatar or push it off-centre. Anything else: the whole model.
+function avatarBodyBox(root){
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3(), acc = /^(accessory|handle)/i;
+  root.traverse(o=>{
+    if(!o.isMesh) return;
+    for(let p = o; p && p !== root; p = p.parent) if(acc.test(p.name || '')) return;
+    box.expandByObject(o);
+  });
+  return box.isEmpty() ? new THREE.Box3().setFromObject(root) : box;
+}
 function attachUploadedAvatar(rig, url){
   if(!rig || !url) return;
   if(rig.usingUploadedAvatar === url) return; // already showing this exact model
@@ -2176,10 +2189,10 @@ function attachUploadedAvatar(rig, url){
     if(rig.usingUploadedAvatar !== url) return; // switched/detached while this was loading
     const root = gltf.scene;
     const targetH = RIG.legH + RIG.torsoH + RIG.headS;
-    const box1 = new THREE.Box3().setFromObject(root);
+    const box1 = avatarBodyBox(root);
     const h = Math.max(0.0001, box1.max.y - box1.min.y);
     root.scale.setScalar(targetH / h);
-    const box2 = new THREE.Box3().setFromObject(root);
+    const box2 = avatarBodyBox(root);
     root.position.x -= (box2.min.x + box2.max.x) / 2;
     root.position.z -= (box2.min.z + box2.max.z) / 2;
     root.position.y -= box2.min.y;
@@ -2193,7 +2206,8 @@ function attachUploadedAvatar(rig, url){
     // jointed one was made for Neoblox, so it keeps its own setting — Roblox-style outlines are
     // an inside-out copy of the body that only shows at the edges, and drawing both sides of it
     // would paint the whole avatar in the outline's colours.
-    root.traverse(o=>{ if(o.isMesh){ o.castShadow = true; if(o.material && !pivots) o.material.side = THREE.DoubleSide; } });
+    // (see-through parts — glows, auras, flames — cast no shadow: it would be a solid shape)
+    root.traverse(o=>{ if(o.isMesh){ o.castShadow = !(o.material && o.material.transparent); if(o.material && !pivots) o.material.side = THREE.DoubleSide; } });
     if(pivots){
       rig.customSkinMesh = root;
       rig.customSkinPivots = pivots;
