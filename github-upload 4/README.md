@@ -9,6 +9,19 @@
 - **Start screen** — Neoblox opens on a title screen: the Neoblox cube drops in over a neon
   floor with floating blocks while the site loads, then *Tap to start* / *Press any key* takes
   you to the home page.
+- **Thunder Battle** — a battle royale on a whole island, played as YOUR avatar (your uploaded
+  model, skin or box avatar) in third person, against 23 bots. A lobby with your avatar and a big
+  PLAY button; the **Thunder Bus** flies over the island — jump, skydive, and your glider opens
+  by itself. Land in Thunder Town, Pixel Pines, Brickton, Scrap Yard, Sunny Shores, Bolt Peak or
+  Lucky Ranch, open glowing chests and grab floor loot: Assault Rifle, SMG, Pistol, Pump Shotgun,
+  Sniper Rifle and Rocket Launcher in Common / Uncommon / Rare / Epic / Legendary, ammo, Bandages,
+  Med Kits, Small and Big Shields (100 health + 100 shield). Pickaxe trees, rocks, cars and
+  houses for wood, brick and metal and **build** walls, floors, ramps and roofs on the grid (they
+  build up over a moment and can be shot down — houses are made of the same pieces). Aim down
+  sights, sniper scope, reload, bloom, headshots, fall damage, damage numbers, kill feed, a
+  minimap and full map (M). The storm closes in over six phases; bots drop, loot, fight each other
+  and you, throw up walls when shot, heal and run from the storm. Last one standing gets the
+  **#1 VICTORY**; results, spectating, Play Again. Touch controls on phones.
 - **NeoNitro: Dubai Nights** — a street racer in the style of the big mobile racing games, with
   real supercars: Lamborghini Aventador SVJ (Mansory), McLaren Ultimate Vision GT, Ferrari F40
   (Liberty Walk), Ferrari GTC4Lusso and Lexus LC 500 (WALD). Open it from its tile on the home
@@ -502,8 +515,10 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
   (`ultimate-fx.js`) and the Storm event, boats, flights, directions and its UI
   (`ultimate.js/css`), the Meteor Drop into games (`meteor.js/css`), NeoConnect chats and
   calls (`connect.js/css`), NeoNitro — the game (`race.js/css`) and its circuit, city and
-  picture effects (`race-world.js`) — the start screen (`start.js/css`) and VR for the Meta
-  Quest browser (`vr.js`).
+  picture effects (`race-world.js`) — Thunder Battle: the game (`tb.js/css`), the island
+  (`tb-world.js`), building + physics (`tb-build.js`), weapons and loot (`tb-items.js`) and the
+  bots (`tb-bots.js`) — the start screen (`start.js/css`) and VR for the Meta Quest browser
+  (`vr.js`).
 - `public/race/cars/` — the NeoNitro cars (`.glb`, compressed with meshopt; the decoder is
   `public/vendor/meshopt_decoder.js`) and `public/race/thumb.jpg`.
 - `tools/race-cars/` — the script that turned the downloaded car models into those files:

@@ -26,8 +26,8 @@
       desc:'A classic obby high above the clouds! Hop across stepping stones, cross the lava run, ride the jump pad up the tower, balance on the beam and brave the glass bridge.\n\nCheckpoints save your stage. Touch the red bricks and it\'s back to your last checkpoint!' },
     { key:'race', name:'NeoNitro: Dubai Nights', creator:'Neoblox', genre:'Racing', builtin:true, max:6, created: Date.UTC(2026,11,9), thumb:'race/thumb.jpg',
       desc:'Street racing at 300+ km/h through a desert city by the sea. Pick a real supercar — Lamborghini Aventador SVJ, McLaren Ultimate Vision GT, Ferrari F40, Ferrari GTC4Lusso or Lexus LC 500 — and race five rivals over two laps of the Dubai Night Circuit.\n\nDrift through corners to fill your nitro, fly off the jump, barrel-roll off the twisted ramp, blast through the tunnel and ram rivals into the wall for TAKEDOWNS. A full nitro bar turns into a purple SHOCKWAVE.\n\nKeys: ←/→ steer · ↓ drift · Space nitro · C camera. Touch controls and gamepads work too.' },
-    { key:'battle', name:'Thunder Battle', creator:'Neoblox', genre:'Battle Royale', builtin:true, max:20, created: Date.UTC(2026,8,20),
-      desc:'Drop from the battle bus, grab weapons from loot crates, build walls and ramps, and stay inside the storm circle.\n\nRounds last 3 minutes — most KOs wins!' },
+    { key:'battle', name:'Thunder Battle', creator:'Neoblox', genre:'Battle Royale', builtin:true, max:24, created: Date.UTC(2026,8,20), thumb:'tb/thumb.jpg',
+      desc:'A battle royale on a whole island — as YOUR avatar. Jump off the Thunder Bus, skydive and glide in, open chests and grab Assault Rifles, Pump Shotguns, SMGs, Snipers and Rocket Launchers from Common to Legendary, plus Bandages, Med Kits and Shields.\n\nPickaxe trees, rocks, cars and houses for wood, brick and metal, then BUILD walls, floors, ramps and roofs to win your fights. The storm closes in over six phases — be the last one standing against 23 bots for the #1 VICTORY.\n\nKeys: WASD · Space jump · click shoot · right click aim · R reload · E open/pick up · Q build (Q X C V) · 1-6 items · M map. Touch controls on phones.' },
   ];
   function gameByKey(k){ return BUILTIN.find(g=>g.key===k) || community.find(g=>g.key===k) || null; }
   function allGames(){ return BUILTIN.concat(community); }
@@ -471,6 +471,11 @@
     if(key==='race'){
       // NeoNitro has its own screen on top of the home page
       setTimeout(()=>{ join.classList.add('out'); setTimeout(()=>{ join.hidden = true; }, 380); if(window.NeoRace) NeoRace.open({ from: 'home' }); }, 450);
+      return;
+    }
+    if(key==='battle' && window.NeoTB){
+      // so does Thunder Battle, the battle royale
+      setTimeout(()=>{ join.classList.add('out'); setTimeout(()=>{ join.hidden = true; }, 380); NeoTB.open({ from: 'home' }); }, 450);
       return;
     }
     setTimeout(()=>{
