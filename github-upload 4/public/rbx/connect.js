@@ -412,7 +412,6 @@
     open(key);
   };
   NC.call = (key, video)=> startCall(key, !!video);
-  NC.inCall = ()=> !!C.st;   // the home music (rbx/music.js) fades out during calls
 
   function sendText(){
     const inp = $('#ncInput');

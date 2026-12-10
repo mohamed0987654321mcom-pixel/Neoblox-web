@@ -1,12 +1,11 @@
 // rbx/start.js — the Neoblox start screen: the logo drops in over a neon floor with floating
-// blocks while the site loads, then "Tap to start" / "Press any key". Pressing start is the tap
-// browsers need before sound can play, so it also starts the home-screen music (rbx/music.js).
+// blocks while the site loads, then "Tap to start" / "Press any key" takes you to the home page.
 // Loaded right after the start screen's markup so it shows (and animates) immediately.
 'use strict';
 (function(){
   const el = document.getElementById('nbStart');
   if(!el) return;
-  if(/[?&]nostart\b/.test(location.search)){ el.remove(); if(window.NeoMusic) NeoMusic.start(); return; }
+  if(/[?&]nostart\b/.test(location.search)){ el.remove(); return; }
   document.documentElement.classList.add('nbs-on');
   const prompt = document.getElementById('nbStartPrompt');
   const coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
@@ -81,7 +80,6 @@
   }
   function onClick(e){ if(done) return; e.preventDefault(); e.stopPropagation(); press(); }
   function press(){
-    if(window.NeoMusic) NeoMusic.unlock();   // inside the tap / key press, so sound is allowed
     wanted = true;
     if(ready) go(); else prompt.textContent = 'LOADING…';
   }
@@ -90,7 +88,6 @@
     done = true;
     window.removeEventListener('keydown', onKey, true);
     el.classList.add('go');
-    if(window.NeoMusic) NeoMusic.start();
     setTimeout(()=>{
       cancelAnimationFrame(raf);
       el.hidden = true; el.remove();

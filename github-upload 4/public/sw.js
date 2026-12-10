@@ -15,9 +15,9 @@
 // Bump CACHE_NAME whenever this file changes so the activate handler below clears out any
 // previous cache instead of leaving it (and whatever it served) around forever.
 
-const CACHE_NAME = 'neoblox-v19';
+const CACHE_NAME = 'neoblox-v20';
 // The game's own code (the page + rbx/*) is network-first too, so updates always show up.
-const SHELL_ASSETS = ['/', '/index.html', '/manifest.json', '/rbx/hud.css', '/rbx/hud.js', '/rbx/home.css', '/rbx/home.js', '/rbx/studio.css', '/rbx/studio.js', '/rbx/ui.css', '/rbx/codeeditor.css', '/rbx/codeeditor.js', '/rbx/neoscript.js', '/rbx/neoscript-runtime.js', '/rbx/pictures.css', '/rbx/pictures.js', '/rbx/market.css', '/rbx/market.js', '/rbx/animate.js', '/rbx/vr.js', '/rbx/flagday.css', '/rbx/flagday.js', '/rbx/animpacks.js', '/rbx/ugc.js', '/rbx/ugc.css', '/vendor/GLTFExporter.js', '/rbx/ultimate-world.js', '/rbx/ultimate-fx.js', '/rbx/ultimate.js', '/rbx/ultimate.css', '/rbx/meteor.js', '/rbx/meteor.css', '/rbx/connect.js', '/rbx/connect.css', '/rbx/race.js', '/rbx/race-world.js', '/rbx/race.css', '/vendor/meshopt_decoder.js', '/rbx/music.js', '/rbx/start.js', '/rbx/start.css', '/music/beyond-the-home-screen.jpg'];
+const SHELL_ASSETS = ['/', '/index.html', '/manifest.json', '/rbx/hud.css', '/rbx/hud.js', '/rbx/home.css', '/rbx/home.js', '/rbx/studio.css', '/rbx/studio.js', '/rbx/ui.css', '/rbx/codeeditor.css', '/rbx/codeeditor.js', '/rbx/neoscript.js', '/rbx/neoscript-runtime.js', '/rbx/pictures.css', '/rbx/pictures.js', '/rbx/market.css', '/rbx/market.js', '/rbx/animate.js', '/rbx/vr.js', '/rbx/flagday.css', '/rbx/flagday.js', '/rbx/animpacks.js', '/rbx/ugc.js', '/rbx/ugc.css', '/vendor/GLTFExporter.js', '/rbx/ultimate-world.js', '/rbx/ultimate-fx.js', '/rbx/ultimate.js', '/rbx/ultimate.css', '/rbx/meteor.js', '/rbx/meteor.css', '/rbx/connect.js', '/rbx/connect.css', '/rbx/race.js', '/rbx/race-world.js', '/rbx/race.css', '/vendor/meshopt_decoder.js', '/rbx/start.js', '/rbx/start.css'];
 const FULL_ASSETS = [
   '/three.min.js',
   '/vendor/quickjs/quickjs.js',
@@ -64,8 +64,6 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/ws') || url.pathname.startsWith('/api/')) return;
   // uploaded pictures: left to the browser's normal cache (they can be deleted, and there can be many)
   if (url.pathname.startsWith('/img/')) return;
-  // the music streams with range requests (Safari needs real 206 responses), so it skips the cache here
-  if (url.pathname.startsWith('/music/') && !url.pathname.endsWith('.jpg')) return;
   if (url.origin !== location.origin) return;
 
   const isShell = event.request.mode === 'navigate' || NETWORK_FIRST_PATHS.has(url.pathname) || url.pathname.startsWith('/rbx/');

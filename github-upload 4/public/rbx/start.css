@@ -1,5 +1,4 @@
-/* rbx/start.css — the Neoblox start screen (title screen shown when the site opens) and the
-   home-screen music player ("Beyond the Home Screen"). */
+/* rbx/start.css — the Neoblox start screen (title screen shown when the site opens). */
 
 /* ============================================================ start screen */
 #nbStart{ position:fixed; inset:0; z-index:10000; overflow:hidden; cursor:pointer; color:#fff;
@@ -12,9 +11,10 @@
 #nbStart.go{ opacity:0; transform: scale(1.08); filter: blur(6px); pointer-events:none; }
 html.nbs-on, html.nbs-on body{ overflow:hidden; }
 
-/* the song's cover art, blurred, as moving ambient light */
-#nbStart .nbs-cover{ position:absolute; inset:-15%; background-size:cover; background-position:center; opacity:.42;
-  filter: blur(48px) saturate(1.5); animation: nbsCover 22s ease-in-out infinite alternate; }
+/* soft moving colour light behind everything */
+#nbStart .nbs-cover{ position:absolute; inset:-15%; opacity:.55; filter: blur(60px) saturate(1.3); animation: nbsCover 22s ease-in-out infinite alternate;
+  background: radial-gradient(36% 42% at 30% 38%, #3a5cff 0%, transparent 70%), radial-gradient(34% 40% at 72% 34%, #ff4fa8 0%, transparent 70%),
+              radial-gradient(40% 40% at 55% 70%, #8a3cff 0%, transparent 72%), radial-gradient(30% 34% at 18% 72%, #18c6e6 0%, transparent 70%); }
 @keyframes nbsCover{ from{ transform: scale(1.05) rotate(-2deg); } to{ transform: scale(1.25) rotate(3deg); } }
 #nbStart canvas{ position:absolute; inset:0; width:100%; height:100%; }
 /* synthwave floor */
@@ -65,80 +65,15 @@ html.nbs-on, html.nbs-on body{ overflow:hidden; }
 #nbStart.go .nbs-ring{ animation: nbsRing .8s ease-out both; }
 @keyframes nbsRing{ from{ transform: scale(.4); opacity:.9; } to{ transform: scale(9); opacity:0; } }
 
-/* corner credits */
-#nbStart .nbs-np{ position:absolute; left:calc(18px + env(safe-area-inset-left,0px)); bottom:calc(18px + env(safe-area-inset-bottom,0px)); display:flex; align-items:center; gap:11px;
-  padding:8px 14px 8px 8px; border-radius:14px; background: rgba(8,10,20,.55); border:1px solid rgba(255,255,255,.12); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-  animation: nbsFade .8s ease 1.7s both; max-width: calc(100vw - 150px); }
-#nbStart .nbs-np img{ width:46px; height:46px; border-radius:9px; object-fit:cover; flex:none; }
-#nbStart .nbs-np small{ display:block; font-size:10px; font-weight:900; letter-spacing:.18em; color:#c8ff4d; }
-#nbStart .nbs-np b{ display:block; font-size:14px; font-weight:900; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-#nbStart .nbs-np span{ display:block; font-size:12px; color:rgba(255,255,255,.62); font-weight:700; }
+/* corner credit */
 #nbStart .nbs-foot{ position:absolute; right:calc(18px + env(safe-area-inset-right,0px)); bottom:calc(22px + env(safe-area-inset-bottom,0px)); font-size:12px; font-weight:800; letter-spacing:.12em; color:rgba(255,255,255,.45); animation: nbsFade .8s ease 1.7s both; }
 @media (max-width: 560px){
-  #nbStart .nbs-foot{ display:none; }
-  #nbStart .nbs-np{ left:50%; transform: translateX(-50%); max-width: calc(100vw - 36px); animation:none; }
+  #nbStart .nbs-foot{ right:0; left:0; text-align:center; }
 }
 @media (max-height: 460px){
   #nbStart .nbs-tag{ display:none; }
   #nbStart .nbs-go{ margin-top:14px; padding:10px 24px; }
-  #nbStart .nbs-np{ padding:5px 10px 5px 5px; } #nbStart .nbs-np img{ width:34px; height:34px; }
 }
 @media (prefers-reduced-motion: reduce){
   #nbStart *, #nbStart{ animation-duration:.01s !important; animation-iteration-count:1 !important; }
 }
-
-/* ============================================================ home music: top-bar button + mini player */
-.nbm-top{ position:relative; width:40px; height:40px; flex:none; border-radius:50%; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.06);
-  display:inline-flex; align-items:center; justify-content:center; cursor:pointer; color:#fff; padding:0; margin-left:auto; }
-.nbm-top + .nh-right{ margin-left:0; }
-.nbm-top:hover{ background:rgba(255,255,255,.12); }
-.nbm-top.on{ border-color: rgba(200,255,77,.55); box-shadow: 0 0 14px rgba(200,255,77,.22); }
-.nbm-eq{ display:flex; align-items:flex-end; gap:2px; height:16px; }
-.nbm-eq i{ display:block; width:3px; height:4px; border-radius:2px; background:#c8ff4d; }
-.nbm-top.on .nbm-eq i, .nbm-mini.on .nbm-eq i{ animation: nbmEq .9s ease-in-out infinite; }
-.nbm-eq i:nth-child(2){ animation-delay:-.3s !important; background:#4de3ff; }
-.nbm-eq i:nth-child(3){ animation-delay:-.6s !important; background:#b06bff; }
-.nbm-eq i:nth-child(4){ animation-delay:-.15s !important; }
-@keyframes nbmEq{ 0%,100%{ height:4px; } 50%{ height:16px; } }
-.nbm-top .nbm-off{ display:none; width:20px; height:20px; }
-.nbm-top.off .nbm-eq{ display:none; } .nbm-top.off .nbm-off{ display:block; }
-
-.nbm-pop{ position:fixed; z-index:140; width:300px; max-width:calc(100vw - 24px); padding:14px; border-radius:16px; background:#1d1f25; border:1px solid rgba(255,255,255,.12);
-  box-shadow:0 18px 50px rgba(0,0,0,.55); font-family:'Nunito Sans','Segoe UI',system-ui,sans-serif; color:#f2f3f5; }
-.nbm-pop[hidden]{ display:none; }
-.nbm-mini{ display:flex; flex-direction:column; gap:10px; }
-.nbm-mini .nbm-row{ display:flex; align-items:center; gap:12px; }
-.nbm-mini .nbm-art{ position:relative; width:64px; height:64px; border-radius:12px; overflow:hidden; flex:none; box-shadow:0 6px 18px rgba(0,0,0,.4); }
-.nbm-mini .nbm-art img{ width:100%; height:100%; object-fit:cover; display:block; }
-.nbm-mini .nbm-art .nbm-eq{ position:absolute; right:5px; bottom:5px; height:12px; padding:3px; border-radius:5px; background:rgba(0,0,0,.55); box-sizing:content-box; }
-.nbm-mini:not(.on) .nbm-art .nbm-eq{ display:none; }
-.nbm-mini .nbm-meta{ min-width:0; flex:1; }
-.nbm-mini .nbm-k{ font-size:10px; font-weight:900; letter-spacing:.16em; color:#c8ff4d; }
-.nbm-mini .nbm-t{ font-size:15px; font-weight:900; line-height:1.2; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-.nbm-mini .nbm-a{ font-size:12px; font-weight:700; color:#a9adb7; }
-.nbm-mini .nbm-pp{ width:44px; height:44px; border-radius:50%; border:none; background:#fff; color:#111; cursor:pointer; flex:none; display:flex; align-items:center; justify-content:center; padding:0; }
-.nbm-mini .nbm-pp svg{ width:20px; height:20px; }
-.nbm-mini .nbm-pp:hover{ transform: scale(1.05); }
-.nbm-mini .nbm-bar{ height:4px; border-radius:2px; background:rgba(255,255,255,.14); overflow:hidden; cursor:pointer; }
-.nbm-mini .nbm-bar b{ display:block; height:100%; width:0; background:linear-gradient(90deg,#c8ff4d,#4de3ff,#b06bff); }
-.nbm-mini .nbm-times{ display:flex; justify-content:space-between; font-size:11px; color:#8d919b; font-weight:700; margin-top:-5px; }
-.nbm-mini .nbm-vol{ display:flex; align-items:center; gap:10px; font-size:13px; color:#a9adb7; }
-.nbm-mini .nbm-vol input{ flex:1; accent-color:#c8ff4d; }
-.nbm-mini .nbm-note{ font-size:11px; color:#8d919b; font-weight:700; line-height:1.35; }
-#musicPanel .nbm-mini{ margin-bottom:12px; padding-bottom:12px; border-bottom:1px solid rgba(255,255,255,.1); }
-#musicPanel .nbm-sub{ font-size:11px; font-weight:900; letter-spacing:.14em; color:var(--ink-dim, #a9adb7); margin:2px 0 8px; }
-
-#musicDock.nbm-playing{ border-color:var(--accent); color:var(--accent); }
-body:not(.in-lobby) #musicDock.nbm-playing{ border-color:var(--ui-green, #3fd16b); color:#fff; }
-
-/* "now playing" card that slides in on the home screen */
-.nbm-card{ position:fixed; z-index:130; left:calc(18px + env(safe-area-inset-left,0px)); bottom:calc(18px + env(safe-area-inset-bottom,0px)); display:flex; align-items:center; gap:12px;
-  padding:9px 16px 9px 9px; border-radius:16px; background:rgba(20,22,28,.92); border:1px solid rgba(255,255,255,.12); box-shadow:0 14px 40px rgba(0,0,0,.5);
-  font-family:'Nunito Sans','Segoe UI',system-ui,sans-serif; color:#fff; transform: translateX(-130%); transition: transform .55s cubic-bezier(.2,1.2,.4,1); pointer-events:none; max-width:calc(100vw - 36px); }
-.nbm-card.in{ transform:none; }
-.nbm-card img{ width:52px; height:52px; border-radius:10px; object-fit:cover; }
-.nbm-card small{ display:block; font-size:10px; font-weight:900; letter-spacing:.18em; color:#c8ff4d; }
-.nbm-card b{ display:block; font-size:15px; font-weight:900; }
-.nbm-card span{ display:block; font-size:12px; color:#a9adb7; font-weight:700; }
-@media (max-width: 980px){ .nbm-card{ bottom:calc(76px + env(safe-area-inset-bottom,0px)); } }
-@media (max-width: 560px){ .nbm-top{ width:36px; height:36px; } }
