@@ -1,0 +1,140 @@
+{
+ "mclaren": {
+  "src": "mclaren.glb",
+  "length": 4.8,
+  "front": 1,
+  "tris": 150000,
+  "radius": [
+   0.368,
+   0.407
+  ],
+  "paint": "^body_1$"
+ },
+ "lexus": {
+  "src": "lexus.glb",
+  "length": 4.85,
+  "front": 1,
+  "tris": 150000,
+  "radius": [
+   0.362,
+   0.365
+  ],
+  "paint": "^CSR2_CarPaint$",
+  "cutMargin": 0.006
+ },
+ "svj": {
+  "src": "svj.glb",
+  "length": 5.0,
+  "front": -1,
+  "tris": 170000,
+  "radius": [
+   0.352,
+   0.356
+  ],
+  "simplifyError": 0.006,
+  "sloppy": {
+   "_9_46$": 0.35,
+   "_65_1$": 0.3
+  }
+ },
+ "f40": {
+  "src": "f40.glb",
+  "length": 4.4,
+  "front": 1,
+  "tris": 170000,
+  "radius": [
+   0.318,
+   0.318
+  ],
+  "paint": "^Material\\.036$",
+  "simplifyError": 0.006,
+  "sloppy": {
+   "^Material\\.01[34]$": 0.07
+  }
+ },
+ "gt4": {
+  "src": "gt4.glb",
+  "length": 4.92,
+  "front": -1,
+  "tris": 150000,
+  "axis": "lusso_tire",
+  "radius": [
+   0.36,
+   0.372
+  ],
+  "paint": "GTC4_Lusso_body$",
+  "fixMaterials": {
+   "leather_orange": {
+    "color": [
+     0.42,
+     0.2,
+     0.08,
+     1
+    ],
+    "rough": 0.65
+   },
+   "chrome|silver": {
+    "metal": 1.0,
+    "rough": 0.14
+   },
+   "plastic_grey|black_m|plastic_black": {
+    "rough": 0.55
+   },
+   "tire|gum": {
+    "color": [
+     0.03,
+     0.03,
+     0.03,
+     1
+    ],
+    "rough": 0.85
+   },
+   "_glass|\\*19": {
+    "rough": 0.05
+   },
+   "brakes": {
+    "color": [
+     0.35,
+     0.35,
+     0.36,
+     1
+    ],
+    "metal": 0.8,
+    "rough": 0.4
+   },
+   "GTC4_Lusso_red$": {
+    "color": [
+     0.6,
+     0.02,
+     0.02,
+     1
+    ],
+    "emissive": [
+     0.5,
+     0.0,
+     0.0
+    ]
+   },
+   "lowbeam": {
+    "color": [
+     0.9,
+     0.9,
+     0.95,
+     1
+    ],
+    "rough": 0.1
+   },
+   "GTC4_Lusso_body$": {
+    "color": [
+     0.62,
+     0.03,
+     0.03,
+     1
+    ],
+    "metal": 0.55,
+    "rough": 0.28
+   }
+  },
+  "smoothNormals": "GTC4_Lusso_body$"
+ }
+}

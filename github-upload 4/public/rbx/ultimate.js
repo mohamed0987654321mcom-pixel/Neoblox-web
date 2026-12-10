@@ -73,6 +73,7 @@
   const BUILTIN = [
     { key: 'sky', name: 'Sky Rush', creator: null, ref: { kind: 'builtin', id: 'skyrush' }, color: 0xff5c72 },
     { key: 'battle', name: 'Thunder Battle', creator: null, ref: { kind: 'builtin', id: 'thunderbattle' }, color: 0xffd23f },
+    { key: 'race', name: 'NeoNitro', creator: null, ref: { kind: 'builtin', id: 'neonitro' }, color: 0x29e7ff },
   ];
   let community = [];
   NU.buildScene = function(){

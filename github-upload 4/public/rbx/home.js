@@ -24,6 +24,8 @@
       desc:'The Neoblox hangout. Walk the avenue, meet people from all over, start a party, jump into voice chat and show off your avatar.\n\nPortals in the lobby take you to every Neoblox experience.' },
     { key:'sky', name:'Sky Rush', creator:'Neoblox', genre:'Obby', builtin:true, max:30, created: Date.UTC(2026,8,1),
       desc:'A classic obby high above the clouds! Hop across stepping stones, cross the lava run, ride the jump pad up the tower, balance on the beam and brave the glass bridge.\n\nCheckpoints save your stage. Touch the red bricks and it\'s back to your last checkpoint!' },
+    { key:'race', name:'NeoNitro: Dubai Nights', creator:'Neoblox', genre:'Racing', builtin:true, max:6, created: Date.UTC(2026,11,9), thumb:'race/thumb.jpg',
+      desc:'Street racing at 300+ km/h through a desert city by the sea. Pick a real supercar — Lamborghini Aventador SVJ, McLaren Ultimate Vision GT, Ferrari F40, Ferrari GTC4Lusso or Lexus LC 500 — and race five rivals over two laps of the Dubai Night Circuit.\n\nDrift through corners to fill your nitro, fly off the jump, barrel-roll off the twisted ramp, blast through the tunnel and ram rivals into the wall for TAKEDOWNS. A full nitro bar turns into a purple SHOCKWAVE.\n\nKeys: ←/→ steer · ↓ drift · Space nitro · C camera. Touch controls and gamepads work too.' },
     { key:'battle', name:'Thunder Battle', creator:'Neoblox', genre:'Battle Royale', builtin:true, max:20, created: Date.UTC(2026,8,20),
       desc:'Drop from the battle bus, grab weapons from loot crates, build walls and ramps, and stay inside the storm circle.\n\nRounds last 3 minutes — most KOs wins!' },
   ];
@@ -113,6 +115,7 @@
   // or if the cover was deleted) a 3D picture of the world.
   function setThumb(img, g, w, h){
     if(!img || !g) return;
+    if(g.thumb){ img.src = g.thumb; return; }
     if(g.world && typeof isImageId==='function' && isImageId(g.world.cover)){
       img.onerror = ()=>{ img.onerror = null; img.src = renderThumb(g, w, h); };
       img.src = imageUrl(g.world.cover);
@@ -121,6 +124,7 @@
     img.src = renderThumb(g, w, h);
   }
   function renderThumb(g, w, h){
+    if(g.thumb) return g.thumb;
     const key = thumbKey(g, w, h);
     if(thumbCache[key]) return thumbCache[key];
     let url = '';
@@ -464,6 +468,11 @@
     setThumb($('#nhJoinImg'), g, 300, 300);
     $('#nhJoinTitle').textContent = g.name;
     join.hidden = false; join.classList.remove('out');
+    if(key==='race'){
+      // NeoNitro has its own screen on top of the home page
+      setTimeout(()=>{ join.classList.add('out'); setTimeout(()=>{ join.hidden = true; }, 380); if(window.NeoRace) NeoRace.open({ from: 'home' }); }, 450);
+      return;
+    }
     setTimeout(()=>{
       try{
         if(key==='lobby') launch(()=> goToLobby());
@@ -481,7 +490,7 @@
   // screen-only), most popular first, and their pictures
   NH.vrGames = function(){
     const pop = (g)=> st(g.key).playing*1000 + st(g.key).visits + (g.builtin ? 0.5 : 0);
-    return allGames().filter(g=> g.key !== 'battle').sort((a,b)=> pop(b) - pop(a))
+    return allGames().filter(g=> g.key !== 'battle' && g.key !== 'race').sort((a,b)=> pop(b) - pop(a))
       .map(g=> ({ key:g.key, name:g.name, creator:g.creator, playing:st(g.key).playing, builtin:!!g.builtin }));
   };
   NH.thumbUrl = function(key, w, h){ const g = gameByKey(key); return g ? renderThumb(g, w, h) : ''; };

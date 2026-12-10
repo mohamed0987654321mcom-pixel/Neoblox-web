@@ -547,6 +547,7 @@
 <link rel="stylesheet" href="rbx/ultimate.css">
 <link rel="stylesheet" href="rbx/meteor.css">
 <link rel="stylesheet" href="rbx/connect.css">
+<link rel="stylesheet" href="rbx/race.css">
 </head>
 <body>
 <div id="app">
@@ -4264,6 +4265,8 @@ function checkPortals(pos){
 }
 function enterPortal(ref){
   SFX.portal();
+  // NeoNitro, the racing game: its own screen on top of the lobby, back here when you leave
+  if(ref.kind==='builtin' && ref.id==='neonitro'){ if(window.NeoRace) NeoRace.open({ from: 'lobby' }); return; }
   // in VR, a game portal is a tunnel of blocks you fly through (rbx/vr.js)
   const toGame = ref.kind==='community' || (ref.kind==='builtin' && ref.id==='skyrush');
   if(toGame && vrOn() && NeoVR.portal){
@@ -4281,6 +4284,7 @@ function enterPortalNow(ref){
   if(ref.kind==='studio'){ goToStudio(); return; }
   if(ref.kind==='builtin' && ref.id==='skyrush'){ goToPlay(SKYRUSH_WORLD, null); return; }
   if(ref.kind==='builtin' && ref.id==='thunderbattle'){ goToBattle(); return; }
+  if(ref.kind==='builtin' && ref.id==='neonitro'){ if(window.NeoRace) NeoRace.open({ from: 'lobby' }); return; }
   if(ref.kind==='community'){ goToPlay(ref.data, ref.id); return; }
   if(ref.kind==='locker'){ openLocker(); return; }
 }
@@ -4675,6 +4679,8 @@ function animate(){
   if(vrOn()) NeoVR.tick(dt); // headset + controllers: where you look, thumbsticks, buttons, pointing
   // the Meteor Drop (rbx/meteor.js): blasting off from a portal, space, landing in the game
   if(window.NeoMeteor && NeoMeteor.busy() && NeoMeteor.frame(dt)) return;
+  // NeoNitro (rbx/race.js) runs its own renderer and loop on top — the world underneath waits
+  if(window.NeoRace && NeoRace.active()) return;
 
   if(App.mode==='lobby'){
     if(App.lobbyBus){ App.lobbyBus.position.y = 13 + Math.sin(App.clockT*0.6)*0.6; App.lobbyBus.rotation.y += dt*0.05; }
@@ -7216,6 +7222,8 @@ document.addEventListener('DOMContentLoaded', async ()=>{
 <script src="rbx/market.js"></script>
 <script src="rbx/home.js"></script>
 <script src="rbx/connect.js"></script>
+<script src="rbx/race-world.js"></script>
+<script src="rbx/race.js"></script>
 <script src="rbx/flagday.js"></script>
 <script src="rbx/studio.js"></script>
 </body>

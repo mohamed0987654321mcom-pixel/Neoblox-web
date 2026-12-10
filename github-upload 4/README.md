@@ -6,6 +6,22 @@
   and Recommended rows with live 3D thumbnails, Discover (Popular / Top Rated / New / Most
   Visited + search), a page for every experience with a big Play button, thumbs up/down,
   visits and active players.
+- **NeoNitro: Dubai Nights** — a street racer in the style of the big mobile racing games, with
+  real supercars: Lamborghini Aventador SVJ (Mansory), McLaren Ultimate Vision GT, Ferrari F40
+  (Liberty Walk), Ferrari GTC4Lusso and Lexus LC 500 (WALD). Open it from its tile on the home
+  page or its island in Lobby Avenue Ultimate. A **garage** turntable shows each car with its
+  class, top speed, acceleration, handling and nitro, and lets you pick a paint colour, Night or
+  Sunset, Manual or Auto-steer, Ultra or Fast graphics. Then race five rivals over two laps of the
+  **Dubai Night Circuit** (4.2 km): a marina straight, an elevated highway, a tunnel, a hairpin,
+  a jump and a twisted ramp you barrel-roll off. It accelerates by itself — you steer, tap
+  **drift** in corners (drifting fills your nitro) and hit **nitro**. A full bar turns purple:
+  that's a **SHOCKWAVE**, and anything you touch gets taken down. Ram rivals into the wall for
+  **TAKEDOWNS** (slow-motion camera), get nitro for near misses and big air, and don't hit a
+  wall head-on at full speed. The cars' wheels really spin and steer, bodies lean and squat,
+  tyres smoke and leave skid marks, sparks fly off the barriers. Picture: HDR bloom, speed blur,
+  real reflections on the paint; sound: engines with gear changes, tyres, wind, nitro and a
+  synthwave track, all made in the browser. Keys: ←/→ steer · ↓ drift · Space nitro · C camera
+  · R reset · M music · Esc pause; touch buttons on phones; gamepads work too.
 - **NeoConnect** — chat and call anyone on Neoblox, right from the home menu (💬 NeoConnect in
   the sidebar, top bar and phone tab bar). Your chats on the left — with everyone online one
   tab over, and search to find anyone by username, even when they're offline — and one
@@ -482,7 +498,14 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
   (`ultimate-world.js`), its camera effects, seagulls, dolphins and ocean sounds
   (`ultimate-fx.js`) and the Storm event, boats, flights, directions and its UI
   (`ultimate.js/css`), the Meteor Drop into games (`meteor.js/css`), NeoConnect chats and
-  calls (`connect.js/css`) — and VR for the Meta Quest browser (`vr.js`).
+  calls (`connect.js/css`), NeoNitro — the game (`race.js/css`) and its circuit, city and
+  picture effects (`race-world.js`) — and VR for the Meta Quest browser (`vr.js`).
+- `public/race/cars/` — the NeoNitro cars (`.glb`, compressed with meshopt; the decoder is
+  `public/vendor/meshopt_decoder.js`) and `public/race/thumb.jpg`.
+- `tools/race-cars/` — the script that turned the downloaded car models into those files:
+  it finds the four wheels and cuts them out so they spin and steer, turns the car to face
+  forward on the road at its real size, and shrinks it to a few MB (`npm install` there, then
+  `node prep.mjs <car>`; settings per car in `cars.json`). Not used by the server.
 - `public/vendor/quickjs/` — the QuickJS engine (WebAssembly) that runs scripts.
 - `public/vendor/xr-controllers/` — the Meta Quest controller models VR shows while you use a menu.
 - `accounts.js` — accounts, tokens, quests and the Avatar Shop catalog.
@@ -496,6 +519,11 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
 - `test/api.test.js` — server checks (`npm test`).
 
 ## Credits
+
+The NeoNitro car models are third-party 3D models (downloaded from Sketchfab). Check each
+model's licence on its page and credit its author here if it asks for attribution (most
+Sketchfab models are CC BY). The car names are their makers' trademarks.
+
 
 - `public/vendor/quickjs/` is QuickJS (© Fabrice Bellard and Charlie Gordon) built for the
   web by quickjs-emscripten (© Jake Teton-Landis), both MIT-licensed — see its `LICENSE`.
