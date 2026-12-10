@@ -6,6 +6,13 @@
   and Recommended rows with live 3D thumbnails, Discover (Popular / Top Rated / New / Most
   Visited + search), a page for every experience with a big Play button, thumbs up/down,
   visits and active players.
+- **Start screen + home music** — Neoblox opens on a title screen: the Neoblox cube drops in
+  over a neon floor with floating blocks while the site loads, then *Tap to start* / *Press any
+  key*. Pressing start begins the home-screen theme, **"Beyond the Home Screen"** (a Neoblox
+  original), which plays while you're on the home screen, fades out when you go into a game,
+  NeoNitro, NeoStudio or a call, and picks up where it left off when you come back. The music
+  button in the home top bar (and the 🎵 dock) has play/pause, a progress bar and volume — all
+  remembered on the device.
 - **NeoNitro: Dubai Nights** — a street racer in the style of the big mobile racing games, with
   real supercars: Lamborghini Aventador SVJ (Mansory), McLaren Ultimate Vision GT, Ferrari F40
   (Liberty Walk), Ferrari GTC4Lusso and Lexus LC 500 (WALD). Open it from its tile on the home
@@ -499,7 +506,9 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
   (`ultimate-fx.js`) and the Storm event, boats, flights, directions and its UI
   (`ultimate.js/css`), the Meteor Drop into games (`meteor.js/css`), NeoConnect chats and
   calls (`connect.js/css`), NeoNitro — the game (`race.js/css`) and its circuit, city and
-  picture effects (`race-world.js`) — and VR for the Meta Quest browser (`vr.js`).
+  picture effects (`race-world.js`) — the start screen (`start.js/css`), the home-screen
+  music player (`music.js`) and VR for the Meta Quest browser (`vr.js`).
+- `public/music/` — the home-screen theme "Beyond the Home Screen" (`.mp3`) and its cover art.
 - `public/race/cars/` — the NeoNitro cars (`.glb`, compressed with meshopt; the decoder is
   `public/vendor/meshopt_decoder.js`) and `public/race/thumb.jpg`.
 - `tools/race-cars/` — the script that turned the downloaded car models into those files:
@@ -519,6 +528,9 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
 - `test/api.test.js` — server checks (`npm test`).
 
 ## Credits
+
+"Beyond the Home Screen" (the home-screen theme and its cover art) is a Neoblox original, made
+by Neoblox with Google Gemini.
 
 The NeoNitro car models are third-party 3D models (downloaded from Sketchfab). Check each
 model's licence on its page and credit its author here if it asks for attribution (most

@@ -548,8 +548,46 @@
 <link rel="stylesheet" href="rbx/meteor.css">
 <link rel="stylesheet" href="rbx/connect.css">
 <link rel="stylesheet" href="rbx/race.css">
+<link rel="stylesheet" href="rbx/start.css">
 </head>
 <body>
+  <!-- ============ START SCREEN (title screen while the site loads; pressing start also starts the home music) ============ -->
+  <div id="nbStart" role="dialog" aria-label="Neoblox — press start">
+    <div class="nbs-cover" style="background-image:url('music/beyond-the-home-screen.jpg')"></div>
+    <div class="nbs-floor"></div>
+    <div class="nbs-horizon"></div>
+    <canvas aria-hidden="true"></canvas>
+    <div class="nbs-vig"></div>
+    <div class="nbs-ring"></div>
+    <div class="nbs-center">
+      <div class="nbs-logo">
+        <div class="nbs-halo"></div>
+        <div class="nbs-cubewrap">
+          <svg class="nbs-cube" viewBox="0 0 200 200" aria-hidden="true">
+            <defs>
+              <linearGradient id="nbsTop" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e2ff8a"/><stop offset="1" stop-color="#b8f23a"/></linearGradient>
+              <linearGradient id="nbsLeft" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#36c3e6"/><stop offset="1" stop-color="#1f8fb0"/></linearGradient>
+              <linearGradient id="nbsRight" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a4ae0"/><stop offset="1" stop-color="#6430b8"/></linearGradient>
+            </defs>
+            <g stroke="#0b0d18" stroke-width="4" stroke-linejoin="round">
+              <path d="M100 26 L168 65 L100 104 L32 65 Z" fill="url(#nbsTop)"/>
+              <path d="M32 65 L100 104 L100 182 L32 143 Z" fill="url(#nbsLeft)"/>
+              <path d="M100 104 L168 65 L168 143 L100 182 Z" fill="url(#nbsRight)"/>
+            </g>
+            <path d="M100 47 L119 58 L100 69 L81 58 Z" fill="#f4ffc8" opacity=".7"/>
+            <path d="M40 72 L96 104 L96 112 L40 80 Z" fill="#fff" opacity=".12"/>
+          </svg>
+        </div>
+        <div class="nbs-word" aria-label="Neoblox"><span style="--i:0">N</span><span style="--i:1">E</span><span style="--i:2">O</span><span style="--i:3">B</span><span style="--i:4">L</span><span style="--i:5">O</span><span style="--i:6">X</span></div>
+        <div class="nbs-tag">PLAY &middot; BUILD &middot; RACE &middot; HANG OUT</div>
+      </div>
+      <button class="nbs-go" id="nbStartGo" type="button"><span class="ld"></span><span id="nbStartPrompt">LOADING&hellip;</span></button>
+    </div>
+    <div class="nbs-np"><img alt="" src="music/beyond-the-home-screen.jpg"><div><small>SOUNDTRACK</small><b>Beyond the Home Screen</b><span>Neoblox Original</span></div></div>
+    <div class="nbs-foot">&copy; MPARADISE</div>
+  </div>
+  <script src="rbx/music.js"></script>
+  <script src="rbx/start.js"></script>
 <div id="app">
   <div id="iosInstallOverlay" hidden>
     <div class="ios-install-card">
