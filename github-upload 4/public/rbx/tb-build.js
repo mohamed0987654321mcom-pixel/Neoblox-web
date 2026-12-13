@@ -90,10 +90,15 @@
     // one instanced mesh per kind of piece per material
     const meshes = {};
     TYPES.forEach(type=> Object.keys(MATS).forEach(mat=>{
-      const tex = texFor(mat);
-      let map = tex;
-      if(type === 'ramp'){ map = tex.clone(); map.needsUpdate = true; map.wrapS = map.wrapT = THREE.RepeatWrapping; }
-      const m = new THREE.InstancedMesh(geoFor(type), new THREE.MeshLambertMaterial({ map }), CAP[type]);
+      let material;
+      if(opts.real) material = TB.Real.pieceMaterial(type, mat);
+      else {
+        const tex = texFor(mat);
+        let map = tex;
+        if(type === 'ramp'){ map = tex.clone(); map.needsUpdate = true; map.wrapS = map.wrapT = THREE.RepeatWrapping; }
+        material = new THREE.MeshLambertMaterial({ map });
+      }
+      const m = new THREE.InstancedMesh(geoFor(type), material, CAP[type]);
       // (colours first: setColorAt sizes its buffer from .count)
       const white = new THREE.Color(1, 1, 1); for(let n = 0; n < CAP[type]; n++) m.setColorAt(n, white);
       m.count = 0; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;

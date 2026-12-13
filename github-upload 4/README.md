@@ -22,6 +22,19 @@
   minimap and full map (M). The storm closes in over six phases; bots drop, loot, fight each other
   and you, throw up walls when shot, heal and run from the storm. Last one standing gets the
   **#1 VICTORY**; results, spectating, Play Again. Touch controls on phones.
+  - **Thunder Battle ULTIMATE** (the switch in the lobby, remembered on your device) — no bus:
+    everyone falls to the island inside a glowing **purple meteor** you steer (WASD / the stick,
+    hold Space / ⤒ to fall faster) that bursts open about 46 m up and your glider takes over;
+    bots come down the same way. The island is ultra-realistic: a sky with a sun and soft clouds
+    that also lights and reflects on everything, haze, grass that sways in the wind around you,
+    leafy trees and pines, lumpy mossy rocks, glossy cars, deep water with moving waves, builds
+    that look like real wood planks, brick and corrugated metal, sharper shadows, muzzle flashes
+    that light things up, and a picture pass (bloom, colour grade, vignette) on High graphics.
+  - **Ultimate Royale** — every win earns a pass (kept on your device, up to 5) that saves your
+    winning loot: weapons, items, ammo, materials and shield. *Join in progress* (on the results
+    screen or the lobby) skips ahead into a match that has already been going for a few minutes —
+    bots landed, looted and fought, the storm is closing — and drops you in by purple meteor,
+    inside the safe zone, with all of it.
 - **NeoNitro: Dubai Nights** — a street racer in the style of the big mobile racing games, with
   real supercars: Lamborghini Aventador SVJ (Mansory), McLaren Ultimate Vision GT, Ferrari F40
   (Liberty Walk), Ferrari GTC4Lusso and Lexus LC 500 (WALD). Open it from its tile on the home
@@ -516,7 +529,7 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
   (`ultimate.js/css`), the Meteor Drop into games (`meteor.js/css`), NeoConnect chats and
   calls (`connect.js/css`), NeoNitro — the game (`race.js/css`) and its circuit, city and
   picture effects (`race-world.js`) — Thunder Battle: the game (`tb.js/css`), the island
-  (`tb-world.js`), building + physics (`tb-build.js`), weapons and loot (`tb-items.js`) and the
+  (`tb-world.js`), the Ultimate island's realistic look and the meteors (`tb-real.js`), building + physics (`tb-build.js`), weapons and loot (`tb-items.js`) and the
   bots (`tb-bots.js`) — the start screen (`start.js/css`) and VR for the Meta Quest browser
   (`vr.js`).
 - `public/race/cars/` — the NeoNitro cars (`.glb`, compressed with meshopt; the decoder is

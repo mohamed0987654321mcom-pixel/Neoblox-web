@@ -266,16 +266,24 @@
     }
     return best;
   }
-  W.buildTerrain = function(){
+  W.roadDist = roadDist;
+  W.buildTerrain = function(opts){
+    const real = !!(opts && opts.real);
     const g = new THREE.BufferGeometry();
     const pos = new Float32Array(N * N * 3), col = new Float32Array(N * N * 3);
-    const c = new THREE.Color(), sand = new THREE.Color(0xe8d49a), grass = new THREE.Color(0x63b347), grass2 = new THREE.Color(0x4f9a3a),
-      forest = new THREE.Color(0x3f7f33), dirt = new THREE.Color(0xa88458), rock = new THREE.Color(0x8d8a84), wet = new THREE.Color(0xc9b47c), town = new THREE.Color(0x9bb06a);
+    // (ULTIMATE: earthier, less saturated colours — the textures and the light do the rest)
+    const P = real
+      ? { sand: 0xcdb98a, grass: 0x58803a, grass2: 0x6f8f3e, forest: 0x3d5e2a, dirt: 0x86694a, rock: 0x7b7770, wet: 0x9c8a62, town: 0x7f8a5a }
+      : { sand: 0xe8d49a, grass: 0x63b347, grass2: 0x4f9a3a, forest: 0x3f7f33, dirt: 0xa88458, rock: 0x8d8a84, wet: 0xc9b47c, town: 0x9bb06a };
+    const c = new THREE.Color(), sand = new THREE.Color(P.sand), grass = new THREE.Color(P.grass), grass2 = new THREE.Color(P.grass2),
+      forest = new THREE.Color(P.forest), dirt = new THREE.Color(P.dirt), rock = new THREE.Color(P.rock), wet = new THREE.Color(P.wet), town = new THREE.Color(P.town);
+    const dry = new THREE.Color(0x8f8a4a);
     for(let iz = 0; iz < N; iz++) for(let ix = 0; ix < N; ix++){
       const k = iz * N + ix, x = -HALF + ix * STEP, z = -HALF + iz * STEP, h = H[k];
       pos[k * 3] = x; pos[k * 3 + 1] = h; pos[k * 3 + 2] = z;
       const n = fbm(x / 25, z / 25);
       c.copy(grass).lerp(grass2, n);
+      if(real){ c.lerp(dry, Math.max(0, fbm(x / 60 + 40, z / 60) - 0.5) * 0.9); c.multiplyScalar(0.9 + fbm(x / 7, z / 7 + 9) * 0.2); }
       if(Math.hypot(x - POIS[1].x, z - POIS[1].z) < 75) c.lerp(forest, 0.65 * smooth(75, 40, Math.hypot(x - POIS[1].x, z - POIS[1].z)));
       const poi = W.poiAt(x, z);
       if(poi && poi.kind !== 'cabins') c.lerp(town, 0.35 * (1 - smooth(poi.r * 0.6, poi.r * 1.2, Math.hypot(x - poi.x, z - poi.z))));
@@ -299,11 +307,15 @@
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.computeVertexNormals();
-    const tex = grassTexture();
-    const uv = new Float32Array(N * N * 2);
-    for(let k = 0; k < N * N; k++){ uv[k * 2] = pos[k * 3] / 9; uv[k * 2 + 1] = pos[k * 3 + 2] / 9; }
+    const uv = new Float32Array(N * N * 2), rep = real ? 5 : 9;
+    for(let k = 0; k < N * N; k++){ uv[k * 2] = pos[k * 3] / rep; uv[k * 2 + 1] = pos[k * 3 + 2] / rep; }
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, map: tex }));
+    let mat;
+    if(real){
+      const t = TB.Real.groundTex();
+      mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: t.map, normalMap: t.normalMap, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.97, metalness: 0, envMapIntensity: 0.3 });
+    } else mat = new THREE.MeshLambertMaterial({ vertexColors: true, map: grassTexture() });
+    const m = new THREE.Mesh(g, mat);
     m.receiveShadow = true;
     return m;
   };
@@ -315,7 +327,13 @@
     const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
     return t;
   }
-  W.buildSea = function(){
+  W.buildSea = function(opts){
+    if(opts && opts.real){
+      const grp = TB.Real.sea();
+      const ring = new THREE.Mesh(new THREE.RingGeometry(205, 262, 96, 1), new THREE.MeshBasicMaterial({ color: 0x7fd1d8, transparent: true, opacity: 0.12, depthWrite: false }));
+      ring.rotation.x = -Math.PI / 2; ring.position.y = SEA + 0.06; grp.add(ring);
+      return grp;
+    }
     const g = new THREE.PlaneGeometry(3000, 3000, 1, 1); g.rotateX(-Math.PI / 2);
     const m = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ color: 0x2ea7d8, shininess: 90, specular: 0x9fdcff, transparent: true, opacity: 0.88 }));
     m.position.y = SEA;
@@ -325,7 +343,8 @@
     const grp = new THREE.Group(); grp.add(m, ring);
     return grp;
   };
-  W.buildSky = function(){
+  W.buildSky = function(opts){
+    if(opts && opts.real) return TB.Real.sky();
     const g = new THREE.SphereGeometry(1400, 32, 16);
     const col = new Float32Array(g.attributes.position.count * 3), top = new THREE.Color(0x2f86e6), mid = new THREE.Color(0x8cc8ff), hor = new THREE.Color(0xe4f3ff), c = new THREE.Color();
     for(let i = 0; i < g.attributes.position.count; i++){
@@ -357,7 +376,8 @@
     return grp;
   };
   // trees, rocks, bushes and cars: instanced (a few draw calls for hundreds of them)
-  W.buildNature = function(){
+  W.buildNature = function(opts){
+    if(opts && opts.real) return buildNatureReal();
     const grp = new THREE.Group();
     const lam = (c)=> new THREE.MeshLambertMaterial({ color: c });
     const trunkG = new THREE.CylinderGeometry(0.32, 0.46, 3.2, 7); trunkG.translate(0, 1.6, 0);
@@ -376,7 +396,7 @@
     inst(pineG, lam(0x2f7d3b), trees, (t)=> t.kind === 'pine');
     inst(roundG, lam(0x5daa3f), trees, (t)=> t.kind === 'round');
     const rockG = new THREE.DodecahedronGeometry(1.4, 0); rockG.scale(1.2, 0.8, 1); rockG.translate(0, 0.5, 0);
-    inst(rockG, new THREE.MeshLambertMaterial({ color: 0x9a978f, flatShading: true }), rocks);
+    inst(rockG, new THREE.MeshLambertMaterial({ color: 0x9a978f }), rocks);
     const bushG = (function(){ const a = new THREE.IcosahedronGeometry(0.9, 1); a.translate(0, 0.5, 0); const b = new THREE.IcosahedronGeometry(0.7, 1); b.translate(0.6, 0.4, 0.2); return mergeGeoms([a, b]); })();
     const bm = inst(bushG, lam(0x4f9e3c), bushes); bm.castShadow = false;
     // cars: a body and a cabin, each its own colour
@@ -395,6 +415,75 @@
     });
     return grp;
   };
+  // ULTIMATE: leafy trees and pines made of leaf cards, lumpy rocks, glossy cars
+  function buildNatureReal(){
+    const RL = TB.Real, grp = new THREE.Group();
+    const col = new THREE.Color();
+    const inst = (geo, mat, list, filter, tint)=>{
+      const sel = list.map((t, i)=> [t, i]).filter(([t])=> !filter || filter(t));
+      const m = new THREE.InstancedMesh(geo, mat, Math.max(1, sel.length));
+      m.count = sel.length; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
+      if(mat.userData.depth) m.customDepthMaterial = mat.userData.depth;
+      const o = new THREE.Object3D();
+      sel.forEach(([t], n)=>{
+        o.position.set(t.x, t.y - 0.1, t.z); o.rotation.set(0, t.rot || (t.x * 7.3 % 6.28), 0); o.scale.setScalar(t.s || 1); o.updateMatrix(); m.setMatrixAt(n, o.matrix);
+        if(tint){ const v = fbm(t.x / 40, t.z / 40), w = ((t.x * 13.7 + t.z * 7.1) % 1 + 1) % 1; m.setColorAt(n, col.setRGB(0.78 + v * 0.3 + w * 0.12, 0.85 + v * 0.22 + w * 0.08, 0.7 + v * 0.15)); }
+        t._slots = t._slots || []; t._slots.push([m, n]);
+      });
+      m.instanceMatrix.needsUpdate = true; if(m.instanceColor) m.instanceColor.needsUpdate = true;
+      grp.add(m); return m;
+    };
+    const bark = RL.barkTex();
+    const barkM = new THREE.MeshStandardMaterial({ map: bark.map, normalMap: bark.normalMap, roughness: 0.95, metalness: 0, envMapIntensity: 0.3 });
+    inst(RL.trunkGeo('round'), barkM, trees, (t)=> t.kind === 'round');
+    inst(RL.trunkGeo('pine'), barkM, trees, (t)=> t.kind === 'pine');
+    inst(RL.roundTreeGeo(), RL.leafMaterial(RL.leafTex()), trees, (t)=> t.kind === 'round', true);
+    inst(RL.pineGeo(), RL.leafMaterial(RL.needleTex()), trees, (t)=> t.kind === 'pine', true);
+    const rt = RL.rockTex();
+    inst(RL.rockGeo(), new THREE.MeshStandardMaterial({ map: rt.map, normalMap: rt.normalMap, normalScale: new THREE.Vector2(1.2, 1.2), roughness: 0.92, metalness: 0, envMapIntensity: 0.3 }), rocks);
+    const bm = inst(RL.bushGeo(), RL.leafMaterial(RL.leafTex()), bushes, null, true); bm.castShadow = false;
+    // cars: clear-coated paint, tinted glass, chrome, rubber, lights
+    const glass = new THREE.MeshPhysicalMaterial({ color: 0x0d141b, roughness: 0.05, metalness: 0.2, clearcoat: 1, envMapIntensity: 1.6 });
+    const tyre = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.85 });
+    const rim = new THREE.MeshStandardMaterial({ color: 0xcfd3d8, roughness: 0.25, metalness: 1 });
+    const lightM = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff3d6, emissiveIntensity: 0.8, roughness: 0.2 });
+    const tailM = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff2020, emissiveIntensity: 0.5, roughness: 0.3 });
+    const trimM = new THREE.MeshStandardMaterial({ color: 0x1e1e1e, roughness: 0.6 });
+    const bodyG = (function(){
+      // a rounded body: a box with bevelled edges (an extruded side profile)
+      const s = new THREE.Shape();
+      s.moveTo(-2.2, 0.45); s.lineTo(2.05, 0.45); s.quadraticCurveTo(2.25, 0.45, 2.25, 0.7); s.lineTo(2.2, 1.15); s.quadraticCurveTo(2.15, 1.4, 1.8, 1.45);
+      s.lineTo(-2.0, 1.5); s.quadraticCurveTo(-2.25, 1.48, -2.25, 1.2); s.lineTo(-2.25, 0.7); s.quadraticCurveTo(-2.25, 0.45, -2.2, 0.45);
+      const g = new THREE.ExtrudeGeometry(s, { depth: 1.9, bevelEnabled: true, bevelThickness: 0.1, bevelSize: 0.08, bevelSegments: 3, curveSegments: 6 });
+      g.translate(0, 0, -0.95); g.computeVertexNormals(); return g;
+    })();
+    const cabG = (function(){
+      const s = new THREE.Shape();
+      s.moveTo(-1.6, 0); s.lineTo(1.0, 0); s.quadraticCurveTo(0.7, 0.75, 0.35, 0.82); s.lineTo(-1.2, 0.82); s.quadraticCurveTo(-1.5, 0.75, -1.6, 0);
+      const g = new THREE.ExtrudeGeometry(s, { depth: 1.66, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.05, bevelSegments: 2, curveSegments: 6 });
+      g.translate(0, 1.5, -0.83); g.computeVertexNormals(); return g;
+    })();
+    const wheelG = new THREE.CylinderGeometry(0.46, 0.46, 0.34, 20); wheelG.rotateX(Math.PI / 2);
+    const rimG = new THREE.CylinderGeometry(0.27, 0.27, 0.36, 14); rimG.rotateX(Math.PI / 2);
+    cars.forEach(c=>{
+      const g = new THREE.Group();
+      const paint = new THREE.MeshPhysicalMaterial({ color: c.color, roughness: 0.35, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.3 });
+      g.add(new THREE.Mesh(bodyG, paint));
+      const cab = new THREE.Mesh(cabG, glass); g.add(cab);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 1.7), paint); roof.position.set(-0.45, 2.33, 0); g.add(roof);
+      const bump = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.3, 2.0), trimM); bump.position.set(2.32, 0.65, 0); g.add(bump);
+      const bump2 = bump.clone(); bump2.position.x = -2.32; g.add(bump2);
+      [-0.68, 0.68].forEach((z)=>{
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.42), lightM); hl.position.set(2.3, 1.12, z); g.add(hl);
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.42), tailM); tl.position.set(-2.33, 1.18, z); g.add(tl);
+      });
+      [[1.4, 1], [-1.4, 1], [1.4, -1], [-1.4, -1]].forEach(([wx, wz])=>{ const w = new THREE.Mesh(wheelG, tyre); w.position.set(wx, 0.46, wz); g.add(w); const r = new THREE.Mesh(rimG, rim); r.position.copy(w.position); g.add(r); });
+      g.position.set(c.x, c.y, c.z); g.rotation.y = c.yaw;
+      g.traverse(o=>{ if(o.isMesh){ o.castShadow = true; o.receiveShadow = true; } });
+      grp.add(g); c.mesh = g;
+    });
+    return grp;
+  }
   function mergeGeoms(list){
     const geos = list.map(g=> g.index ? g.toNonIndexed() : g);
     const out = new THREE.BufferGeometry();

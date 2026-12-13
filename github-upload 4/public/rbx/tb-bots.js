@@ -68,6 +68,14 @@
   Bots.update = function(b, M, dt, api){
     const B = b.bot;
     if(b.state === 'bus'){ if(M.bus.t * 16 / M.bus.len >= B.dropAt) api.jumpOut(b); return; }
+    if(b.state === 'wait') return;
+    // ULTIMATE: steer the meteor toward where they want to land, falling faster when it's far
+    if(b.state === 'meteor'){
+      const dx = B.target.x - b.pos.x, dz = B.target.z - b.pos.z, d = Math.hypot(dx, dz), k = d > 4 ? 1 : d / 4;
+      b.yaw = Math.atan2(dx, dz);
+      api.moveMeteor(b, dt, d > 0.1 ? dx / d * k : 0, d > 0.1 ? dz / d * k : 0, d < 25);
+      return;
+    }
     if(b.state === 'sky' || b.state === 'glide'){
       const dx = B.target.x - b.pos.x, dz = B.target.z - b.pos.z, d = Math.hypot(dx, dz);
       const k = d > 2 ? 1 : d / 2;
@@ -82,7 +90,7 @@
     if(B.look <= 0){
       B.look = 0.3 + B.r() * 0.15;
       let best = null, bd = 1e9;
-      for(const o of M.chars){ if(o === b || !o.alive || o.state === 'bus') continue; const d = o.pos.distanceTo(b.pos); if(d < bd){ bd = d; best = o; } }
+      for(const o of M.chars){ if(o === b || !o.alive || o.state === 'bus' || o.state === 'wait' || o.state === 'meteor') continue; const d = o.pos.distanceTo(b.pos); if(d < bd){ bd = d; best = o; } }
       // no gun: only fight back if someone's hitting you
       // (early on, everyone's busy looting: they only pick fights close by)
       const range = anyWeapon(b) ? (M.t < 110 ? 32 : 62) : M.t - B.alert < 3 ? 6 : 0;
