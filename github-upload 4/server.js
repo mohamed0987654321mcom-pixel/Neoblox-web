@@ -212,6 +212,23 @@ app.post('/api/shop/buy/:id', requireAuth, (req, res) => {
   res.json({ user: accounts.publicUser(req.authedUser), item: result.item });
 });
 
+// Thunder Battle's Thunder+ pass and its win reward (see accounts.js)
+app.post('/api/tb/plus', requireAuth, (req, res) => {
+  const result = accounts.buyThunderPlus(req.authedUser);
+  if(result.error) return res.status(400).json({ error: result.error });
+  res.json({ user: accounts.publicUser(req.authedUser) });
+});
+app.post('/api/tb/match', requireAuth, (req, res) => {
+  const result = accounts.startTbMatch(req.authedUser);
+  if(result.error) return res.status(400).json({ error: result.error });
+  res.json({ ticket: result.ticket });
+});
+app.post('/api/tb/win', requireAuth, (req, res) => {
+  const result = accounts.claimTbWin(req.authedUser, (req.body || {}).ticket);
+  if(result.error) return res.status(400).json({ error: result.error });
+  res.json({ user: accounts.publicUser(req.authedUser), reward: result.reward, winsLeft: result.winsLeft });
+});
+
 const avatarUpload = multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => cb(null, accounts.AVATARS_DIR),

@@ -310,6 +310,53 @@ function claimQuest(u, questId){
   return { user: u, reward: q.reward };
 }
 
+// ---- Thunder Battle: Thunder+ (a pass bought once with tokens: better loot, auto aim, auto
+// shoot) and its reward for winning. A match runs on the player's own device, so the server
+// can't watch the win happen — instead each win needs a match ticket from when the match began,
+// the match has to have lasted a while, a ticket pays once, and wins pay out a set number of
+// times a day. That keeps the reward for playing, not for a script calling the API.
+const TB_PLUS_ID = 'thunder_plus', TB_PLUS_PRICE = 100000, TB_WIN_REWARD = 20000;
+const TB_MIN_MATCH_MS = 90 * 1000, TB_TICKET_MS = 45 * 60 * 1000, TB_WINS_PER_DAY = 20;
+const tbTickets = new Map(); // ticket -> { uid, at }
+function hasThunderPlus(u){ return !!(u && Array.isArray(u.inventory) && u.inventory.includes(TB_PLUS_ID)); }
+function buyThunderPlus(u){
+  if(!u) return { error:'Log in to get Thunder+.' };
+  if(hasThunderPlus(u)) return { error:'You already have Thunder+.' };
+  const unlimited = hasUnlimitedTokens(u);
+  if(!unlimited && (u.tokens || 0) < TB_PLUS_PRICE) return { error:'Not enough tokens — Thunder+ costs ' + TB_PLUS_PRICE.toLocaleString('en-US') + ', you have ' + (u.tokens || 0).toLocaleString('en-US') + '.' };
+  if(!unlimited) u.tokens -= TB_PLUS_PRICE;
+  u.inventory = Array.isArray(u.inventory) ? u.inventory : [];
+  u.inventory.push(TB_PLUS_ID);
+  markDirty(); saveNow();
+  return { user: u };
+}
+function startTbMatch(u){
+  if(!u) return { error:'Not logged in.' };
+  if(!hasThunderPlus(u)) return { error:'Thunder+ only.' };
+  const now = Date.now();
+  for(const [k, t] of tbTickets) if(now - t.at > TB_TICKET_MS || t.uid === u.id) tbTickets.delete(k);   // one open match each
+  const ticket = crypto.randomBytes(16).toString('hex');
+  tbTickets.set(ticket, { uid: u.id, at: now });
+  return { ticket };
+}
+function claimTbWin(u, ticket){
+  if(!u) return { error:'Not logged in.' };
+  if(!hasThunderPlus(u)) return { error:'Thunder+ only.' };
+  const t = tbTickets.get(String(ticket || ''));
+  if(!t || t.uid !== u.id) return { error:'That match can\'t be rewarded.' };
+  const age = Date.now() - t.at;
+  if(age > TB_TICKET_MS) { tbTickets.delete(ticket); return { error:'That match can\'t be rewarded.' }; }
+  if(age < TB_MIN_MATCH_MS) return { error:'That match was too short to reward.' };
+  tbTickets.delete(ticket);
+  const day = todayKey();
+  if(!u.tbWins || u.tbWins.day !== day) u.tbWins = { day, n: 0 };
+  if(u.tbWins.n >= TB_WINS_PER_DAY) return { error:'You\'ve had today\'s ' + TB_WINS_PER_DAY + ' rewarded wins — more tomorrow!' };
+  u.tbWins.n++;
+  u.tokens = (u.tokens || 0) + TB_WIN_REWARD;
+  markDirty(); saveNow();
+  return { user: u, reward: TB_WIN_REWARD, winsLeft: TB_WINS_PER_DAY - u.tbWins.n };
+}
+
 module.exports = {
   AVATARS_DIR,
   register, login, getUser, findUser, createSession, userForToken, publicUser,
@@ -317,4 +364,5 @@ module.exports = {
   claimQuest, saveNow, markDirty,
   SHOP_ITEMS, buyItem, ownedCosmetics, noteWorldPublish,
   payForGameItem, hasUnlimitedTokens, CREATOR_SHARE,
+  TB_PLUS_PRICE, TB_WIN_REWARD, hasThunderPlus, buyThunderPlus, startTbMatch, claimTbWin,
 };

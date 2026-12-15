@@ -267,3 +267,43 @@ body.tb-on #partyDock, body.tb-on #musicDock, body.tb-on #tokenDock, body.tb-on 
 .tb-play.small.alt{ background:rgba(255,255,255,.16); color:#fff; box-shadow:0 4px 0 rgba(0,0,0,.35); }
 @media (max-width:760px){ .tb-ult{ max-width:calc(100vw - 28px); padding:8px 12px; } .tb-royale{ max-width:calc(100vw - 28px); } .tb-royale .loot{ display:none; } .tb-unlock .loot{ display:none; } }
 @media (max-height:520px){ .tb-ult .tx small{ display:none; } .tb-royale .tx small{ display:none; } }
+
+/* ---------------- THUNDER+: the lobby card, the HUD chip, the lock-on crosshair, Mythic, the token reward */
+.tb-plus{ margin-top:14px; border-radius:14px; padding:12px 14px; background:linear-gradient(135deg, rgba(40,26,0,.78), rgba(18,14,40,.78)); border:1px solid rgba(255,214,70,.55);
+  box-shadow:0 0 22px rgba(255,200,40,.18); backdrop-filter:blur(6px); }
+.tb-plus .hd{ display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.tb-plus .hd b{ font-weight:900; font-style:italic; font-size:20px; letter-spacing:.05em; background:linear-gradient(180deg,#fff6b0,#ffd23f 55%,#ff9a1f); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.tb-plus .hd .pr{ font-weight:900; font-size:14px; color:#ffe27a; background:rgba(0,0,0,.35); padding:3px 9px; border-radius:8px; }
+.tb-plus .hd .act{ font-weight:900; font-size:11px; letter-spacing:.12em; color:#1b1300; background:linear-gradient(90deg,#ffe45c,#ffb52e); padding:3px 8px; border-radius:6px; }
+.tb-plus ul{ list-style:none; margin:8px 0 10px; padding:0; display:grid; grid-template-columns:1fr 1fr; gap:3px 10px; font-size:12.5px; font-weight:800; color:#f2e8cf; }
+.tb-plus ul b{ color:#ffe45c; }
+.tb-plus .buy{ width:100%; border:none; border-radius:10px; padding:10px; font-weight:900; font-style:italic; font-size:16px; letter-spacing:.04em; color:#241800;
+  background:linear-gradient(180deg,#fff1a6,#ffc94a 50%,#ff9c2a); box-shadow:0 4px 0 #a35d00; }
+.tb-plus .buy:disabled{ filter:grayscale(.7) brightness(.75); box-shadow:none; cursor:default; }
+.tb-plus .cf{ font-weight:800; font-size:14px; text-align:center; }
+.tb-plus .cf .row{ display:flex; gap:8px; margin-top:8px; }
+.tb-plus .cf .row .buy{ flex:2; }
+.tb-plus .no{ flex:1; border:none; border-radius:10px; font-weight:900; color:#fff; background:rgba(255,255,255,.14); }
+.tb-plus .ft{ margin-top:7px; font-size:12px; font-weight:800; color:#e8dcbc; opacity:.9; }
+.tb-plus .err{ margin-top:7px; font-size:12px; font-weight:800; color:#ff8f8f; }
+.tb-plus .sw2{ display:flex; gap:8px; margin-top:9px; }
+.tb-plus .sw2 button{ flex:1; border:1px solid rgba(255,255,255,.2); border-radius:10px; padding:8px 6px; font-weight:900; font-size:13px; color:#ddd; background:rgba(0,0,0,.35); }
+.tb-plus .sw2 button i{ font-style:normal; display:block; font-size:11px; letter-spacing:.1em; opacity:.75; }
+.tb-plus .sw2 button.on{ color:#1b1300; background:linear-gradient(180deg,#ffe98a,#ffc23a); border-color:transparent; }
+.tb-plus .sw2 button.on i{ opacity:1; }
+.tb-plus.pop{ animation:tbPlusPop .9s ease-out; }
+@keyframes tbPlusPop{ 0%{ transform:scale(1); box-shadow:0 0 0 rgba(255,210,60,0); } 30%{ transform:scale(1.04); box-shadow:0 0 50px rgba(255,210,60,.9); } 100%{ transform:scale(1); } }
+.tb-pluschip{ position:absolute; right:16px; top:288px; font-weight:900; font-style:italic; font-size:12px; letter-spacing:.04em; color:#1b1300; background:linear-gradient(90deg,#ffe45c,#ffb52e); padding:3px 9px; border-radius:6px; box-shadow:0 2px 8px rgba(0,0,0,.35); }
+.tb-cross.lock i{ background:#ff4a4a; }
+.tb-cross.lock b{ background:#ff4a4a; }
+.tb-cross.lock{ --g:5px; }
+.tb-hotbar .sl.my{ border-color:#ffe45c; box-shadow:0 0 12px rgba(255,214,60,.7); }
+.tb-hotbar .sl.my::after{ content:''; position:absolute; inset:0; border-radius:4px; background:linear-gradient(115deg, transparent 30%, rgba(255,255,255,.45) 45%, transparent 60%); background-size:250% 100%; animation:tbShine 1.8s linear infinite; pointer-events:none; }
+@keyframes tbShine{ from{ background-position:120% 0; } to{ background-position:-120% 0; } }
+.tb-tokwin{ margin:12px auto 0; max-width:520px; padding:9px 14px; border-radius:12px; font-weight:900; font-size:15px; color:#ffe9a6; background:rgba(0,0,0,.35); border:1px solid rgba(255,214,70,.4); }
+.tb-tokwin.paid{ font-size:20px; color:#1b1300; background:linear-gradient(90deg,#ffe45c,#ffb52e); border:none; box-shadow:0 0 26px rgba(255,200,40,.6); animation:tbPlusPop .9s ease-out; }
+.tb-tokwin small{ display:block; font-size:12px; font-weight:800; opacity:.8; }
+.tb-tokwin.err{ color:#ffb0b0; border-color:rgba(255,120,120,.4); font-size:13px; }
+.tb.touch .tb-pluschip{ top:auto; bottom:calc(50% + 70px); right:12px; }
+@media (max-height:520px){ .tb-plus ul{ display:none; } .tb-plus{ padding:8px 10px; margin-top:8px; } .tb-plus .hd b{ font-size:16px; } .tb-plus .buy{ padding:7px; font-size:14px; } }
+@media (max-width:760px){ .tb-plus ul{ grid-template-columns:1fr; } }

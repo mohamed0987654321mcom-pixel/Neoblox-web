@@ -35,6 +35,15 @@
     screen or the lobby) skips ahead into a match that has already been going for a few minutes —
     bots landed, looted and fought, the storm is closing — and drops you in by purple meteor,
     inside the safe zone, with all of it.
+  - **Thunder+** — bought once in the Thunder Battle lobby for **100,000 tokens** (the server
+    takes the tokens and keeps it on your account). Loot gets a new top rarity, **Mythic** (gold,
+    shining, a bit stronger than Legendary — normally very rare): with Thunder+ the chests you
+    open give Mythic about a third of the time and floor loot is better too. **Auto aim** turns you
+    onto the closest enemy you can actually see (not through walls or hills) and **auto shoot**
+    fires whenever your crosshair is on one — both can be switched off in the lobby card or the
+    pause menu. Every win pays **+20,000 tokens**: the server gives each match a ticket when it
+    starts and pays it once, only after the match has lasted at least 90 seconds, up to 20 wins a
+    day (the numbers are at the top of the Thunder+ section in `accounts.js`).
 - **NeoNitro: Dubai Nights** — a street racer in the style of the big mobile racing games, with
   real supercars: Lamborghini Aventador SVJ (Mansory), McLaren Ultimate Vision GT, Ferrari F40
   (Liberty Walk), Ferrari GTC4Lusso and Lexus LC 500 (WALD). Open it from its tile on the home

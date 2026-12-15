@@ -1,4 +1,5 @@
-// rbx/tb-items.js — Thunder Battle's loot (NeoTB.Items): weapons in five rarities, ammo, heals
+// rbx/tb-items.js — Thunder Battle's loot (NeoTB.Items): weapons in six rarities (Mythic is the
+// rare top one — Thunder+ makes it common in what you open), ammo, heals
 // and shields, what chests / floor loot / ammo boxes give, and the 3D models and HUD icons for
 // all of it.
 'use strict';
@@ -12,15 +13,17 @@
     { name:'Rare',      color:'#3aa6ff', hex:0x3aa6ff, bg:['#2a7fdc', '#163f7a'] },
     { name:'Epic',      color:'#cd6bff', hex:0xcd6bff, bg:['#9645dd', '#4f1d86'] },
     { name:'Legendary', color:'#ffb52e', hex:0xffb52e, bg:['#ec9420', '#8f4b0b'] },
+    { name:'Mythic',    color:'#ffe45c', hex:0xffe45c, bg:['#ffd21f', '#a8460a'] },
   ];
+  I.MYTHIC = 5;
   // dmg/reload per rarity; spread in radians; struct = damage to builds
   const WEAPONS = I.WEAPONS = {
-    ar:     { name:'Assault Rifle',   ammo:'medium',  dmg:[30, 31, 33, 35, 36],     rate:5.5,  mag:30, reload:[2.6, 2.5, 2.4, 2.3, 2.2],  hip:0.035, ads:0.01,  bloom:0.007, maxBloom:0.05, range:200, head:1.5, struct:30,  auto:true,  rar:[0, 1, 2, 3, 4], zoom:1.4, kick:0.012 },
-    smg:    { name:'SMG',             ammo:'light',   dmg:[16, 17, 18, 19, 20],     rate:11,   mag:30, reload:[2.3, 2.2, 2.1, 2.0, 1.9],  hip:0.05,  ads:0.032, bloom:0.004, maxBloom:0.07, range:90,  head:1.75, struct:17, auto:true,  rar:[0, 1, 2, 3],    zoom:1.15, kick:0.007 },
-    pistol: { name:'Pistol',          ammo:'light',   dmg:[24, 25, 26, 27, 28],     rate:6.5,  mag:16, reload:[1.5, 1.45, 1.4, 1.35, 1.3], hip:0.03, ads:0.012, bloom:0.012, maxBloom:0.06, range:110, head:2,   struct:24,  auto:false, rar:[0, 1, 2],       zoom:1.2, kick:0.015 },
-    pump:   { name:'Pump Shotgun',    ammo:'shells',  dmg:[80, 85, 90, 95, 100],    rate:0.7,  mag:5,  reload:[0.6, 0.57, 0.55, 0.52, 0.5], perShell:true, pellets:10, hip:0.085, ads:0.07, range:40, falloff:[7, 32], head:2, headCap:220, struct:50, auto:false, rar:[1, 2, 3, 4], zoom:1.1, kick:0.05 },
-    sniper: { name:'Sniper Rifle',    ammo:'heavy',   dmg:[100, 105, 110, 116, 120], rate:0.35, mag:1, reload:[2.8, 2.7, 2.6, 2.5, 2.4],  hip:0.09,  ads:0,     range:600, head:2.5, struct:100, auto:false, rar:[2, 3, 4],       zoom:4.5, scope:true, kick:0.06 },
-    rocket: { name:'Rocket Launcher', ammo:'rockets', dmg:[110, 116, 121, 126, 132], rate:0.75, mag:1, reload:[3.2, 3.1, 3.0, 2.9, 2.8],  hip:0.02,  ads:0,     range:300, head:1,   struct:420, auto:false, rar:[3, 4],          zoom:1.3, projectile:48, splash:5.5, kick:0.05 },
+    ar:     { name:'Assault Rifle',   ammo:'medium',  dmg:[30, 31, 33, 35, 36, 39], rate:5.5,  mag:30, reload:[2.6, 2.5, 2.4, 2.3, 2.2, 2.0],  hip:0.035, ads:0.01,  bloom:0.007, maxBloom:0.05, range:200, head:1.5, struct:30,  auto:true,  rar:[0, 1, 2, 3, 4, 5], zoom:1.4, kick:0.012 },
+    smg:    { name:'SMG',             ammo:'light',   dmg:[16, 17, 18, 19, 20, 22], rate:11,   mag:30, reload:[2.3, 2.2, 2.1, 2.0, 1.9, 1.7],  hip:0.05,  ads:0.032, bloom:0.004, maxBloom:0.07, range:90,  head:1.75, struct:17, auto:true,  rar:[0, 1, 2, 3, 5], zoom:1.15, kick:0.007 },
+    pistol: { name:'Pistol',          ammo:'light',   dmg:[24, 25, 26, 27, 28, 31], rate:6.5,  mag:16, reload:[1.5, 1.45, 1.4, 1.35, 1.3, 1.2], hip:0.03, ads:0.012, bloom:0.012, maxBloom:0.06, range:110, head:2,   struct:24,  auto:false, rar:[0, 1, 2, 5],    zoom:1.2, kick:0.015 },
+    pump:   { name:'Pump Shotgun',    ammo:'shells',  dmg:[80, 85, 90, 95, 100, 110], rate:0.7, mag:5, reload:[0.6, 0.57, 0.55, 0.52, 0.5, 0.45], perShell:true, pellets:10, hip:0.085, ads:0.07, range:40, falloff:[7, 32], head:2, headCap:220, struct:50, auto:false, rar:[1, 2, 3, 4, 5], zoom:1.1, kick:0.05 },
+    sniper: { name:'Sniper Rifle',    ammo:'heavy',   dmg:[100, 105, 110, 116, 120, 132], rate:0.35, mag:1, reload:[2.8, 2.7, 2.6, 2.5, 2.4, 2.2],  hip:0.09,  ads:0,     range:600, head:2.5, struct:100, auto:false, rar:[2, 3, 4, 5],    zoom:4.5, scope:true, kick:0.06 },
+    rocket: { name:'Rocket Launcher', ammo:'rockets', dmg:[110, 116, 121, 126, 132, 145], rate:0.75, mag:1, reload:[3.2, 3.1, 3.0, 2.9, 2.8, 2.6],  hip:0.02,  ads:0,     range:300, head:1,   struct:420, auto:false, rar:[3, 4, 5],       zoom:1.3, projectile:48, splash:5.5, kick:0.05 },
   };
   const AMMO = I.AMMO = {
     light:   { name:'Light Bullets',  drop:30, max:999, hex:0x8fd2ff },
@@ -41,9 +44,13 @@
 
   // ------------------------------------------------------------------ loot rolls
   const pick = (r, table)=>{ let s = table.reduce((a, e)=> a + e[1], 0) * r(); for(const e of table){ if((s -= e[1]) <= 0) return e[0]; } return table[0][0]; };
-  const FLOOR_RAR = [[0, 42], [1, 31], [2, 18], [3, 7], [4, 2]];
-  const CHEST_RAR = [[0, 16], [1, 33], [2, 31], [3, 15], [4, 5]];
-  const GOOD_RAR = [[2, 30], [3, 45], [4, 25]];
+  const FLOOR_RAR = [[0, 42], [1, 31], [2, 18], [3, 7], [4, 2], [5, 0.3]];
+  const CHEST_RAR = [[0, 16], [1, 33], [2, 31], [3, 15], [4, 5], [5, 1]];
+  const GOOD_RAR = [[2, 30], [3, 45], [4, 22], [5, 3]];
+  // Thunder+: way better odds, lots of Mythic
+  const PLUS_FLOOR = [[1, 18], [2, 30], [3, 26], [4, 16], [5, 10]];
+  const PLUS_CHEST = [[2, 10], [3, 24], [4, 31], [5, 35]];
+  const PLUS_GOOD = [[3, 10], [4, 35], [5, 55]];
   const WTYPE = [['ar', 30], ['pump', 21], ['smg', 18], ['pistol', 14], ['sniper', 10], ['rocket', 4]];
   I.weapon = function(r, rarTable, type){
     const w = type || pick(r, WTYPE), def = WEAPONS[w];
@@ -53,15 +60,15 @@
   };
   I.ammoFor = (w)=> ({ kind:'ammo', a: WEAPONS[w].ammo, n: AMMO[WEAPONS[w].ammo].drop * (WEAPONS[w].mag > 5 ? 1 : 1) });
   I.cons = function(r){ const c = pick(r, [['bandage', 34], ['small', 30], ['medkit', 14], ['big', 22]]); return { kind:'cons', c, n: CONS[c].n }; };
-  I.chest = function(r, good){
+  I.chest = function(r, good, plus){
     const out = [];
-    const wp = I.weapon(r, good ? GOOD_RAR : CHEST_RAR); out.push(wp, I.ammoFor(wp.w));
+    const wp = I.weapon(r, plus ? (good ? PLUS_GOOD : PLUS_CHEST) : good ? GOOD_RAR : CHEST_RAR); out.push(wp, I.ammoFor(wp.w));
     if(r() < 0.65) out.push(I.cons(r));
     out.push({ kind:'mats', m: ['wood', 'wood', 'brick', 'metal'][(r() * 4) | 0], n: 30 });
     return out;
   };
-  I.floor = function(r){
-    if(r() < 0.66){ const wp = I.weapon(r, FLOOR_RAR); return [wp, I.ammoFor(wp.w)]; }
+  I.floor = function(r, plus){
+    if(r() < 0.66){ const wp = I.weapon(r, plus ? PLUS_FLOOR : FLOOR_RAR); return [wp, I.ammoFor(wp.w)]; }
     return [I.cons(r)];
   };
   I.ammoBox = function(r){ const keys = Object.keys(AMMO).filter(k=> k !== 'rockets' || r() < 0.3); const a = keys[(r() * keys.length) | 0], b = keys[(r() * keys.length) | 0]; return [{ kind:'ammo', a, n: AMMO[a].drop }, { kind:'ammo', a: b, n: AMMO[b].drop }]; };
@@ -75,8 +82,10 @@
   const accent = (r)=> mat('acc' + r, ()=> new THREE.MeshStandardMaterial({ color: RAR[r].hex, emissive: RAR[r].hex, emissiveIntensity: 0.35, metalness: 0.3, roughness: 0.4 }));
   const box = (w, h, d, m, x, y, z)=>{ const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x || 0, y || 0, z || 0); return o; };
   const cyl = (r, l, m, x, y, z)=>{ const g = new THREE.CylinderGeometry(r, r, l, 10); g.rotateX(Math.PI / 2); const o = new THREE.Mesh(g, m); o.position.set(x || 0, y || 0, z || 0); return o; };
+  // Mythic weapons are polished gold with a bright glow
+  const mythic = ()=> mat('mythic', ()=> new THREE.MeshStandardMaterial({ color: 0xd9a520, emissive: 0x5a3a00, emissiveIntensity: 0.4, metalness: 1, roughness: 0.22 }));
   I.weaponMesh = function(w, r){
-    const g = new THREE.Group(), a = accent(r), d = dark();
+    const g = new THREE.Group(), a = r === 5 ? mat('accM', ()=> new THREE.MeshStandardMaterial({ color: 0xfff1a0, emissive: 0xffd23f, emissiveIntensity: 1.2, metalness: 0.3, roughness: 0.3 })) : accent(r), d = r === 5 ? mythic() : dark();
     if(w === 'ar'){ g.add(box(0.13, 0.17, 0.62, d, 0, 0, 0.15), cyl(0.035, 0.42, d, 0, 0.03, 0.66), box(0.1, 0.22, 0.09, grip(), 0, -0.17, 0.06), box(0.08, 0.2, 0.1, a, 0, -0.15, 0.27), box(0.11, 0.15, 0.28, grip(), 0, -0.01, -0.25), box(0.14, 0.05, 0.4, a, 0, 0.1, 0.15), box(0.06, 0.07, 0.14, d, 0, 0.15, 0.1)); }
     else if(w === 'smg'){ g.add(box(0.12, 0.16, 0.42, d, 0, 0, 0.1), cyl(0.03, 0.16, d, 0, 0.02, 0.38), box(0.08, 0.2, 0.08, grip(), 0, -0.15, 0.02), box(0.07, 0.26, 0.08, a, 0, -0.18, 0.18), box(0.13, 0.04, 0.3, a, 0, 0.1, 0.1)); }
     else if(w === 'pistol'){ g.add(box(0.09, 0.12, 0.3, d, 0, 0, 0.1), box(0.08, 0.2, 0.09, grip(), 0, -0.13, 0.0), box(0.1, 0.03, 0.26, a, 0, 0.075, 0.1)); }
@@ -119,8 +128,10 @@
     const g = new THREE.Group(), r = I.itemRar(it);
     const m = I.itemMesh(it); m.position.y = 0.55; m.rotation.y = Math.random() * 6; g.add(m); g.userData.spin = m;
     if(it.kind === 'weapon' || it.kind === 'cons'){
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 2.6, 10, 1, true), new THREE.MeshBasicMaterial({ color: RAR[r].hex, map: beamTex(), transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }));
-      beam.position.y = 1.3; g.add(beam);
+      const my = r === 5, bh = my ? 4.4 : 2.6;
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(my ? 0.3 : 0.22, my ? 0.3 : 0.22, bh, 10, 1, true), new THREE.MeshBasicMaterial({ color: RAR[r].hex, map: beamTex(), transparent: true, opacity: my ? 0.8 : 0.55, depthWrite: false, side: THREE.DoubleSide }));
+      beam.position.y = bh / 2; g.add(beam);
+      if(my) g.userData.mythic = beam;
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.55, 20), new THREE.MeshBasicMaterial({ color: RAR[r].hex, transparent: true, opacity: 0.45, depthWrite: false }));
       ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04; g.add(ring);
     }
