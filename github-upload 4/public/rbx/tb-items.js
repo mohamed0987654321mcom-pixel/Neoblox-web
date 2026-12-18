@@ -44,7 +44,8 @@
 
   // ------------------------------------------------------------------ loot rolls
   const pick = (r, table)=>{ let s = table.reduce((a, e)=> a + e[1], 0) * r(); for(const e of table){ if((s -= e[1]) <= 0) return e[0]; } return table[0][0]; };
-  const FLOOR_RAR = [[0, 42], [1, 31], [2, 18], [3, 7], [4, 2], [5, 0.3]];
+  // on the ground (no Thunder+): 2% Legendary, 1% Mythic — exactly (out of 100)
+  const FLOOR_RAR = [[0, 42], [1, 30], [2, 18], [3, 7], [4, 2], [5, 1]];
   const CHEST_RAR = [[0, 16], [1, 33], [2, 31], [3, 15], [4, 5], [5, 1]];
   const GOOD_RAR = [[2, 30], [3, 45], [4, 22], [5, 3]];
   // Thunder+: way better odds, lots of Mythic
@@ -53,9 +54,16 @@
   const PLUS_GOOD = [[3, 10], [4, 35], [5, 55]];
   const WTYPE = [['ar', 30], ['pump', 21], ['smg', 18], ['pistol', 14], ['sniper', 10], ['rocket', 4]];
   I.weapon = function(r, rarTable, type){
-    const w = type || pick(r, WTYPE), def = WEAPONS[w];
+    // the rarity first, so the odds in the tables are the real odds
     let rr = pick(r, rarTable || FLOOR_RAR);
-    if(def.rar.indexOf(rr) < 0) rr = def.rar.reduce((b, x)=> Math.abs(x - rr) < Math.abs(b - rr) ? x : b, def.rar[0]);
+    // a Legendary or Mythic roll picks a weapon that comes in it
+    const w = type || pick(r, rr >= 4 ? WTYPE.filter(([k])=> WEAPONS[k].rar.indexOf(rr) >= 0) : WTYPE), def = WEAPONS[w];
+    // any other weapon that doesn't come in the rarity rolled gets the closest one it does —
+    // but never moves up into Legendary or Mythic (that would make them commoner than the odds say)
+    if(def.rar.indexOf(rr) < 0){
+      const ok = def.rar.filter(x=> x < 4 || x <= rr);
+      rr = ok.reduce((b, x)=> Math.abs(x - rr) < Math.abs(b - rr) ? x : b, ok[0]);
+    }
     return { kind:'weapon', w, r: rr, mag: def.mag };
   };
   I.ammoFor = (w)=> ({ kind:'ammo', a: WEAPONS[w].ammo, n: AMMO[WEAPONS[w].ammo].drop * (WEAPONS[w].mag > 5 ? 1 : 1) });

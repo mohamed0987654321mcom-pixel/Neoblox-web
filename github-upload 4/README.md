@@ -37,8 +37,9 @@
     inside the safe zone, with all of it.
   - **Thunder+** — bought once in the Thunder Battle lobby for **100,000 tokens** (the server
     takes the tokens and keeps it on your account). Loot gets a new top rarity, **Mythic** (gold,
-    shining, a bit stronger than Legendary — normally very rare): with Thunder+ the chests you
-    open give Mythic about a third of the time and floor loot is better too. **Auto aim** turns you
+    shining, a bit stronger than Legendary). Without Thunder+, a weapon on the ground is Legendary
+    2% of the time and Mythic 1%; with Thunder+ the chests you open give Mythic about a third of
+    the time and floor loot is better too. **Auto aim** turns you
     onto the closest enemy you can actually see (not through walls or hills) and **auto shoot**
     fires whenever your crosshair is on one — both can be switched off in the lobby card or the
     pause menu. Every win pays **+20,000 tokens**: the server gives each match a ticket when it
