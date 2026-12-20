@@ -307,3 +307,34 @@ body.tb-on #partyDock, body.tb-on #musicDock, body.tb-on #tokenDock, body.tb-on 
 .tb.touch .tb-pluschip{ top:auto; bottom:calc(50% + 70px); right:12px; }
 @media (max-height:520px){ .tb-plus ul{ display:none; } .tb-plus{ padding:8px 10px; margin-top:8px; } .tb-plus .hd b{ font-size:16px; } .tb-plus .buy{ padding:7px; font-size:14px; } }
 @media (max-width:760px){ .tb-plus ul{ grid-template-columns:1fr; } }
+
+/* ---------------- ONLINE: solo/online switch, bot intensity, the waiting room */
+.tb-seg{ display:flex; align-items:center; gap:4px; background:rgba(8,6,24,.6); border:1px solid rgba(255,255,255,.14); border-radius:12px; padding:4px; backdrop-filter:blur(6px); }
+.tb-seg span{ font-size:11px; font-weight:900; letter-spacing:.12em; color:#aeb4d8; padding:0 6px 0 6px; }
+.tb-seg button{ border:none; background:transparent; color:#d5d9ee; font-weight:900; font-size:13px; padding:7px 10px; border-radius:9px; line-height:1.1; }
+.tb-seg button small{ display:block; font-size:10px; font-weight:800; opacity:.75; }
+.tb-seg button.on{ background:#fff; color:#141428; }
+.tb-botlv button[data-b=insane].on{ background:linear-gradient(180deg,#ff6a6a,#c21f3a); color:#fff; }
+.tb-botlv button[data-b=hard].on{ background:linear-gradient(180deg,#ffb36b,#e0641f); color:#fff; }
+.tb-botlv button[data-b=easy].on{ background:linear-gradient(180deg,#b9f7a8,#5bd94a); color:#103008; }
+.tb-mode button[data-m=online].on{ background:linear-gradient(180deg,#8fe3ff,#2a9df4); color:#06223a; }
+.tb-play.on{ font-size:36px; padding:12px 44px; }
+.tb-onmsg{ max-width:340px; font-size:12.5px; font-weight:800; color:#ffb0b0; background:rgba(0,0,0,.45); padding:7px 10px; border-radius:10px; text-align:right; }
+.tb-wait{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(5,6,20,.55); backdrop-filter:blur(3px); z-index:5; }
+.tb-wpanel{ width:min(460px, 92vw); max-height:86vh; overflow:auto; background:#141833; border:1px solid rgba(255,255,255,.15); border-radius:18px; padding:20px 22px; text-align:center; box-shadow:0 20px 60px rgba(0,0,0,.5); }
+.tb-wpanel h2{ margin:0 0 10px; font-weight:900; font-style:italic; letter-spacing:.06em; }
+.tb-wpanel .tb-spin{ margin:12px auto; }
+.tb-wpanel p{ font-weight:800; color:#cfd6ff; }
+.tb-wpanel .set{ display:flex; justify-content:center; gap:8px; margin-bottom:12px; }
+.tb-wpanel .set span{ background:rgba(255,255,255,.1); border-radius:8px; padding:4px 10px; font-weight:900; font-size:13px; }
+.tb-wpanel .who{ display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin:6px 0 12px; }
+.tb-wpanel .pl{ background:rgba(255,255,255,.08); border-radius:9px; padding:6px 10px; font-weight:800; font-size:14px; }
+.tb-wpanel .pl.me{ background:rgba(90,170,255,.25); }
+.tb-wpanel .pl small{ opacity:.7; }
+.tb-wpanel .cnt{ font-weight:800; color:#d5d9ee; margin-bottom:14px; }
+.tb-wpanel .cnt b{ color:#ffd23f; }
+.tb-wpanel .row{ display:flex; gap:10px; justify-content:center; align-items:center; }
+.tb-wpanel .hint{ font-size:12px; font-weight:800; opacity:.7; }
+@media (max-height:520px){ .tb-seg button small{ display:none; } .tb-seg button{ padding:5px 8px; font-size:12px; } .tb-play.on{ font-size:28px; padding:8px 32px; } }
+@media (max-width:760px){ .tb-botlv span{ display:none; } .tb-seg button{ padding:6px 7px; font-size:12px; } }
+.tb-play:disabled{ filter:grayscale(.8) brightness(.7); cursor:default; }

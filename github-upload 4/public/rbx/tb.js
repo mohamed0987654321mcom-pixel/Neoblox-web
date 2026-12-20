@@ -82,10 +82,14 @@
           <div class="tb-me" id="tbMe"></div>
           <button class="tb-royale" id="tbRoyale" hidden></button>
           <label class="tb-ult"><input type="checkbox" id="tbUlt"><span class="sw"><i></i></span><span class="tx"><b>THUNDER BATTLE ULTIMATE</b><small>Drop in by purple meteor · ultra-realistic island</small></span></label>
+          <div class="tb-seg tb-botlv" id="tbBotLv"><span>BOTS</span><button data-b="none" class="onlyon">🚫 None</button><button data-b="easy">😴 Easy</button><button data-b="normal">🙂 Normal</button><button data-b="hard">😤 Hard</button><button data-b="insane">💀 Insane</button></div>
+          <div class="tb-seg tb-mode" id="tbModeSel"><button data-m="solo">👤 SOLO</button><button data-m="online">🌐 ONLINE <small>real players + bots</small></button></div>
+          <div class="tb-onmsg" id="tbOnMsg" hidden></div>
           <button class="tb-play" id="tbPlay">PLAY</button>
           <div class="tb-gfx"><span>Graphics</span><button data-gfx="high">High</button><button data-gfx="low">Fast</button></div>
         </div>
       </div>
+      <div class="tb-wait" id="tbWait" hidden></div>
       <div class="tb-loading" id="tbLoading" hidden><div class="tb-spin"></div><div id="tbLoadingText">Finding a match…</div></div>
       <div class="tb-hud" id="tbHud" hidden>
         <div class="tb-tr">
@@ -163,7 +167,12 @@
       sens: +ls.get('tb_sens', '12'), vol: +ls.get('tb_vol', '80'), onClose: opts.onClose || null, from: opts.from || 'home',
       ult: ls.get('tb_ult', '0') === '1',
       autoAim: ls.get('tb_aa', '1') === '1', autoShoot: ls.get('tb_as', '1') === '1',
+      online: ls.get('tb_online', '0') === '1', botLevel: ls.get('tb_bots', 'normal'), netBots: ls.get('tb_bots_online', 'none'), net: null,
     };
+    // (solo always has bots; online can be real players only — that's the default there)
+    if(!TB.Bots.LEVELS[S.botLevel]) S.botLevel = 'normal';
+    if(S.netBots !== 'none' && !TB.Bots.LEVELS[S.netBots]) S.netBots = 'none';
+    if(!TB._netHooked && typeof netOn === 'function'){ TB._netHooked = true; netOn('tb', (msg)=> onNetMsg(msg)); }
     document.body.classList.add('tb-on');
     el.classList.toggle('touch', touch);
     try{ if(document.pointerLockElement) document.exitPointerLock(); }catch(e){}
@@ -180,6 +189,7 @@
   TB.close = function(){
     if(!S) return;
     cancelAnimationFrame(S.raf);
+    netLeave();
     window.removeEventListener('resize', resize);
     removeInput();
     Audio.stop();
@@ -321,7 +331,14 @@
   function wireLobby(){
     const el = S.el;
     $('#tbExit', el).addEventListener('click', ()=> TB.close());
-    $('#tbPlay', el).addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); startMatch({}); });
+    $('#tbPlay', el).addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); if(S.online) goOnline(); else startMatch({}); });
+    $$('#tbBotLv [data-b]', el).forEach(b=> b.addEventListener('click', ()=>{
+      const v = b.dataset.b;
+      if(S.online){ S.netBots = v; ls.set('tb_bots_online', v); }
+      else if(v !== 'none'){ S.botLevel = v; ls.set('tb_bots', v); }
+      Audio.resume(); Audio.ui(); refreshLobby();
+    }));
+    $$('#tbModeSel [data-m]', el).forEach(b=> b.addEventListener('click', ()=>{ S.online = b.dataset.m === 'online'; ls.set('tb_online', S.online ? '1' : '0'); Audio.resume(); Audio.ui(); $('#tbOnMsg', S.el).hidden = true; refreshLobby(); }));
     $('#tbUlt', el).addEventListener('change', (e)=>{ S.ult = !!e.target.checked; ls.set('tb_ult', S.ult ? '1' : '0'); Audio.resume(); Audio.ui(); refreshLobby(); });
     $('#tbRoyale', el).addEventListener('click', ()=>{ if(!royalePasses().length) return; Audio.resume(); Audio.ui(); startMatch({ royale: true }); });
     $$('[data-gfx]', el).forEach(b=> b.addEventListener('click', ()=>{ ls.set('tb_gfx', b.dataset.gfx); S.gfx = b.dataset.gfx; refreshLobby(); applyGfx(); }));
@@ -345,8 +362,14 @@
     $('#tbBest', S.el).innerHTML = `<span>🏆 Wins <b>${wins}</b></span><span>🎯 Eliminations <b>${kills}</b></span><span>⭐ Best place <b>${best ? '#' + best : '—'}</b></span>`;
     $('#tbMe', S.el).textContent = (typeof Profile !== 'undefined' && (Session.user ? Session.user.username : Profile.name)) || 'You';
     S.el.classList.toggle('ult', !!S.ult);
+    const lvNow = S.online ? S.netBots : S.botLevel;
+    $$('#tbBotLv [data-b]', S.el).forEach(b=>{ b.classList.toggle('on', b.dataset.b === lvNow); if(b.dataset.b === 'none') b.hidden = !S.online; });
+    $$('#tbModeSel [data-m]', S.el).forEach(b=> b.classList.toggle('on', (b.dataset.m === 'online') === !!S.online));
+    $('#tbPlay', S.el).textContent = S.online ? 'PLAY ONLINE' : 'PLAY';
+    $('#tbPlay', S.el).classList.toggle('on', !!S.online);
+    $('.tb-sub', S.el).textContent = S.online ? (S.netBots === 'none' ? 'Real players only · no bots · last one standing wins' : 'Real players + bots up to 24 · last one standing wins') : 'You + 23 bots · last one standing wins';
     $('#tbUlt', S.el).checked = !!S.ult;
-    $('.tb-tag', S.el).textContent = S.ult ? 'ULTIMATE · METEOR DROP' : 'SOLO · BATTLE ROYALE';
+    $('.tb-tag', S.el).textContent = S.ult ? (S.online ? 'ULTIMATE · ONLINE' : 'ULTIMATE · METEOR DROP') : (S.online ? 'ONLINE · BATTLE ROYALE' : 'SOLO · BATTLE ROYALE');
     renderPlus();
     // Ultimate Royale: a winner's pass to crash into a match that's already going, with the winning loot
     const passes = royalePasses(), rb = $('#tbRoyale', S.el);
@@ -551,11 +574,15 @@
     sc.add(W.buildSky({ real })); sc.add(seaG); sc.add(W.buildTerrain({ real })); sc.add(W.buildNature({ real }));
     // a light for muzzle flashes (always there, so turning it on doesn't rebuild every shader)
     const flashL = new THREE.PointLight(0xffd59a, 0, 14, 2); sc.add(flashL);
-    const r = W.rng((opts.seed || Date.now()) >>> 0);
+    const net = opts.net || null;
+    const seed = (net ? net.seed : opts.seed || Date.now()) >>> 0;
+    const r = W.rng(seed);
     const M = {
       t: 0, r, phase: 'bus', chars: [], pickups: [], chests: [], boxes: [], rockets: [], fx: null, tracers: [],
       feed: [], alive: 0, place: 0, ended: false, kills: 0, later: [],
       ult, real, royale: !!opts.royale, sea: seaG, flashL, plus: plusOwned(), ticket: null, reward: null,
+      botLevel: net ? (net.settings.bots === 'none' ? 'normal' : net.settings.bots) : S.botLevel, stormR: W.rng((seed ^ 0x5bd1e995) >>> 0), pseq: 0, pick: new Map(),
+      net: net ? { host: net.host === Net.id, hostId: net.host, ids: new Map(), claims: new Map(), out: [], sendT: 0, seq: 0, goAt: net.goAt } : null,
     };
     if(M.plus && acct()) apiFetch('/api/tb/match', { method: 'POST' }).then((d)=>{ M.ticket = d.ticket; }).catch(()=>{});
     S.scene = sc; S.camera = cam; S.M = M;
@@ -591,7 +618,8 @@
       if(M.sys.groundAt(x, z, h + 3, 6, 1).y > h + 0.5) continue;
       outdoor.push({ x, y: h + 0.05, z });
     }
-    W.lootSpots.concat(outdoor.slice(0, 45)).forEach(sp=> I.floor(r, M.plus).forEach((it, n)=> addPickup(it, new V3(sp.x + (n ? 0.9 : 0), sp.y, sp.z + (n ? 0.5 : 0)))));
+    let fid = 0;
+    W.lootSpots.concat(outdoor.slice(0, 45)).forEach(sp=> I.floor(r, M.plus && !M.net).forEach((it, n)=> addPickup(it, new V3(sp.x + (n ? 0.9 : 0), sp.y, sp.z + (n ? 0.5 : 0)), null, 'f' + (fid++))));
     W.ammoSpots.concat(outdoor.slice(45)).forEach(sp=>{ const m = I.ammoBoxMesh(); m.position.set(sp.x, sp.y, sp.z); m.rotation.y = r() * 6; sc.add(m); M.boxes.push({ pos: new V3(sp.x, sp.y, sp.z), mesh: m, open: false }); });
     // the storm
     M.storm = { idx: -1, cx: 0, cz: 0, r: R0, from: { cx: 0, cz: 0, r: R0 }, next: null, dmg: 0 };
@@ -603,10 +631,25 @@
     M.bus.mesh.position.copy(M.bus.from); M.bus.mesh.rotation.y = Math.atan2(dx, dz);
     if(ult) M.bus.mesh.visible = false; else sc.add(M.bus.mesh);
     // everyone
-    const me = makeChar('me', (Session && Session.user && Session.user.username) || (typeof Profile !== 'undefined' ? Profile.name : 'You'), false, r);
-    M.me = me; M.chars.push(me);
+    const myName = (Session && Session.user && Session.user.username) || (typeof Profile !== 'undefined' ? Profile.name : 'You');
+    let me = null;
+    if(net){
+      // online: everyone in the same order on every screen, then the bots (the host runs them)
+      net.roster.forEach((e)=>{
+        const ch = e.id === Net.id ? (me = makeChar('me', e.name || myName, false, r)) : makeChar('n' + e.id, e.name || 'Player', false, r, remoteRig(e));
+        ch.netId = e.id; ch.puppet = e.id !== Net.id; ch.human = true;
+        if(ch.puppet) addNameTag(ch);
+        M.chars.push(ch); M.net.ids.set(ch.netId, ch);
+      });
+      if(!me){ me = makeChar('me', myName, false, r); me.netId = Net.id; M.chars.push(me); M.net.ids.set(me.netId, me); }
+    } else { me = makeChar('me', myName, false, r); M.chars.push(me); }
+    M.me = me;
     const names = BOT_NAMES.slice().sort(()=> r() - 0.5);
-    for(let n = 0; n < BOTS; n++){ const b = makeChar('b' + n, names[n % names.length], true, r); M.chars.push(b); TB.Bots.init(b, M, r); }
+    const nBots = net ? (net.settings.bots === 'none' ? 0 : Math.max(0, BOTS + 1 - M.chars.length)) : BOTS;
+    for(let n = 0; n < nBots; n++){
+      const b = makeChar('b' + n, names[n % names.length], true, r); M.chars.push(b); TB.Bots.init(b, M, r);
+      if(net){ b.netId = 'b' + n; b.puppet = !M.net.host; M.net.ids.set(b.netId, b); }
+    }
     M.alive = M.chars.length;
     M.chars.forEach(ch=>{ ch.state = 'bus'; ch.rig.group.visible = false; ch.pos.copy(M.bus.from); });
     // the player's camera starts behind the bus
@@ -645,6 +688,8 @@
     if(!ult) Audio.bus(true);
     if(opts.drop) dropNow(me, opts.drop);
     if(opts.royale) joinInProgress();
+    // online: everyone's clock counts from the moment the match was started, not from when this screen finished building it
+    if(M.net){ M.t = Math.max(0, (performance.now() - M.net.goAt) / 1000); M.bus.t = M.t; banner(M.ult ? 'THUNDER BATTLE ULTIMATE · ONLINE' : 'ONLINE MATCH', M.chars.some(c=> c.isBot) ? `${M.chars.filter(c=> c.human).length} players + ${M.chars.filter(c=> c.isBot).length} ${TB.Bots.LEVELS[M.botLevel].name} bots` : `${M.chars.length} real players · no bots`, 3); }
   }
 
   // ------------------------------------------------------------------ ULTIMATE ROYALE: crash into a match that's already going
@@ -693,6 +738,219 @@
     M.joinedAt = M.t;
   }
 
+  // ------------------------------------------------------------------ ONLINE: real players + bots
+  // Everyone runs their own character; the host also runs the bots. About 15 times a second each
+  // screen sends where its characters are (and what they just did); the server passes it on.
+  const rnd = (v, k)=> Math.round(v * (k || 100)) / (k || 100);
+  const ST = ['bus', 'sky', 'glide', 'ground', 'wait', 'meteor', 'dead'];
+  function netEv(e){ const M = S.M; if(M && M.net) M.net.out.push(e); }
+  function netSendNow(msg){ if(typeof netSend === 'function') netSend(msg); }
+  function netClaim(k, ch, ok, no){
+    const M = S.M;
+    M.net.claims.set(k, { ok, no });
+    netSendNow({ t: 'tb_claim', k, who: ch.netId || '' });
+  }
+  function hurtPiece(p, amount){
+    const M = S.M;
+    if(M.net && p.hp > 0) netEv(['pd', M.sys.keyOf(p), rnd(amount)]);
+    M.sys.damage(p, amount);
+  }
+  function hurtObj(o, amount){
+    const M = S.M;
+    if(M.net && !o.gone) netEv(['od', M.objs.list.indexOf(o), rnd(amount)]);
+    M.objs.damage(o, amount);
+  }
+  function spawnNet(a){
+    const M = S.M;
+    if(!a || M.pick.has(a[0])) return;
+    const vel = a[5] || a[6] || a[7] ? new V3(a[5], a[6], a[7]) : null;
+    addPickup(a[1], new V3(a[2], a[3], a[4]), vel, a[0]);
+  }
+  function heldKey(ch){ const it = held(ch); return !it ? '' : it.kind === 'weapon' ? 'w' + it.w + ':' + it.r : it.kind === 'cons' ? 'c' + it.c : ''; }
+  function snap(ch){
+    const f = (ch.onGround ? 1 : 0) | (ch.reload ? 2 : 0) | (ch.using ? 4 : 0) | ((ch === S.M.me && S.build.on) ? 8 : 0) | (ch.swing > 0.3 ? 16 : 0);
+    return [ch.netId, rnd(ch.pos.x), rnd(ch.pos.y), rnd(ch.pos.z), rnd(ch.vel.x), rnd(ch.vel.y), rnd(ch.vel.z), rnd(ch.yaw, 1000), rnd(ch === S.M.me ? S.pitch : ch.pitch || 0, 1000), ST.indexOf(ch.state), heldKey(ch), Math.round(ch.hp), Math.round(ch.sh), f];
+  }
+  function applySnap(ch, a){
+    if(!ch || !ch.puppet || !ch.alive) return;
+    const st = ST[a[9]] || 'ground', was = ch.state;
+    ch.netT = ch.netT || new V3(); ch.netT.set(a[1], a[2], a[3]);
+    ch.vel.set(a[4], a[5], a[6]); ch.yaw = a[7]; ch.pitch = a[8];
+    if(!ch.netSeen || ch.pos.distanceTo(ch.netT) > 12){ ch.pos.copy(ch.netT); ch.netSeen = true; }
+    if(st !== was){
+      if(was === 'meteor' && st !== 'meteor'){ if(ch.met){ S.scene.remove(ch.met); disposeTree(ch.met); ch.met = null; } S.M.fx.emit('meteor', ch.netT.clone().add(new V3(0, 1, 0)), 1); Audio.meteorBurst(ch.netT, false); }
+      ch.glider.visible = st === 'glide';
+      if(st === 'ground') ch.rig.group.rotation.x = 0;
+      ch.state = st;
+    }
+    // what they're holding (shown in their hands)
+    const k = a[10];
+    if(k !== ch.netHeld){
+      ch.netHeld = k;
+      if(!k){ ch.slots[0] = null; ch.sel = 0; }
+      else if(k[0] === 'w'){ const [w, r] = k.slice(1).split(':'); if(I.WEAPONS[w]){ ch.slots[0] = { kind: 'weapon', w, r: +r || 0, mag: I.WEAPONS[w].mag }; ch.sel = 1; } }
+      else if(k[0] === 'c' && I.CONS[k.slice(1)]){ ch.slots[0] = { kind: 'cons', c: k.slice(1), n: 1 }; ch.sel = 1; }
+    }
+    ch.hp = a[11]; ch.sh = a[12];
+    const f = a[13] | 0;
+    ch.onGround = !!(f & 1); ch.reload = f & 2 ? (ch.reload || { fake: true }) : null; ch.using = f & 4 ? (ch.using || { fake: true }) : null; ch.netBuild = !!(f & 8);
+    if((f & 16) && ch.swing <= 0) ch.swing = 0.52;
+    ch.speed = Math.hypot(a[4], a[6]);
+  }
+  function netTick(dt){
+    const M = S.M, N = M.net;
+    // puppets glide toward where they were last seen, moving the way they were moving
+    for(const ch of M.chars){
+      if(ch.puppet && ch.human && ch.alive && ch.heardT != null && M.t - ch.heardT > 15){ eliminate(ch, null, 'gone', []); continue; }
+      if(!ch.puppet || !ch.alive || !ch.netT) continue;
+      if(ch.state !== 'bus') ch.netT.addScaledVector(ch.vel, Math.min(dt, 0.05));
+      ch.pos.lerp(ch.netT, 1 - Math.exp(-dt * 14));
+    }
+    N.sendT -= dt;
+    if(N.sendT > 0) return;
+    N.sendT = 1 / 15;
+    const d = {};
+    if(M.me.alive) d.m = snap(M.me);
+    if(N.host) d.b = M.chars.filter(c=> c.isBot && c.alive && !c.puppet).map(snap);
+    // every couple of seconds the host says who's still in (so a lost message can't leave a ghost behind)
+    if(N.host){ N.alT = (N.alT || 0) - 1 / 15; if(N.alT <= 0){ N.alT = 2; d.al = M.chars.filter(c=> c.alive).map(c=> c.netId); } }
+    if(N.out.length){ d.e = N.out; N.out = []; }
+    if(d.m || (d.b && d.b.length) || d.e) netSendNow({ t: 'tb_s', d });
+  }
+  function onNetMsg(msg){
+    if(!S || !S.net) return;
+    const M = S.M;
+    if(msg.t === 'tb_room' || msg.t === 'tb_tick'){ if(msg.t === 'tb_room') S.net.room = msg; else if(S.net.room){ S.net.room.startsIn = msg.startsIn; } renderWait(); return; }
+    if(msg.t === 'tb_go'){
+      S.net.phase = 'live'; S.net.go = Object.assign({ goAt: performance.now() }, msg);
+      $('#tbWait', S.el).hidden = true;
+      S.ult = msg.settings.mode === 'ult';
+      startMatch({ net: S.net.go, instant: true });
+      return;
+    }
+    if(!M || !M.net || S.net.phase !== 'live') return;
+    const N = M.net;
+    if(msg.t === 'tb_claim'){
+      const c = N.claims.get(msg.k);
+      if(msg.ok && msg.by === Net.id){ N.claims.delete(msg.k); if(c) c.ok(); return; }
+      if(!msg.ok){ N.claims.delete(msg.k); if(c && c.no) c.no(); return; }
+      // someone else got it
+      N.claims.delete(msg.k);
+      const [kind, id] = [msg.k[0], msg.k.slice(2)];
+      if(kind === 'p'){ const p = M.pick.get(id); if(p) removePickup(p); }
+      else if(kind === 'c'){ const ch = M.chests[+id]; if(ch && !ch.open) chestLid(ch); }
+      else if(kind === 'x'){ const b = M.boxes[+id]; if(b && !b.open){ b.open = true; S.scene.remove(b.mesh); } }
+      return;
+    }
+    if(msg.t === 'tb_left'){ const ch = N.ids.get(msg.id); if(ch && ch.alive){ ch.puppet = true; eliminate(ch, null, 'left', []); } return; }
+    if(msg.t === 'tb_host'){
+      N.hostId = msg.id;
+      if(msg.id === Net.id && !N.host){
+        // the host left: you run the bots now
+        N.host = true;
+        M.chars.forEach(b=>{
+          if(!b.isBot || !b.alive) return;
+          b.puppet = false; b.vel.set(0, 0, 0);
+          const it = b.slots[0];
+          if(it && it.kind === 'weapon'){ b.ammo[I.WEAPONS[it.w].ammo] = Math.max(b.ammo[I.WEAPONS[it.w].ammo], 60); }
+          b.mats.wood = Math.max(b.mats.wood, 40);
+          if(b.bot){ b.bot.enemy = null; b.bot.goal = null; }
+        });
+        pushFeed('You are now running the bots', true);
+      }
+      return;
+    }
+    if(msg.t !== 'tb_s') return;
+    const d = msg.d || {};
+    if(d.m){ const ch = N.ids.get(d.m[0]); if(ch) ch.heardT = M.t; applySnap(ch, d.m); }
+    if(d.al && msg.from === N.hostId){ const inn = new Set(d.al); M.chars.forEach(ch=>{ if(ch.alive && ch.puppet && !inn.has(ch.netId)) eliminate(ch, null, 'gone', []); }); }
+    if(d.b && msg.from === N.hostId) d.b.forEach(a=> applySnap(N.ids.get(a[0]), a));
+    (d.e || []).forEach(e=>{ try{ netEvent(e, msg.from); }catch(err){} });
+  }
+  function netEvent(e, from){
+    const M = S.M, N = M.net, who = (id)=> N.ids.get(id) || null;
+    switch(e[0]){
+      case 'hit': { const ch = who(e[1]); if(ch && !ch.puppet && ch.alive) damage(ch, +e[2] || 0, who(e[5]), e[4] || '', !!e[3]); break; }
+      case 'el': { const ch = who(e[1]); if(ch && ch.puppet && ch.alive) eliminate(ch, who(e[2]), e[3], e[4] || []); break; }
+      case 'pk': spawnNet(e[1]); break;
+      case 'ch': { const c = M.chests[e[1]]; if(c){ if(!c.open) chestLid(c); (e[2] || []).forEach(spawnNet); if(c.pos.distanceTo(M.me.pos) < 30) Audio.chestOpen(); } break; }
+      case 'bx': { const b = M.boxes[e[1]]; if(b){ if(!b.open){ b.open = true; S.scene.remove(b.mesh); } (e[2] || []).forEach(spawnNet); } break; }
+      case 'bd': { const sp = e[1]; if(sp && MATS_OK[sp.mat] && !M.sys.pieces.has(M.sys.keyOf(sp))){ M.sys.add(sp, true, 'net'); Audio.build(sp.mat, new V3((sp.i + 0.5) * C, sp.j * L + 1, (sp.k + 0.5) * C), false); } break; }
+      case 'pd': { const p = M.sys.pieces.get(e[1]); if(p) M.sys.damage(p, +e[2] || 0); break; }
+      case 'od': { const o = M.objs.list[e[1]]; if(o && !o.gone) M.objs.damage(o, +e[2] || 0); break; }
+      case 'sh': {
+        const ch = who(e[1]), mz = new V3(e[4], e[5], e[6]), ends = e[7] || [];
+        for(let n = 0; n + 2 < ends.length; n += 3) tracer(mz, new V3(ends[n], ends[n + 1], ends[n + 2]), e[3] | 0);
+        M_fx('flash', mz); if(I.WEAPONS[e[2]]) Audio.shot(e[2], mz, false);
+        if(ch) ch.fireCd = 0.1;
+        break;
+      }
+      case 'rk': {
+        const ch = who(e[1]); if(!ch) break;
+        const def = I.WEAPONS.rocket, mz = new V3(e[3], e[4], e[5]), dir = new V3(e[6], e[7], e[8]).normalize();
+        fireRocket(ch, mz, dir, def, { r: e[2] | 0 }); Audio.shot('rocket', mz, false);
+        break;
+      }
+    }
+  }
+  const MATS_OK = { wood: 1, brick: 1, metal: 1 };
+  // a real player's look, from what the server says about them
+  function remoteRig(e){
+    const av = e.avatar || {};
+    const skins = typeof SKIN_TONES !== 'undefined' ? SKIN_TONES : ['#f0c08a'], shirts = typeof OUTFIT_COLORS !== 'undefined' ? OUTFIT_COLORS : ['#3498db'], pants = typeof TRIM_COLORS !== 'undefined' ? TRIM_COLORS : ['#2c3e50'];
+    const rig = buildAvatar({ skin: av.skin || skins[1] || skins[0], shirt: av.shirt || shirts[0], pants: av.pants || pants[0], accessories: av.accessories || [], face: av.face || null, animPack: av.animPack || null });
+    try{
+      if((av.customSkin === 'uploaded' || /^ugc_\d+$/.test(av.customSkin || '')) && av.uploadedAvatarUrl) attachUploadedAvatar(rig, av.uploadedAvatarUrl);
+      else if(av.customSkin && av.customSkin !== 'admin' && av.customSkin !== 'uploaded' && typeof attachSkin === 'function') attachSkin(rig, av.customSkin);
+      else if(e.isAdmin && typeof attachAdminSkin === 'function') attachAdminSkin(rig);
+    }catch(err){}
+    rig.group.rotation.order = 'YXZ';
+    return rig;
+  }
+  function addNameTag(ch){
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 48; const x = cv.getContext('2d');
+    x.font = '900 26px Nunito Sans, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    const w = Math.min(250, x.measureText(ch.name).width + 26);
+    x.fillStyle = 'rgba(10,12,30,0.65)'; x.beginPath(); if(x.roundRect) x.roundRect(128 - w / 2, 6, w, 36, 12); else x.rect(128 - w / 2, 6, w, 36); x.fill();
+    x.fillStyle = '#ffffff'; x.fillText(ch.name, 128, 25);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false }));
+    sp.scale.set(2.4, 0.45, 1); sp.position.y = 2.75; sp.renderOrder = 9;
+    ch.rig.group.add(sp); ch.tag = sp;
+  }
+  // matchmaking: find (or open) an online match and wait for it to start
+  function goOnline(){
+    $('#tbOnMsg', S.el).hidden = true;
+    if(typeof Net === 'undefined' || !Net.connected || typeof netSend !== 'function'){
+      const m = $('#tbOnMsg', S.el); m.hidden = false; m.textContent = "Can't reach the Neoblox server right now — try again in a moment, or play Solo.";
+      return;
+    }
+    S.net = { phase: 'queue', room: null };
+    netSendNow({ t: 'tb_queue', mode: S.ult ? 'ult' : 'classic', bots: S.netBots });
+    renderWait();
+  }
+  function netLeave(){
+    if(!S || !S.net) return;
+    netSendNow({ t: 'tb_leave' });
+    S.net = null;
+    const w = $('#tbWait', S.el); if(w) w.hidden = true;
+  }
+  function renderWait(){
+    const el = $('#tbWait', S.el); if(!el || !S.net || S.net.phase === 'live') return;
+    el.hidden = false;
+    const room = S.net.room;
+    if(!room){ el.innerHTML = `<div class="tb-wpanel"><h2>🌐 ONLINE</h2><div class="tb-spin"></div><p>Finding a match…</p><div class="row"><button class="tb-btn ghost" data-w="leave">Cancel</button></div></div>`; }
+    else {
+      const host = room.host === Net.id, n = room.players.length, secs = Math.ceil((room.startsIn || 0) / 1000);
+      const none = room.settings.bots === 'none', lv = TB.Bots.LEVELS[room.settings.bots] || TB.Bots.LEVELS.normal, canGo = !none || n >= 2;
+      el.innerHTML = `<div class="tb-wpanel"><h2>🌐 ONLINE MATCH</h2>
+        <div class="set"><span>${room.settings.mode === 'ult' ? '☄️ Ultimate' : '⚡ Classic'}</span><span>${none ? '🚫 No bots · real players only' : '🤖 ' + esc(lv.name) + ' bots'}</span></div>
+        <div class="who">${room.players.map(p=> `<div class="pl${p.id === Net.id ? ' me' : ''}">${p.id === room.host ? '👑 ' : ''}${esc(p.name)}${p.id === Net.id ? ' <small>(you)</small>' : ''}</div>`).join('')}</div>
+        <div class="cnt">${none ? (n < 2 ? `<b>${n}</b> player · waiting for someone else to join…` : `<b>${n}</b> players · starting in <b>${secs}s</b>`) : `<b>${n}</b> player${n === 1 ? '' : 's'} + <b>${Math.max(0, 24 - n)}</b> bots · starting in <b>${secs}s</b>`}</div>
+        <div class="row">${host ? `<button class="tb-play small" data-w="start"${canGo ? '' : ' disabled'}>START NOW</button>` : '<span class="hint">The host can start early</span>'}<button class="tb-btn ghost" data-w="leave">Leave</button></div></div>`;
+    }
+    $$('[data-w]', el).forEach(b=> b.addEventListener('click', ()=>{ Audio.ui(); if(b.dataset.w === 'start') netSendNow({ t: 'tb_start' }); else netLeave(); }));
+  }
+
   // ------------------------------------------------------------------ ULTIMATE: the purple meteor drop
   function launchMeteor(ch){
     const M = S.M;
@@ -729,7 +987,8 @@
   function updateMeteors(dt){
     const M = S.M;
     for(const ch of M.chars){
-      if(ch.state === 'wait' && M.t >= ch.meteorAt) launchMeteor(ch);
+      if(ch.state === 'wait' && M.t >= ch.meteorAt && !ch.puppet) launchMeteor(ch);
+      if(ch.puppet && ch.state === 'meteor' && !ch.met && ch.alive){ ch.met = TB.Real.meteor(); S.scene.add(ch.met); }
       const m = ch.met; if(!m) continue;
       if(ch.state !== 'meteor' || !ch.alive){ S.scene.remove(m); disposeTree(m); ch.met = null; continue; }
       const u = m.userData;
@@ -742,8 +1001,8 @@
     }
   }
 
-  function makeChar(id, name, isBot, r){
-    const rig = makeRig(isBot, r);
+  function makeChar(id, name, isBot, r, rigIn){
+    const rig = rigIn || makeRig(isBot, r);
     S.scene.add(rig.group);
     rig.group.traverse(o=>{ if(o.isMesh) o.castShadow = true; });
     const ch = {
@@ -855,7 +1114,8 @@
   function pickNextCenter(st, rNext){
     const M = S.M;
     for(let n = 0; n < 60; n++){
-      const a = M.r() * TAU, d = M.r() * Math.max(0, st.r - rNext) * 0.9;
+      // (its own dice, so the storm goes to the same places on everyone's screen in an online match)
+      const a = M.stormR() * TAU, d = M.stormR() * Math.max(0, st.r - rNext) * 0.9;
       const x = st.cx + Math.cos(a) * d, z = st.cz + Math.sin(a) * d;
       if(W.onLand(x, z) || n > 50) return { cx: x, cz: z };
     }
@@ -886,7 +1146,7 @@
     if(st.tick >= 1 && st.formed){
       st.tick -= 1;
       M.chars.forEach(ch=>{
-        if(!ch.alive || ch.state !== 'ground' && ch.state !== 'glide') return;
+        if(!ch.alive || ch.puppet || ch.state !== 'ground' && ch.state !== 'glide') return;
         if(Math.hypot(ch.pos.x - st.cx, ch.pos.z - st.cz) > st.r) damage(ch, Math.max(1, st.dmg), null, 'storm', false, true);
       });
     }
@@ -900,18 +1160,24 @@
   }
 
   // ------------------------------------------------------------------ loot on the ground, chests, inventory
-  function addPickup(it, pos, vel){
+  function addPickup(it, pos, vel, id){
+    const M = S.M;
     const m = I.pickupMesh(it); m.position.copy(pos); S.scene.add(m);
-    const p = { it, pos: pos.clone(), mesh: m, vel: vel ? vel.clone() : null, t: 0 };
-    S.M.pickups.push(p);
+    const p = { it, pos: pos.clone(), mesh: m, vel: vel ? vel.clone() : null, t: 0, id: id || ('l' + (++M.pseq)) };
+    M.pickups.push(p); M.pick.set(p.id, p);
     return p;
   }
-  function removePickup(p){ S.scene.remove(p.mesh); disposeTree(p.mesh); const a = S.M.pickups, n = a.indexOf(p); if(n >= 0) a.splice(n, 1); }
-  function spill(items, at, spread){
+  function removePickup(p){ S.scene.remove(p.mesh); disposeTree(p.mesh); const a = S.M.pickups, n = a.indexOf(p); if(n >= 0) a.splice(n, 1); S.M.pick.delete(p.id); }
+  // drop items in a ring; returns where each one went (so an online match can tell everyone)
+  function spill(items, at, spread, prefix){
+    const out = [];
     items.forEach((it, n)=>{
       const a = (n / Math.max(1, items.length)) * TAU + S.M.r() * 0.6, s = (spread || 2.2) * (0.6 + S.M.r() * 0.4);
-      addPickup(it, at.clone().add(new V3(0, 0.6, 0)), new V3(Math.cos(a) * s, 5.5, Math.sin(a) * s));
+      const pos = at.clone().add(new V3(0, 0.6, 0)), vel = new V3(Math.cos(a) * s, 5.5, Math.sin(a) * s);
+      const p = addPickup(it, pos, vel, prefix ? prefix + n : null);
+      out.push([p.id, it, rnd(pos.x), rnd(pos.y), rnd(pos.z), rnd(vel.x), rnd(vel.y), rnd(vel.z)]);
     });
+    return out;
   }
   function updatePickups(dt){
     for(const p of S.M.pickups){
@@ -941,29 +1207,64 @@
     return null;
   }
   function tryPickup(ch, p, swap){
+    // online: ask the server first (two people can grab the same thing)
+    if(S.M.net){
+      if(p.pending || !S.M.pick.has(p.id)) return false;
+      p.pending = true;
+      netClaim('p:' + p.id, ch, ()=>{ if(S.M.pick.has(p.id)) takePickup(ch, p, swap); }, ()=>{ p.pending = false; });
+      return true;
+    }
+    return takePickup(ch, p, swap);
+  }
+  function takePickup(ch, p, swap){
     let left = give(ch, p.it);
     if(left && swap && ch.sel > 0){
       // full: swap with what's in your hands
       const out = ch.slots[ch.sel - 1]; ch.slots[ch.sel - 1] = Object.assign({}, p.it); left = null;
-      if(out) addPickup(out, ch.pos.clone(), new V3((S.M.r() - 0.5) * 2, 3, (S.M.r() - 0.5) * 2));
+      if(out){
+        const v = new V3((S.M.r() - 0.5) * 2, 3, (S.M.r() - 0.5) * 2), q = addPickup(out, ch.pos.clone(), v, S.M.net ? 'd' + (ch.netId || ch.id) + '.' + (++S.M.net.seq) : null);
+        if(S.M.net) netEv(['pk', [q.id, out, rnd(q.pos.x), rnd(q.pos.y), rnd(q.pos.z), rnd(v.x), rnd(v.y), rnd(v.z)]]);
+      }
       ch.reload = null;
     }
     if(!left){ removePickup(p); if(!ch.isBot){ Audio.pickup(); hotbarDirty(); } return true; }
+    if(S.M.net){
+      // (online, what's left goes back down as a new item, since the old one was claimed)
+      removePickup(p);
+      const q = addPickup(left, p.pos, null, 'd' + (ch.netId || ch.id) + '.' + (++S.M.net.seq));
+      netEv(['pk', [q.id, left, rnd(q.pos.x), rnd(q.pos.y), rnd(q.pos.z), 0, 0, 0]]);
+      return false;
+    }
     p.it = left;
     return false;
   }
   function openChest(ch, c){
+    const M = S.M;
+    if(c.open || c.pending) return;
+    if(M.net){ c.pending = true; const k = M.chests.indexOf(c); netClaim('c:' + k, ch, ()=> chestOpened(ch, c, k), ()=>{ c.pending = false; }); return; }
+    chestOpened(ch, c, -1);
+  }
+  function chestLid(c){ c.open = true; c.t = 0; c.mesh.userData.glow.visible = false; }
+  function chestOpened(ch, c, k){
+    const M = S.M;
     if(c.open) return;
-    c.open = true; c.t = 0;
-    c.mesh.userData.glow.visible = false;
+    chestLid(c);
     // (Thunder+: what YOU open is much better — lots of Mythic)
-    spill(I.chest(S.M.r, c.good, S.M.plus && ch === S.M.me), c.pos.clone().add(new V3(0, 0.5, 0)), 2.6);
+    const sp = spill(I.chest(M.r, c.good, M.plus && ch === M.me), c.pos.clone().add(new V3(0, 0.5, 0)), 2.6, k >= 0 ? 'c' + k + '.' : null);
+    if(k >= 0) netEv(['ch', k, sp]);
     if(!ch.isBot) Audio.chestOpen();
   }
   function openBox(ch, b){
+    const M = S.M;
+    if(b.open || b.pending) return;
+    if(M.net){ b.pending = true; const k = M.boxes.indexOf(b); netClaim('x:' + k, ch, ()=> boxOpened(ch, b, k), ()=>{ b.pending = false; }); return; }
+    boxOpened(ch, b, -1);
+  }
+  function boxOpened(ch, b, k){
     if(b.open) return;
     b.open = true; S.scene.remove(b.mesh);
-    spill(I.ammoBox(S.M.r), b.pos.clone(), 1.6);
+    const sp = spill(I.ammoBox(S.M.r), b.pos.clone(), 1.6, k >= 0 ? 'x' + k + '.' : null);
+    if(k >= 0) netEv(['bx', k, sp]);
     if(!ch.isBot) Audio.pickup();
   }
 
@@ -1029,11 +1330,12 @@
     } else {
       const n = def.pellets || 1, spread = curSpread(ch, def);
       let hits = [];
+      const ends = [];
       for(let k = 0; k < n; k++){
         const d = spreadDir(dir, n > 1 ? def.hip * (ch.ads ? 0.8 : 1) : spread, S.M.r);
         const h = trace(o, d, def.range, ch);
         const end = h ? h.point : o.clone().addScaledVector(d, def.range);
-        if(k < 3 || n === 1) tracer(muzzle, end, it.r);
+        if(k < 3 || n === 1){ tracer(muzzle, end, it.r); ends.push(rnd(end.x), rnd(end.y), rnd(end.z)); }
         if(h) hits.push(h);
       }
       // gather pellet damage per target
@@ -1045,11 +1347,12 @@
           if(h.head) dmg *= def.head;
           const e = per.get(h.ch) || { dmg: 0, head: false, pt: h.point }; e.dmg += dmg; e.head = e.head || h.head; per.set(h.ch, e);
           M_fx('hit', h.point, h.ch.sh > 0 ? 0x6fd3ff : 0xffffff);
-        } else if(h.piece){ S.M.sys.damage(h.piece, def.struct / (def.pellets || 1)); M_fx(h.piece.mat, h.point); if(!ch.isBot) Audio.impact(h.piece.mat, h.point); }
-        else if(h.obj){ S.M.objs.damage(h.obj, def.struct / (def.pellets || 1)); M_fx(h.obj.mat, h.point); }
+        } else if(h.piece){ hurtPiece(h.piece, def.struct / (def.pellets || 1)); M_fx(h.piece.mat, h.point); if(!ch.isBot) Audio.impact(h.piece.mat, h.point); }
+        else if(h.obj){ hurtObj(h.obj, def.struct / (def.pellets || 1)); M_fx(h.obj.mat, h.point); }
         else M_fx('dirt', h.point);
       });
       per.forEach((e, victim)=>{ let d = e.dmg; if(def.headCap) d = Math.min(def.headCap, d); damage(victim, Math.round(d), ch, def.name, e.head); });
+      if(S.M.net && !ch.puppet) netEv(['sh', ch.netId, it.w, it.r, rnd(muzzle.x), rnd(muzzle.y), rnd(muzzle.z), ends]);
     }
     ch.bloom = Math.min(def.maxBloom || 0.08, ch.bloom + (def.bloom || 0.01));
     M_fx('flash', muzzle); flashAt(ch, muzzle);
@@ -1093,7 +1396,8 @@
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.7, 8), new THREE.MeshLambertMaterial({ color: 0x777777 })); body.rotation.x = Math.PI / 2;
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: I.glowTex(), color: 0xffa040, blending: THREE.AdditiveBlending, depthWrite: false })); glow.scale.set(1.6, 1.6, 1); glow.position.z = -0.5;
     m.add(body, glow); m.position.copy(muzzle); m.lookAt(muzzle.clone().add(dir)); S.scene.add(m);
-    S.M.rockets.push({ pos: muzzle.clone(), dir: dir.clone(), speed: def.projectile, owner: ch, def, r: it.r, mesh: m, life: 6 });
+    S.M.rockets.push({ pos: muzzle.clone(), dir: dir.clone(), speed: def.projectile, owner: ch, def, r: it.r, mesh: m, life: 6, visual: !!ch.puppet });
+    if(S.M.net && !ch.puppet){ netEv(['rk', ch.netId, it.r, rnd(muzzle.x), rnd(muzzle.y), rnd(muzzle.z), rnd(dir.x, 1000), rnd(dir.y, 1000), rnd(dir.z, 1000)]); }
   }
   function updateRockets(dt){
     const M = S.M;
@@ -1103,7 +1407,9 @@
       const h = trace(rk.pos, rk.dir, step, rk.owner);
       rk.life -= dt;
       if(h || rk.life <= 0){
-        explode(h ? h.point : rk.pos, rk.owner, rk.def, rk.r);
+        // (someone else's rocket: just the bang — their screen works out the damage)
+        if(rk.visual){ M.fx.emit('boom', h ? h.point : rk.pos, 1); Audio.boom(h ? h.point : rk.pos); }
+        else explode(h ? h.point : rk.pos, rk.owner, rk.def, rk.r);
         S.scene.remove(rk.mesh); disposeTree(rk.mesh); M.rockets.splice(n, 1);
         continue;
       }
@@ -1127,13 +1433,20 @@
       const cx = clamp(at.x, b[0], b[3]), cy = clamp(at.y, b[1], b[4]), cz = clamp(at.z, b[2], b[5]);
       if(Math.hypot(at.x - cx, at.y - cy, at.z - cz) < R * 0.75) near.push(p);
     }
-    near.forEach(p=> M.sys.damage(p, def.struct));
-    M.objs.near(at.x, at.z).forEach(o=>{ if(!o.gone && Math.hypot(o.x - at.x, o.z - at.z) < R) M.objs.damage(o, def.struct * 0.5); });
+    near.forEach(p=> hurtPiece(p, def.struct));
+    M.objs.near(at.x, at.z).forEach(o=>{ if(!o.gone && Math.hypot(o.x - at.x, o.z - at.z) < R) hurtObj(o, def.struct * 0.5); });
   }
 
   // ------------------------------------------------------------------ damage + eliminations
   function damage(ch, amount, by, how, head, quiet){
     if(!ch.alive || amount <= 0) return;
+    if(ch.puppet){
+      // online: tell whoever runs them; show your own hit right away
+      if(!S.M.net) return;
+      netEv(['hit', ch.netId, Math.round(amount), head ? 1 : 0, how || '', by ? by.netId || '' : '']);
+      if(by && by === S.M.me){ dmgNumber(ch.pos.clone().add(new V3(0, head ? 2.3 : 1.6, 0)), amount, ch.sh > 0 && how !== 'storm', head); hitMarker(false); Audio.hit(ch.sh > 0, head); by.dmgDealt += amount; }
+      return;
+    }
     const S_ = ch.sh;
     let left = amount;
     if(how !== 'storm' && how !== 'fall' && ch.sh > 0){ const k = Math.min(ch.sh, left); ch.sh -= k; left -= k; }
@@ -1145,23 +1458,29 @@
     if(ch.isBot && by) TB.Bots.onHit(ch, by, S.M);
     if(ch.hp <= 0){ ch.hp = 0; eliminate(ch, by, how); }
   }
-  function eliminate(ch, by, how){
+  function eliminate(ch, by, how, netLoot){
     const M = S.M;
+    if(!ch.alive) return;
     ch.alive = false; ch.state = 'dead';
     if(ch.met){ S.scene.remove(ch.met); disposeTree(ch.met); ch.met = null; }
     ch.place = M.alive; M.alive--;
     if(by && by !== ch) by.kills++;
     // the "digital" despawn: a burst of light, then gone; their loot spills out
-    M.fx.emit('despawn', ch.pos.clone().add(new V3(0, 1, 0)), 1);
+    if(how !== 'gone') M.fx.emit('despawn', ch.pos.clone().add(new V3(0, 1, 0)), 1);
     ch.rig.group.visible = false; if(ch.gun) ch.gun.visible = false; ch.pick.visible = false;
     const loot = ch.slots.filter(Boolean).map(it=> Object.assign({}, it));
     Object.keys(ch.ammo).forEach(a=>{ if(ch.ammo[a] > 0) loot.push({ kind: 'ammo', a, n: ch.ammo[a] }); });
     Object.keys(ch.mats).forEach(m=>{ if(ch.mats[m] > 0) loot.push({ kind: 'mats', m, n: Math.min(ch.mats[m], 200) }); });
-    spill(loot, ch.pos.clone(), 2.8);
+    // online: whoever ran this character drops the loot and tells everyone where it went
+    if(netLoot) netLoot.forEach(spawnNet);
+    else if(how !== 'left'){
+      const sp = spill(loot, ch.pos.clone(), 2.8, M.net ? 'e' + ch.netId + '.' : null);
+      if(M.net) netEv(['el', ch.netId, by ? by.netId || '' : '', how || '', sp]);
+    }
     const wn = how === 'storm' ? 'the storm' : how === 'fall' ? 'a fall' : null;
-    pushFeed(by && by !== ch ? `<b>${esc(by.name)}</b> eliminated <b>${esc(ch.name)}</b> <i>${esc(how || '')}</i>` : `<b>${esc(ch.name)}</b> was taken by ${wn || 'the storm'}`, by === M.me || ch === M.me);
+    if(how !== 'gone') pushFeed(how === 'left' ? `<b>${esc(ch.name)}</b> left the match` : by && by !== ch ? `<b>${esc(by.name)}</b> eliminated <b>${esc(ch.name)}</b> <i>${esc(how || '')}</i>` : `<b>${esc(ch.name)}</b> was taken by ${wn || 'the storm'}`, by === M.me || ch === M.me);
     if(by === M.me && ch !== M.me){ M.kills++; message('ELIMINATED', ch.name, 2.2, 'elim'); hitMarker(true); Audio.elim(); }
-    Audio.despawn(ch.pos);
+    if(how !== 'gone') Audio.despawn(ch.pos);
     if(ch === M.me){ playerDied(by, how); }
     if(M.alive <= 1) endMatch();
   }
@@ -1218,6 +1537,7 @@
     if(!canPlace(ch, spec)) return null;
     const p = S.M.sys.add(spec, true, ch.id);
     if(!p) return null;
+    if(S.M.net && !ch.puppet) netEv(['bd', { t: spec.t, i: spec.i, j: spec.j, k: spec.k, axis: spec.axis, dir: spec.dir, mat: spec.mat }]);
     ch.mats[spec.mat] -= PIECE_COST;
     ch.built = (ch.built || 0) + 1;
     Audio.build(spec.mat, new V3((spec.i + 0.5) * C, spec.j * L + 1, (spec.k + 0.5) * C), ch === S.M.me);
@@ -1239,12 +1559,12 @@
     if(!h || !reach){ if(!ch.isBot) Audio.swing(); return true; }
     if(h.ch){ damage(h.ch, 20, ch, 'Pickaxe', false); }
     else if(h.obj){
-      const ob = h.obj; S.M.objs.damage(ob, 50);
+      const ob = h.obj; hurtObj(ob, 50);
       ch.mats[ob.mat] = Math.min(MAT_MAX, ch.mats[ob.mat] + ob.per);
       if(!ch.isBot){ matPop(ob.mat, ob.per); Audio.harvest(ob.mat); }
       M_fx(ob.mat, h.point);
     } else if(h.piece){
-      const p = h.piece; S.M.sys.damage(p, 50);
+      const p = h.piece; hurtPiece(p, 50);
       if(p.house){ ch.mats[p.mat] = Math.min(MAT_MAX, ch.mats[p.mat] + 5); if(!ch.isBot) matPop(p.mat, 5); }
       if(!ch.isBot) Audio.harvest(p.mat);
       M_fx(p.mat, h.point);
@@ -1396,7 +1716,7 @@
     const cone = S.ads ? 0.42 : 0.62;   // how far off the crosshair (radians) it'll still turn to
     let best = null, bs = 1e9;
     for(const c of M.chars){
-      if(c === me || !c.alive || offPlay(c)) continue;
+      if(c === me || !c.alive || offPlay(c) || (M.net && c.human)) continue;
       const aim = c.pos.clone().add(_v.set(0, c.state === 'ground' ? 1.35 : 1.0, 0));
       const dv = aim.clone().sub(cam), dist = dv.length();
       if(dist > reach + 3 || dist < 0.5) continue;
@@ -1431,9 +1751,9 @@
       const score = dist - facing * 1.2;
       if(facing > -0.2 && score < bd){ bd = score; best = { kind, obj }; }
     };
-    M.chests.forEach(c=>{ if(!c.open) consider(c.pos, 'chest', c, 2.6); });
-    M.boxes.forEach(b=>{ if(!b.open) consider(b.pos, 'box', b, 2.4); });
-    M.pickups.forEach(p=>{ if(!p.vel) consider(p.pos, 'item', p, 2.2); });
+    M.chests.forEach(c=>{ if(!c.open && !c.pending) consider(c.pos, 'chest', c, 2.6); });
+    M.boxes.forEach(b=>{ if(!b.open && !b.pending) consider(b.pos, 'box', b, 2.4); });
+    M.pickups.forEach(p=>{ if(!p.vel && !p.pending) consider(p.pos, 'item', p, 2.2); });
     return best;
   }
   function updateInteract(dt){
@@ -1442,7 +1762,7 @@
     if(me.state !== 'ground' || !me.alive){ el.hidden = true; S.holdE = 0; return; }
     // ammo + materials: picked up just by walking over them; weapons and items into empty slots too
     for(let n = M.pickups.length - 1; n >= 0; n--){
-      const p = M.pickups[n]; if(p.vel) continue;
+      const p = M.pickups[n]; if(p.vel || p.pending) continue;
       if(Math.hypot(p.pos.x - me.pos.x, p.pos.z - me.pos.z) < 1.1 && Math.abs(p.pos.y - me.pos.y) < 1.5){
         const it = p.it;
         if(it.kind === 'ammo' || it.kind === 'mats'){ tryPickup(me, p, false); if(it.kind === 'mats') matPop(it.m, it.n); }
@@ -1472,7 +1792,7 @@
     const now = performance.now();
     let dt = Math.min(0.05, (now - S.last) / 1000); S.last = now;
     if(S.manual || S.presim) return;
-    if(S.paused) dt = 0;
+    if(S.paused && !(S.M && S.M.net)) dt = 0;
     tick(dt, true);
   }
   function tick(dt, draw){
@@ -1492,7 +1812,7 @@
       bus.mesh.position.y += Math.sin(bus.t * 1.3) * 0.5;
       (bus.mesh.userData.flames || []).forEach((f, n)=> f.scale.setScalar(2.2 + Math.sin(S.t * 30 + n) * 0.4));
       // everyone still on board is pushed off near the end
-      if(k > 0.93) M.chars.forEach(ch=>{ if(ch.state === 'bus') jumpOut(ch); });
+      if(k > 0.93) M.chars.forEach(ch=>{ if(ch.state === 'bus' && !ch.puppet) jumpOut(ch); });
       if(k >= 1){ bus.mesh.visible = false; Audio.bus(false); }
       M.chars.forEach(ch=>{ if(ch.state === 'bus') ch.pos.copy(bus.mesh.position); });
       if(M.me.state === 'bus'){ const el = $('#tbBus', S.el); el.hidden = false; el.innerHTML = bus.t > 1.5 ? `<b>${S.touch ? 'TAP ⤒' : 'PRESS SPACE'}</b> TO JUMP<small>${Math.max(0, Math.ceil((0.93 * bus.len / BUS_SPEED) - bus.t))}s until everyone is dropped</small>` : '<b>DOORS OPENING…</b>'; }
@@ -1506,13 +1826,14 @@
       else if(!el.hidden && el.classList.contains('met')) el.hidden = true;
     }
     // bots
-    M.chars.forEach(ch=>{ if(ch.isBot && ch.alive) TB.Bots.update(ch, M, dt, M.api); });
+    M.chars.forEach(ch=>{ if(ch.isBot && ch.alive && !ch.puppet) TB.Bots.update(ch, M, dt, M.api); });
     M.chars.forEach(ch=>{
       if(!ch.alive) return;
       ch.fireCd = Math.max(0, ch.fireCd - dt); ch.swing = Math.max(0, ch.swing - dt);
       ch.bloom = Math.max(0, ch.bloom - dt * 0.12);
-      updateReload(ch, dt); updateUse(ch, dt);
+      if(!ch.puppet){ updateReload(ch, dt); updateUse(ch, dt); }
     });
+    if(M.net) netTick(dt);
     M.sys.update(dt); M.objs.update(dt);
     updateStorm(dt);
     updatePickups(dt);
@@ -1584,7 +1905,7 @@
       // arms: hold the weapon up toward where you aim; swing the pickaxe; build with both hands
       const it = held(ch), pitch = ch === M.me ? S.pitch : ch.pitch || 0;
       rig.headPivot.rotation.x = -pitch * 0.55;
-      const building = ch === M.me && S.build.on;
+      const building = (ch === M.me && S.build.on) || !!ch.netBuild;
       if(ch.using){
         const k = Math.sin(S.t * 8) * 0.15;
         rig.leftArm.rotation.set(-1.2 + k, 0, 0.35); rig.rightArm.rotation.set(-1.2 - k, 0, -0.35);
@@ -2039,13 +2360,13 @@
     $('#tbPause [data-a=gfx]', S.el).textContent = 'Graphics: ' + (S.gfx === 'high' ? 'High' : 'Fast');
     S.mouse.l = S.mouse.r = false; S.keys = {};
     if(on && document.pointerLockElement) document.exitPointerLock();
-    Audio.pause(on);
+    if(!(S.M && S.M.net)) Audio.pause(on);
   }
   function pauseAction(a){
     if(a === 'resume'){ setPaused(false); if(!S.touch) try{ S.canvas.requestPointerLock(); }catch(e){} }
     else if(a === 'aa' || a === 'as') setAssist(a);
     else if(a === 'gfx'){ S.gfx = S.gfx === 'high' ? 'low' : 'high'; ls.set('tb_gfx', S.gfx); applyGfx(); $('#tbPause [data-a=gfx]', S.el).textContent = 'Graphics: ' + (S.gfx === 'high' ? 'High' : 'Fast'); }
-    else if(a === 'leave'){ S.paused = false; $('#tbPause', S.el).hidden = true; Audio.pause(false); Audio.bus(false); Audio.sky(false); Audio.meteor(false); enterLobby(); }
+    else if(a === 'leave'){ S.paused = false; $('#tbPause', S.el).hidden = true; Audio.pause(false); Audio.bus(false); Audio.sky(false); Audio.meteor(false); netLeave(); enterLobby(); }
   }
 
   // ------------------------------------------------------------------ the end: you're out, or you won
@@ -2060,6 +2381,7 @@
     const M = S.M; if(M.ended) return;
     M.ended = true;
     const winner = M.chars.find(c=> c.alive);
+    M.winner = winner ? winner.name : null;
     if(winner === M.me){
       M.me.place = 1;
       setBuild(false);
@@ -2095,9 +2417,9 @@
       <div class="btns">${won && M.gotRoyale ? '<button class="tb-play small royal" data-r="royale">👑 JOIN IN PROGRESS</button>' : ''}<button class="tb-play small${won && M.gotRoyale ? ' alt' : ''}" data-r="again">PLAY AGAIN</button>${!won && S.spectate ? '<button class="tb-btn" data-r="watch">Spectate</button>' : ''}<button class="tb-btn ghost" data-r="lobby">Lobby</button></div></div>`;
     $$('[data-r]', el).forEach(b=> b.addEventListener('click', ()=>{
       const r = b.dataset.r;
-      if(r === 'again'){ Audio.ui(); disposeMatch(); startMatch({}); }
+      if(r === 'again'){ Audio.ui(); const wasNet = !!M.net; netLeave(); disposeMatch(); if(wasNet) goOnline(); else startMatch({}); }
       else if(r === 'royale'){ Audio.ui(); disposeMatch(); startMatch({ royale: true }); }
-      else if(r === 'lobby') enterLobby();
+      else if(r === 'lobby'){ netLeave(); enterLobby(); }
       else if(r === 'watch'){ el.hidden = true; const sp = $('#tbSpec', S.el); sp.hidden = false; sp.innerHTML = `SPECTATING <b>${esc(S.spectate.name)}</b> <button class="tb-btn" id="tbSpecBack">Results</button>`; $('#tbSpecBack', S.el).addEventListener('click', ()=>{ sp.hidden = true; el.hidden = false; }); }
     }));
   }
@@ -2223,6 +2545,8 @@
   TB._spec = (type)=> buildSpec(S.M.me, type, S.yaw, S.pitch, S.build.mat);
   TB._ult = (on)=>{ if(S){ S.ult = !!on; refreshLobby(); } };
   TB._open = (c)=>{ if(S && S.M) openChest(S.M.me, c); };
+  TB._online = ()=>{ if(S){ S.online = true; goOnline(); } };
+  TB._net = ()=> S && S.net;
   TB._assist = (aa, as)=>{ if(S){ S.autoAim = !!aa; S.autoShoot = !!as; renderPlusChip(); } };
   TB._royalePasses = ()=> royalePasses();
   TB._addRoyale = (pass)=>{ const a = royalePasses(); a.push(pass); saveRoyale(a); if(S && S.mode === 'lobby') refreshLobby(); };

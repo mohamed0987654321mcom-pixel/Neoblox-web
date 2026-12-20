@@ -15,7 +15,16 @@
   const WPREF = { ar: 5, pump: 4.5, smg: 4, sniper: 3, pistol: 2, rocket: 3.5 };
   const score = (it)=> it && it.kind === 'weapon' ? WPREF[it.w] + it.r * 0.8 : -1;
 
+  // how tough the bots are (picked in the lobby): how good they are, how well they aim, how fast
+  // they react, how far away they start a fight, how often they build when shot
+  const LEVELS = Bots.LEVELS = {
+    easy:   { name:'Easy',   skill:[0.0, 0.3],   aim:1.8,  react:1.7,  range:0.7,  build:0.35 },
+    normal: { name:'Normal', skill:[0.2, 0.85],  aim:1,    react:1,    range:1,    build:1 },
+    hard:   { name:'Hard',   skill:[0.55, 0.95], aim:0.62, react:0.65, range:1.2,  build:1.4 },
+    insane: { name:'Insane', skill:[0.88, 1.0],  aim:0.36, react:0.4,  range:1.35, build:1.9 },
+  };
   Bots.init = function(b, M, r){
+    const LV = LEVELS[M.botLevel] || LEVELS.normal;
     // where to land: somewhere with loot, sometimes a quiet house, sometimes a hot drop
     const spots = W.chestSpots;
     const sp = spots[(r() * spots.length) | 0];
@@ -25,7 +34,7 @@
     const bus = M.bus, d = bus.to.clone().sub(bus.from);
     const f = clamp(((target.x - bus.from.x) * d.x + (target.z - bus.from.z) * d.z) / d.lengthSq(), 0.05, 0.9);
     b.bot = {
-      skill: 0.2 + r() * 0.65, target, dropAt: clamp(f - 0.1 + (r() - 0.5) * 0.08, 0.04, 0.9),
+      skill: LV.skill[0] + r() * (LV.skill[1] - LV.skill[0]), lv: LV, target, dropAt: clamp(f - 0.1 + (r() - 0.5) * 0.08, 0.04, 0.9),
       think: r() * 0.3, look: r() * 0.4, enemy: null, seen: -9, alert: -9, react: 0, burst: 0, rest: 0,
       strafe: r() < 0.5 ? -1 : 1, strafeT: 0, stuck: 0, last: new V3(), detour: 0, detourDir: 0,
       buildCd: 0, goal: null, lootT: 0, open: null, openT: 0, harvest: null, r,
@@ -36,7 +45,7 @@
     const B = b.bot; if(!B || !by || by === b) return;
     B.enemy = by; B.alert = M.t; B.seen = M.t;
     // throw up a wall (and sometimes a ramp) between you and them
-    if(b.state === 'ground' && B.buildCd <= 0 && B.r() < 0.25 + B.skill * 0.45){
+    if(b.state === 'ground' && B.buildCd <= 0 && B.r() < Math.min(0.95, (0.25 + B.skill * 0.45) * B.lv.build)){
       const mat = b.mats.wood >= 10 ? 'wood' : b.mats.brick >= 10 ? 'brick' : b.mats.metal >= 10 ? 'metal' : null;
       if(mat){
         const yaw = Math.atan2(by.pos.x - b.pos.x, by.pos.z - b.pos.z);
@@ -93,11 +102,11 @@
       for(const o of M.chars){ if(o === b || !o.alive || o.state === 'bus' || o.state === 'wait' || o.state === 'meteor') continue; const d = o.pos.distanceTo(b.pos); if(d < bd){ bd = d; best = o; } }
       // no gun: only fight back if someone's hitting you
       // (early on, everyone's busy looting: they only pick fights close by)
-      const range = anyWeapon(b) ? (M.t < 110 ? 32 : 62) : M.t - B.alert < 3 ? 6 : 0;
+      const range = anyWeapon(b) ? (M.t < 110 ? 32 : 62) * B.lv.range : M.t - B.alert < 3 ? 6 : 0;
       if(best && bd < range){
         const e = eye(b), tgt = best.pos.clone().add(new V3(0, 1.3, 0)), dir = tgt.clone().sub(e).normalize();
         const h = api.trace(e, dir, bd + 2, b);
-        if(h && h.ch === best){ if(!B.enemy || B.enemy !== best) B.react = lerp(0.9, 0.28, B.skill) + B.r() * 0.3; B.enemy = best; B.seen = M.t; }
+        if(h && h.ch === best){ if(!B.enemy || B.enemy !== best) B.react = (lerp(0.9, 0.28, B.skill) + B.r() * 0.3) * B.lv.react; B.enemy = best; B.seen = M.t; }
       }
       if(B.enemy && (!B.enemy.alive || M.t - B.seen > 4)) B.enemy = null;
     }
@@ -174,7 +183,7 @@
       if(visible && B.react <= 0 && def && !b.using){
         const e = eye(b), aimAt = en.pos.clone().add(new V3(0, B.r() < 0.12 + B.skill * 0.15 ? 1.85 : 1.25, 0));
         // aim error: worse when far, when they move, when it's a bad bot
-        const err = lerp(0.1, 0.03, B.skill) + (en.speed > 2 ? 0.025 : 0) + (td > 40 ? 0.02 : 0) + (M.t < 110 ? 0.03 : 0);
+        const err = (lerp(0.1, 0.03, B.skill) + (en.speed > 2 ? 0.025 : 0) + (td > 40 ? 0.02 : 0) + (M.t < 110 ? 0.03 : 0)) * B.lv.aim;
         const dir = aimAt.sub(e).normalize();
         b.pitch = Math.asin(clamp(dir.y, -1, 1));
         const facing = Math.abs(angDiff(yawT, b.yaw)) < 0.25;

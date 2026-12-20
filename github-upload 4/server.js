@@ -486,6 +486,8 @@ function broadcastAll(msg, exceptId){
 }
 // ---- NeoConnect: direct messages + 1:1 voice/video calls (neoconnect.js) ----
 const nc = require('./neoconnect')({ players, accounts, send, DATA_DIR });
+// ---- online Thunder Battle matches (tbmatch.js) ----
+const tbm = require('./tbmatch')({ players, send });
 // What an 'anim' message may carry: up to 8 tracks, each an animation of up to 200 keyframes moving
 // known joints by bounded angles. Anything else is dropped. Returns null if it's not a list at all.
 const ANIM_JOINTS = new Set(['h','t','b','la','ra','ll','rl']);
@@ -991,6 +993,7 @@ wss.on('connection', (ws) => {
       }
       default:
         if(msg.t.startsWith('nc_')) nc.handle(player, msg);
+        else if(msg.t.startsWith('tb_')) tbm.handle(player, msg);
         break;
     }
   });
@@ -998,6 +1001,7 @@ wss.on('connection', (ws) => {
   ws.on('close', () => {
     players.delete(id);
     nc.onClose(player);
+    tbm.onClose(player);
     leavePartyInternal(id);
     if(globalVoice.has(id)){
       globalVoice.delete(id);

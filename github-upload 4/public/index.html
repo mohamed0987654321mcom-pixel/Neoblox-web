@@ -1580,6 +1580,8 @@ function netWorldLabel(){
 function netHandleMessage(msg){
   // NeoConnect (direct messages + calls) — handled in rbx/connect.js
   if(typeof msg.t === 'string' && msg.t.slice(0, 3) === 'nc_'){ netEmit('nc', msg); return; }
+  // online Thunder Battle matches — handled in rbx/tb.js
+  if(typeof msg.t === 'string' && msg.t.slice(0, 3) === 'tb_'){ netEmit('tb', msg); return; }
   switch(msg.t){
     case 'player_join':
       Net.peers[msg.id] = { id:msg.id, ck:msg.ck||null, name:msg.name, avatar:msg.avatar, world:msg.world||null, x:0,y:1,z:0, ry:0, anim:'idle', isAdmin:!!msg.isAdmin };

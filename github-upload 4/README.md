@@ -35,6 +35,15 @@
     screen or the lobby) skips ahead into a match that has already been going for a few minutes —
     bots landed, looted and fought, the storm is closing — and drops you in by purple meteor,
     inside the safe zone, with all of it.
+  - **Online** (the Solo / 🌐 Online switch in the lobby) — play with real people. Matchmaking
+    puts everyone who presses *Play Online* into the same match; it starts after 30 seconds, when
+    it's full (24), or when the host taps *Start now*. Pick **No bots** for real players only (the
+    default online — it waits until at least two people are in), or fill the rest of the 24 with
+    bots. Everyone sees each other move, shoot, build, open chests and get eliminated; the server
+    decides who gets an item when two grab it at once, and if the host leaves, someone else takes
+    over the bots. Auto aim (Thunder+) only works on bots online, never on real players.
+  - **Bot intensity** — 😴 Easy, 🙂 Normal, 😤 Hard or 💀 Insane (how well bots aim, how fast they
+    react, how far away they pick fights and how often they build), for Solo and Online.
   - **Thunder+** — bought once in the Thunder Battle lobby for **100,000 tokens** (the server
     takes the tokens and keeps it on your account). Loot gets a new top rarity, **Mythic** (gold,
     shining, a bit stronger than Legendary). Without Thunder+, a weapon on the ground is Legendary
@@ -538,7 +547,8 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
   (`ultimate-fx.js`) and the Storm event, boats, flights, directions and its UI
   (`ultimate.js/css`), the Meteor Drop into games (`meteor.js/css`), NeoConnect chats and
   calls (`connect.js/css`), NeoNitro — the game (`race.js/css`) and its circuit, city and
-  picture effects (`race-world.js`) — Thunder Battle: the game (`tb.js/css`), the island
+  picture effects (`race-world.js`) — Thunder Battle: the game (`tb.js/css`; online matches are
+  run by `tbmatch.js` on the server), the island
   (`tb-world.js`), the Ultimate island's realistic look and the meteors (`tb-real.js`), building + physics (`tb-build.js`), weapons and loot (`tb-items.js`) and the
   bots (`tb-bots.js`) — the start screen (`start.js/css`) and VR for the Meta Quest browser
   (`vr.js`).
