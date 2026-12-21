@@ -471,7 +471,8 @@
           col += (texture2D(b1, vUv).rgb * 0.6 + texture2D(b2, vUv).rgb * 0.9) * bloom;
           col *= exposure;
           // a filmic shoulder for the highlights, then a little contrast and saturation
-          col = col / (1.0 + max(col - 0.8, 0.0) * 1.6);
+          // (it only ever rolls off: the brightest light stays the brightest, it doesn't turn grey)
+          vec3 hi = max(col - 0.8, 0.0); col = min(col, vec3(0.8)) + hi / (1.0 + hi * 4.0);
           col = mix(col, col * col * (3.0 - 2.0 * col), 0.32);
           float l = dot(col, vec3(0.299, 0.587, 0.114));
           col = mix(vec3(l), col, 1.1);

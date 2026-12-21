@@ -484,6 +484,9 @@
     M.gotRoyale = a[a.length - 1];
   }
   function enterLobby(){
+    if(S.cine){ S.cine.dispose(); S.cine = null; }
+    S.cineNext = null; S.presim = false; S.silent = false;
+    if(S.arrive){ S.arrive.el.remove(); S.arrive = null; }
     S.mode = 'lobby';
     disposeMatch();
     $('#tbLobby', S.el).hidden = false; $('#tbHud', S.el).hidden = true; $('#tbResults', S.el).hidden = true; $('#tbLoading', S.el).hidden = true;
@@ -551,6 +554,7 @@
     }, opts && opts.instant ? 0 : 400);
   }
   function disposeMatch(){
+    if(S && S.arrive){ S.arrive.el.remove(); S.arrive = null; }
     if(!S || !S.scene) return;
     disposeTree(S.scene);
     S.scene = null; S.M = null; S.camera = null;
@@ -711,20 +715,24 @@
   // ------------------------------------------------------------------ ULTIMATE ROYALE: crash into a match that's already going
   function joinInProgress(){
     const M = S.M, passes = royalePasses(), pass = passes.pop();
-    if(!pass){ M.royale = false; M.me.meteorAt = M.t + 1; if(S.cineFade){ S.cineFade.fadeOut(); S.cineFade = null; } return; }
-    saveRoyale(passes);   // the pass is used up
+    const bg = !!S.cineNext;
+    if(!pass){ M.royale = false; M.me.meteorAt = M.t + 1; if(bg) S.cineNext.failed = true; return; }
+    if(bg) S.cineNext.passes = passes; else saveRoyale(passes);   // the pass is used up (in the cutscene: once you carry on)
     M.pass = pass;
     S.presim = true; S.silent = true;
-    $('#tbHud', S.el).hidden = true; $('#tbLoading', S.el).hidden = false;
+    $('#tbHud', S.el).hidden = true; $('#tbLoading', S.el).hidden = bg;
+    if(bg) S.mode = 'over';
     const target = 150 + M.r() * 70, txt = $('#tbLoadingText', S.el);
     const going = ()=> M.t < target && M.alive > 7;
     const step = ()=>{
       if(!S || S.M !== M) return;
       const t0 = performance.now();
-      while(performance.now() - t0 < 28 && going()) tick(1 / 20, false);
-      txt.textContent = `👑 Joining a match in progress… ${Math.min(99, Math.round(M.t / target * 100))}%`;
-      if(S.cineFade) S.cineFade.loading(`ENTERING THE ULTIMATE SHOWDOWN… ${Math.min(99, Math.round(M.t / target * 100))}%`);
-      if(going()) setTimeout(step, 0); else finishJoin(M, pass);
+      // (little by little while the cutscene plays, so it stays smooth)
+      while(performance.now() - t0 < (bg ? 9 : 28) && going()) tick(1 / 20, false);
+      const pct = Math.min(99, Math.round(M.t / target * 100));
+      txt.textContent = `👑 Joining a match in progress… ${pct}%`;
+      if(bg && S.cineNext) S.cineNext.pct = pct;
+      if(going()) setTimeout(step, bg ? 4 : 0); else finishJoin(M, pass);
     };
     if(S.manual){ while(going()) tick(1 / 20, false); finishJoin(M, pass); }
     else setTimeout(step, 0);
@@ -745,18 +753,23 @@
     for(let n = 0; n < 50; n++){ const a = M.r() * TAU, d = Math.sqrt(M.r()) * Math.min(c.r, st.r) * 0.55; const tx = c.cx + Math.cos(a) * d, tz = c.cz + Math.sin(a) * d; if(W.onLand(tx, tz) && Math.hypot(tx - st.cx, tz - st.cz) < st.r * 0.8){ x = tx; z = tz; break; } }
     me.pos.set(x, W.height(x, z) + 250, z);
     me.meteorAt = M.t + 0.6;
+    if(S.cineNext){
+      // built during the cutscene: wait there (out of sight) until the white lifts
+      me.meteorAt = 1e9; me.state = 'wait';
+      Object.assign(S.cineNext, { ready: true, pct: 100, x, z });
+      S.yaw = M.r() * TAU; S.pitch = -0.2;
+      $('#tbFeed', S.el).innerHTML = ''; $('#tbDmgs', S.el).innerHTML = ''; dmgs.length = 0; $('#tbMsg', S.el).className = 'tb-msg'; S.msgT = 0;
+      M.kills = 0; M.joinedAt = M.t;
+      $('#tbLoading', S.el).hidden = true; $('#tbHud', S.el).hidden = true;
+      return;
+    }
     S.yaw = M.r() * TAU; S.pitch = -0.7;
     // a clean screen: what happened before you arrived isn't yours
     $('#tbFeed', S.el).innerHTML = ''; $('#tbDmgs', S.el).innerHTML = ''; dmgs.length = 0; $('#tbMsg', S.el).className = 'tb-msg'; S.msgT = 0;
     M.kills = 0;
     $('#tbLoading', S.el).hidden = true; $('#tbHud', S.el).hidden = false;
     hotbarDirty(); updateHud(0, true);
-    if(S.cineFade){
-      // straight out of the winner's cutscene: the white fades, a pillar of light marks where you'll land
-      const cf = S.cineFade; S.cineFade = null; cf.fadeOut();
-      landBeam(x, z);
-      banner('ULTIMATE SHOWDOWN', `Streak ${ls.get('tb_streak', '1')} · ${M.alive - 1} players left · all your loot is back`, 3.6);
-    } else banner('👑 ULTIMATE ROYALE', `You crashed into a match in progress · ${M.alive - 1} players left`, 3.2);
+    banner('👑 ULTIMATE ROYALE', `You crashed into a match in progress · ${M.alive - 1} players left`, 3.2);
     M.joinedAt = M.t;
   }
 
@@ -1842,6 +1855,7 @@
   function frame(){
     const now = performance.now();
     let dt = Math.min(0.05, (now - S.last) / 1000); S.last = now;
+    if(S.cine && S.cine.stage === 2){ if(!S.manual) S.cine.frame(dt, true); return; }
     if(S.manual || S.presim) return;
     if(S.paused && !(S.M && S.M.net)) dt = 0;
     tick(dt, true);
@@ -1869,8 +1883,8 @@
       if(M.me.state === 'bus'){ const el = $('#tbBus', S.el); el.hidden = false; el.innerHTML = bus.t > 1.5 ? `<b>${S.touch ? 'TAP ⤒' : 'PRESS SPACE'}</b> TO JUMP<small>${Math.max(0, Math.ceil((0.93 * bus.len / BUS_SPEED) - bus.t))}s until everyone is dropped</small>` : '<b>DOORS OPENING…</b>'; }
     }
     if(M.ult) updateMeteors(dt);
-    if(M.me.alive && !S.paused && !S.presim && !S.cine) playerControl(dt);
-    if(M.landBeam) updateLandBeam();
+    if(S.arrive && !S.presim) updateArrive(dt);
+    if(M.me.alive && !S.paused && !S.presim && !(S.cine && S.cine.stage === 2)) playerControl(dt);
     if(M.ult && !S.presim){
       const el = $('#tbBus', S.el), me = M.me;
       if(me.state === 'wait' && me.meteorAt < 1e9){ el.hidden = false; el.className = 'tb-bus met'; el.innerHTML = `<b>METEOR LAUNCH IN ${Math.max(1, Math.ceil(me.meteorAt - M.t))}</b><small>You'll fall to the island in a purple meteor</small>`; }
@@ -1902,11 +1916,11 @@
     updateCamera(dt);
     if(S.msgT > 0){ S.msgT -= dt; if(S.msgT <= 0) $('#tbMsg', S.el).classList.remove('on'); }
     S.flash = Math.max(0, (S.flash || 0) - dt * 1.6); S.mflash = (S.mflash || 0) - dt;
-    if(!draw){ if(S.cine) S.cine.frame(dt, false); return; }
+    if(S.cine && S.cine.stage === 1 && !S.presim) S.cine.frame(dt, draw);
+    if(!draw) return;
     cullFar(dt);
     countrySign(dt);
     poseAll(dt);
-    if(S.cine){ S.cine.frame(dt, true); return; }
     updateHud(dt);
     // keep the shadows around where you are
     // (high up in a meteor or the sky, the shadows that matter are on the ground below)
@@ -1924,7 +1938,7 @@
 
   // landing in (or swimming to) another country: its name and flag
   function countrySign(dt){
-    S.countryT -= dt; if(S.countryT > 0) return; S.countryT = 0.5;
+    S.countryT -= dt; if(S.countryT > 0 || S.cine || S.arrive) return; S.countryT = 0.5;
     const me = S.M.me;
     if(!me.alive || (me.state !== 'ground' && me.state !== 'glide')) return;
     const c = W.countryAt(me.pos.x, me.pos.z);
@@ -2050,7 +2064,14 @@
     const right = new V3(-Math.cos(yaw), 0, Math.sin(yaw));
     let fov = 78, want;
     S.scoped = false;
-    if(target && mode === 'wait'){
+    if(S.arrive && !S.arrive.landed && target === me){
+      const a = S.arrive;
+      // (a little ahead of the beam, so it runs up from the bottom of the screen to where you'll land)
+      const fwd = new V3(-a.dir.x, 0, -a.dir.z).normalize();
+      want = me.pos.clone().addScaledVector(a.dir, 5 + a.dist * 0.04).addScaledVector(fwd, 3.5 + a.dist * 0.01);
+      cam.position.copy(want); cam.lookAt(a.at);
+      fov = 72; S.camTarget = a.at;
+    } else if(target && mode === 'wait'){
       // waiting for your meteor (or a royale drop): high above, looking down at where you'll come in
       const c = target.pos;
       want = new V3(c.x - Math.sin(yaw) * 40, c.y + 30, c.z - Math.cos(yaw) * 40);
@@ -2338,7 +2359,7 @@
     S.keys[e.code] = down;
     if(!down || e.repeat) return;
     Audio.resume();
-    if(S.cine){ if(e.code === 'Enter' || e.code === 'Space') S.cine.skip(); else if(e.code === 'Escape') S.cine.end(); return; }
+    if(S.cine && S.cine.stage === 2){ if(e.code === 'Enter' || e.code === 'Space') S.cine.skip(); else if(e.code === 'Escape') S.cine.end(); return; }
     if(S.mode !== 'match' || S.presim) { if(e.code === 'Escape' && S.mode === 'lobby') TB.close(); return; }
     if(S.adminOn){ if(e.code === 'Escape' || e.code === 'KeyP') toggleAdmin(false); return; }
     if(e.code === 'KeyP' && isAdmin() && !S.paused){ toggleAdmin(true); return; }
@@ -2378,7 +2399,7 @@
   }
   function onLockChange(){
     // (a lock that arrives late — during the cutscene, or after the match — is let go straight away)
-    if(S && document.pointerLockElement === S.canvas && (S.cine || S.mode !== 'match' || S.adminOn)){ document.exitPointerLock(); return; }
+    if(S && document.pointerLockElement === S.canvas && ((S.cine && S.cine.stage === 2) || S.mode !== 'match' || S.adminOn)){ document.exitPointerLock(); return; }
     if(S && S.mode === 'match' && !S.touch && document.pointerLockElement !== S.canvas && !S.mapOn && !S.paused && !S.adminOn && S.M && S.M.me.alive && !S.manual) setPaused(true);
   }
   const ctx = (e)=>{ if(S) e.preventDefault(); };
@@ -2481,15 +2502,17 @@
     M.winner = winner ? winner.name : null;
     if(winner === M.me){
       M.me.place = 1;
-      setBuild(false);
-      banner('#1 VICTORY', 'Last one standing! 👑 Ultimate Royale unlocked' + (M.plus ? ` · 🪙 +${fmtN(PLUS_REWARD)}` : ''), 4);
       grantRoyale();
       claimWinReward();
-      M.fx.emit('confetti', M.me.pos.clone().add(new V3(0, 2, 0)), 1);
       Audio.victory();
+      // ULTIMATE: your run carries on — the winner's cutscene starts right away (you keep running),
+      // then straight into the next match
+      if(M.ult && TB.Cine){ recordStats(true); if(startCine()) return; }
+      setBuild(false);
+      banner('#1 VICTORY', 'Last one standing! 👑 Ultimate Royale unlocked' + (M.plus ? ` · 🪙 +${fmtN(PLUS_REWARD)}` : ''), 4);
+      M.fx.emit('confetti', M.me.pos.clone().add(new V3(0, 2, 0)), 1);
       S.celebrate = S.t;
-      // ULTIMATE: your run carries on — the winner's cutscene, then (if you like) straight into the next match
-      later(2.6, ()=>{ if(M.ult && TB.Cine && M.me.alive && startCine()) return; showResults(true); });
+      later(2.6, ()=> showResults(true));
     } else if(winner && !M.me.alive){
       pushFeed(`<b>${esc(winner.name)}</b> won the match`, false);
       S.spectate = winner;
@@ -2510,67 +2533,138 @@
   function startCine(){
     const M = S.M, me = M.me;
     if(!TB.Cine || S.cine) return false;
-    recordStats(true);
+    try{
+      S.cine = TB.Cine.create({
+        renderer: S.renderer, scene: S.scene, el: S.el, me, level: +ls.get('tb_streak', '1'),
+        camera: ()=> S.camera,
+        makeRig: ()=> makeRig(false), pose: cinePose,
+        burst: ()=>{ if(S.M === M) M.fx.emit('despawn', me.pos.clone().add(new V3(0, 1, 0)), 1); },
+        audio: { ui: ()=> Audio.ui(), cue: (shot)=> Audio.cine(shot), say: (txt)=> Audio.say(txt) },
+        onStage2: cineStage2,
+        prepare: cinePrepare,
+        ready: ()=>{ const n = S.cineNext; return { done: !!(n && (n.ready || n.failed)), pct: n ? n.pct : 0 }; },
+        onChoice: (choice, cine)=> cineChoice(choice, cine),
+      });
+    }catch(e){ console.warn('cutscene', e); S.cine = null; return false; }
+    return true;
+  }
+  // the white flash: the match's picture hands over to the cutscene's
+  function cineStage2(){
     S.mode = 'over'; S.paused = false; S.adminOn = false; S.mouse.l = S.mouse.r = false; S.keys = {};
     setBuild(false); S.ads = false; S.scoped = false;
     if(document.pointerLockElement) document.exitPointerLock();
-    ['#tbHud', '#tbPause', '#tbAdmin', '#tbMap', '#tbResults'].forEach(k=>{ const e = $(k, S.el); if(e) e.hidden = true; });
+    ['#tbHud', '#tbPause', '#tbAdmin', '#tbMap', '#tbResults', '#tbBus'].forEach(k=>{ const e = $(k, S.el); if(e) e.hidden = true; });
     Audio.bus(false); Audio.sky(false); Audio.meteor(false);
-    try{
-      S.cine = TB.Cine.create({
-        renderer: S.renderer, scene: S.scene, el: S.el, me, streak: +ls.get('tb_streak', '1'),
-        makeRig: ()=> makeRig(false), pose: cinePose,
-        clear: (from, dir, max)=>{ const h = trace(from, dir, max, me); return h ? from.distanceTo(h.point) : max; },
-        audio: { ui: ()=> Audio.ui(), cue: (shot)=> Audio.cine(shot) },
-        onChoice: (choice, cine)=> cineChoice(choice, cine),
-      });
-    }catch(e){ console.warn('cutscene', e); S.cine = null; $('#tbHud', S.el).hidden = false; return false; }
-    return true;
+  }
+  // halfway through, the next match is built (out of sight) so it's ready when the white lifts
+  function cinePrepare(){
+    S.cineNext = { ready: false, pct: 0 };
+    netLeave(); disposeMatch();
+    try{ buildMatch({ royale: true }); }catch(e){ console.warn('next match', e); S.cineNext.failed = true; }
   }
   function cineChoice(choice, cine){
     S.cine = null;
-    if(choice !== 'continue'){
-      // end the run here: the usual results (your Ultimate Royale pass stays for later)
-      cine.dispose(); $('#tbHud', S.el).hidden = false; showResults(true); return;
+    const nx = S.cineNext;
+    if(choice === 'continue' && nx && nx.ready && S.M){
+      // carry on: the pass is used now, the white fades, and you come down a beam of light
+      S.cineNext = null;
+      saveRoyale(nx.passes || []);
+      cine.fadeOut();
+      S.mode = 'match';
+      $('#tbLoading', S.el).hidden = true; $('#tbHud', S.el).hidden = false; $('#tbTouch', S.el).hidden = !S.touch;
+      hotbarDirty(); updateHud(0, true); renderPlusChip();
+      startArrival(nx.x, nx.z);
+      S.last = performance.now();
+      return;
     }
-    // carry on: everything goes white, and you crash into a match that's already going, with this loot
-    cine.white(true); cine.dispose3d(); cine.loading('ENTERING THE ULTIMATE SHOWDOWN…');
-    S.cineFade = cine;
-    netLeave(); disposeMatch();
-    startMatch({ royale: true });
+    // PAUSE RUN (or something went wrong): back to the lobby — your Ultimate Royale pass is kept
+    cine.dispose();
+    S.cineNext = null; S.presim = false; S.silent = false;
+    netLeave(); disposeMatch(); enterLobby();
   }
-  // the poses in the cutscene: floating up the beam, the close-up, tumbling down the tunnel
+  // the poses in the cutscene: the close-up (arms loose at your sides), falling through the comet
   function cinePose(rig, t, kind){
     animateAvatar(rig, t, { speedFactor: 0 });
-    const A = arms(rig), w = Math.sin(t * 2);
-    if(kind === 'float'){
-      A.gun.rotation.set(0.15, 0, -0.6 + w * 0.06); A.sup.rotation.set(0.15, 0, 0.6 - w * 0.06);
-      rig.leftLeg.rotation.set(0.18 + w * 0.1, 0, 0); rig.rightLeg.rotation.set(0.05 - w * 0.1, 0, 0);
-      rig.headPivot.rotation.x = -0.3;
-    } else if(kind === 'hero'){
-      A.gun.rotation.set(-2.8 + w * 0.04, 0, -0.12); A.sup.rotation.set(0.1, 0, 0.28);
-      rig.headPivot.rotation.x = -0.1;
+    const A = arms(rig), w = Math.sin(t * 1.6);
+    if(kind === 'hero'){
+      A.gun.rotation.set(0.08 + w * 0.02, 0, -0.26); A.sup.rotation.set(0.08 - w * 0.02, 0, 0.26);
+      rig.headPivot.rotation.x = 0.1; rig.headPivot.rotation.y = -0.12;
     } else {
-      const k = Math.sin(t * 3), j = Math.sin(t * 2.4);
-      A.gun.rotation.set(-1.8 + k * 0.6, 0, -0.9); A.sup.rotation.set(-1.2 - k * 0.6, 0, 0.9);
-      rig.leftLeg.rotation.set(0.5 + j * 0.4, 0, 0); rig.rightLeg.rotation.set(-0.3 - j * 0.4, 0, 0);
+      const k = Math.sin(t * 2.2), j = Math.sin(t * 1.7);
+      A.gun.rotation.set(-1.5 + k * 0.25, 0, -0.75); A.sup.rotation.set(-0.5 - k * 0.2, 0, 1.1);
+      rig.leftLeg.rotation.set(0.8 + j * 0.25, 0, 0); rig.rightLeg.rotation.set(-0.25 - j * 0.25, 0, 0);
+      rig.headPivot.rotation.x = -0.2;
     }
     syncSkinPose(rig, t, {}); skinPose(rig);
   }
-  // a pillar of light where you're about to land (after the cutscene)
-  function landBeam(x, z){
-    const M = S.M, g = new THREE.Group(), y = Math.max(W.SEA, W.height(x, z));
-    [[0.7, 0xffffff, 0.55], [2.2, 0x7fd8ff, 0.3], [4.6, 0xff7ae0, 0.12]].forEach(([r, col, op])=>{
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 600, 24, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-      m.position.y = 300; m.userData.op = op; g.add(m);
+
+  // ------------------------------------------------------------------ coming down a beam of light (straight out of the cutscene)
+  function startArrival(x, z){
+    const M = S.M, me = M.me;
+    const gy = Math.max(W.SEA, groundY(x, z, W.height(x, z) + 60));
+    const at = new V3(x, gy, z), yaw = S.yaw;
+    const dir = new V3(-Math.sin(yaw) * 0.42, 1, -Math.cos(yaw) * 0.42).normalize();   // you come in from behind where you'll face
+    const g = new THREE.Group();
+    [[0.12, 0xffffff, 0.95], [0.4, 0x7fd8ff, 0.45], [0.9, 0xff7ae0, 0.18]].forEach(([r, col, op])=>{
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 20, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      m.geometry.translate(0, 0.5, 0); m.userData.op = op; g.add(m);
     });
-    g.position.set(x, y, z); S.scene.add(g);
-    M.landBeam = { g, t0: M.t };
+    g.quaternion.setFromUnitVectors(_UP, dir); g.position.copy(at);
+    const mk = (col, sz, op)=>{ const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: I.glowTex(), color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); sp.scale.set(sz, sz, 1); sp.userData.op = op; sp.userData.sz = sz; return sp; };
+    const spot = [mk(0xffffff, 9, 0.95), mk(0x7fd8ff, 20, 0.5), mk(0xff7ae0, 34, 0.22)], head = [mk(0xffffff, 1.2, 1), mk(0xff9ae6, 3, 0.7), mk(0x7fd8ff, 6, 0.3)];
+    spot.forEach(sp=>{ sp.position.copy(at).add(new V3(0, 0.6, 0)); S.scene.add(sp); });
+    head.forEach(sp=> S.scene.add(sp));
+    S.scene.add(g);
+    const el = document.createElement('div'); el.className = 'tb-arrive'; el.innerHTML = '<div class="tb-pill" hidden></div><div class="cap" hidden></div><div class="flash"></div>';
+    S.el.appendChild(el);
+    S.arrive = { t: 0, dur: 7.6, at, dir, g, spot, head, el, dist: 230, landed: false, lt: 0 };
+    me.state = 'wait'; me.meteorAt = 1e9;
+    $('#tbBus', S.el).hidden = true;
   }
-  function updateLandBeam(){
-    const M = S.M, b = M.landBeam, k = (M.t - b.t0) / 12;
-    if(k >= 1 || !M.me.alive){ S.scene.remove(b.g); disposeTree(b.g); M.landBeam = null; return; }
-    b.g.children.forEach(m=> m.material.opacity = m.userData.op * (1 - k * k));
+  function arrivePill(html, on){ const p = S.arrive.el.querySelector('.tb-pill'); if(on){ p.innerHTML = html; p.hidden = false; p.classList.remove('pop'); void p.offsetWidth; p.classList.add('pop'); } else p.hidden = true; }
+  function arriveCap(txt){ const c = S.arrive.el.querySelector('.cap'); if(txt){ c.innerHTML = '<b>Announcer:</b> ' + esc(txt); c.hidden = false; } else c.hidden = true; }
+  function updateArrive(dt){
+    const a = S.arrive, M = S.M, me = M.me;
+    a.t += dt;
+    const once = (k, at, fn)=>{ if(!a[k] && (a.landed ? a.lt : a.t) >= at){ a[k] = true; fn(); } };
+    if(!a.landed){
+      const k = clamp(a.t / a.dur, 0, 1), e = k * k * (3 - 2 * k);
+      a.dist = lerp(230, 2.5, e);
+      me.pos.copy(a.at).addScaledVector(a.dir, a.dist);
+      const wd = 1 + a.dist * 0.012;
+      a.g.scale.set(wd, a.dist, wd);
+      // (the glow where you'll land shrinks as you get close, so it doesn't fill the screen)
+      const sk = clamp(a.dist / 230, 0.1, 1);
+      a.spot.forEach(sp=>{ sp.scale.setScalar(sp.userData.sz * (0.35 + sk * 0.65)); sp.material.opacity = sp.userData.op * (0.3 + sk * 0.7); });
+      a.head.forEach(sp=> sp.position.copy(me.pos));
+      once('s1', 1.3, ()=>{ arrivePill('<i class="inf">∞</i><b>ULTIMATE<br>SHOWDOWN</b>', true); arriveCap('Ultimate Showdown.'); Audio.say('Ultimate Showdown.'); Audio.cine('showdown'); });
+      once('s2', 3.6, ()=>{ arriveCap('Your domination continues.'); Audio.say('Your domination continues.'); });
+      once('s3', 6.2, ()=> arriveCap(''));
+      if(a.t >= a.dur){
+        // touch down: a burst of pink light, and you're in
+        a.landed = true; a.lt = 0;
+        dropNow(me, a.at); me.vel.set(0, 0, 0); me.onGround = true;
+        S.yaw = Math.atan2(-a.dir.x, -a.dir.z); S.pitch = -0.12;
+        M.fx.emit('despawn', a.at.clone().add(new V3(0, 1, 0)), 1);
+        a.el.querySelector('.flash').classList.add('on');
+        S.shake = 0.5; Audio.cine('land');
+        arrivePill('', false);
+      }
+      return;
+    }
+    a.lt += dt;
+    const f = 1 - clamp(a.lt / 1.2, 0, 1);
+    a.g.children.forEach(m=> m.material.opacity = m.userData.op * f);
+    a.spot.concat(a.head).forEach(sp=> sp.material.opacity = sp.userData.op * f * (a.head.includes(sp) ? 0 : 1));
+    const lvl = +ls.get('tb_streak', '1');
+    once('p1', 0.6, ()=>{ arrivePill(`<i class="num">${lvl}</i><b>ULTIMATE LEVEL</b>`, true); Audio.say('Level ' + lvl + '.'); });
+    once('p2', 3.0, ()=>{ arrivePill('<i class="inf big">∞</i>', true); });
+    once('p3', 3.6, ()=>{ arrivePill(`<i class="num">${lvl}</i><b>LOOT IS BACK!</b>`, true); });
+    once('p4', 5.8, ()=> arrivePill('', false));
+    if(a.lt > 6.2){
+      [a.g].concat(a.spot, a.head).forEach(o=>{ S.scene.remove(o); disposeTree(o); });
+      a.el.remove(); S.arrive = null;
+    }
   }
 
   // ------------------------------------------------------------------ ADMIN tools (admins only, Solo matches only — online stays fair)
@@ -2712,11 +2806,35 @@
     // the winner's cutscene: a rising shimmer, a chord, whooshes, and a boom through the portal
     A.cine = (shot)=>{
       if(!ok()) return; const t = ac.currentTime, d = master;
-      if(shot === 'beam'){ tone(t, 220, 880, 2.3, 'triangle', 0.16, d, 0.7); tone(t, 330, 1320, 2.3, 'sine', 0.1, d, 0.7); noise(t, 2.3, 'highpass', 2500, 1, 0.12, d, 0.9); }
-      else if(shot === 'hero'){ [523, 659, 784, 1047].forEach((f, n)=> tone(t + n * 0.06, f, f, 2.4, 'sine', 0.11, d, 0.05)); noise(t, 0.5, 'highpass', 5000, 1, 0.16, d, 0.01); }
-      else if(shot === 'comet'){ const f = noise(t, 2.3, 'bandpass', 300, 1.2, 0.5, d, 0.3); f.frequency.exponentialRampToValueAtTime(3200, t + 2.2); tone(t, 60, 40, 2.3, 'sawtooth', 0.07, d, 0.4); }
-      else if(shot === 'tunnel'){ noise(t, 4.2, 'lowpass', 420, 0.7, 0.32, d, 0.5); [392, 494, 587, 784].forEach((f, n)=> tone(t + n * 0.9, f, f * 1.5, 1.6, 'triangle', 0.07, d, 0.2)); }
-      else if(shot === 'portal'){ const f = noise(t, 2.6, 'bandpass', 200, 1, 0.5, d, 1.5); f.frequency.exponentialRampToValueAtTime(5000, t + 2.5); [262, 330, 392, 523, 659].forEach((f2)=> tone(t + 1.6, f2, f2, 1.4, 'sine', 0.09, d, 0.3)); tone(t + 2.0, 110, 30, 1.2, 'sine', 0.8, d); noise(t + 2.0, 1.0, 'lowpass', 900, 0.5, 0.6, d); }
+      const chord = (fs, at, dur, vol, type)=> fs.forEach((f, n)=> tone(t + at + n * 0.03, f, f, dur, type || 'sine', vol, d, 0.06));
+      if(shot === 'logo'){ const f = noise(t, 0.6, 'bandpass', 600, 1, 0.35, d, 0.02); f.frequency.exponentialRampToValueAtTime(5000, t + 0.5); chord([523, 784, 1047], 0.35, 1.2, 0.1, 'triangle'); }
+      else if(shot === 'continued'){ chord([659, 988, 1319, 1568], 0, 1.4, 0.09); noise(t, 0.4, 'highpass', 5000, 1, 0.12, d, 0.01); }
+      else if(shot === 'glow'){ tone(t, 200, 1600, 0.9, 'sine', 0.2, d, 0.05); noise(t, 0.9, 'highpass', 3000, 1, 0.2, d, 0.3); }
+      else if(shot === 'rise'){ const f = noise(t, 1.5, 'bandpass', 300, 1.2, 0.45, d, 0.9); f.frequency.exponentialRampToValueAtTime(4000, t + 1.4); tone(t, 110, 880, 1.5, 'sawtooth', 0.06, d, 1.0); }
+      else if(shot === 'hero'){ noise(t, 0.5, 'lowpass', 900, 0.5, 0.5, d, 0.005); chord([262, 392, 523, 659], 0.05, 2.4, 0.09); }
+      else if(shot === 'ring'){ for(let n = 0; n < 8; n++) noise(t + n * 0.13, 0.08, 'highpass', 2500, 1, 0.35, d, 0.002); tone(t, 1200, 300, 0.6, 'sawtooth', 0.05, d); }
+      else if(shot === 'clouds'){ noise(t, 0.4, 'lowpass', 700, 0.5, 0.6, d, 0.005); const f = noise(t, 0.6, 'bandpass', 400, 1, 0.4, d, 0.05); f.frequency.exponentialRampToValueAtTime(3000, t + 0.6); }
+      else if(shot === 'burst'){ tone(t, 140, 40, 0.8, 'sine', 0.7, d); noise(t, 0.8, 'lowpass', 1500, 0.5, 0.5, d, 0.005); }
+      else if(shot === 'above' || shot === 'comet'){ const f = noise(t, 1.0, 'bandpass', 250, 1.2, 0.45, d, 0.1); f.frequency.exponentialRampToValueAtTime(3500, t + 0.9); }
+      else if(shot === 'plunge'){ const f = noise(t, 0.6, 'bandpass', 800, 1, 0.5, d, 0.2); f.frequency.exponentialRampToValueAtTime(6000, t + 0.6); }
+      else if(shot === 'tunnel'){ noise(t, 5.6, 'lowpass', 420, 0.7, 0.3, d, 0.4); [392, 494, 587, 784, 988].forEach((f, n)=> tone(t + n * 1.0, f, f, 1.8, 'triangle', 0.06, d, 0.25)); }
+      else if(shot === 'portal'){ chord([196, 294, 392], 0, 3.2, 0.07, 'triangle'); noise(t, 3.0, 'lowpass', 300, 0.7, 0.2, d, 0.8); }
+      else if(shot === 'star'){ tone(t, 2400, 2400, 1.0, 'sine', 0.12, d, 0.01); noise(t, 0.4, 'highpass', 6000, 1, 0.15, d); }
+      else if(shot === 'galaxy'){ chord([330, 415, 494, 659, 831], 0, 2.6, 0.08); }
+      else if(shot === 'rays'){ const f = noise(t, 2.0, 'bandpass', 200, 1, 0.5, d, 1.5); f.frequency.exponentialRampToValueAtTime(5000, t + 1.9); }
+      else if(shot === 'white'){ tone(t + 0.2, 110, 30, 1.2, 'sine', 0.85, d); noise(t + 0.2, 1.0, 'lowpass', 900, 0.5, 0.6, d); chord([262, 330, 392, 523, 659], 0.25, 1.6, 0.08); }
+      else if(shot === 'vortex'){ const f = noise(t, 1.3, 'bandpass', 500, 0.8, 0.45, d, 0.2); f.frequency.exponentialRampToValueAtTime(2500, t + 1.2); }
+      else if(shot === 'flare'){ tone(t, 300, 2000, 0.5, 'sine', 0.2, d, 0.05); }
+      else if(shot === 'showdown'){ chord([392, 494, 587, 784], 0, 1.6, 0.09, 'triangle'); }
+      else if(shot === 'land'){ tone(t, 120, 35, 0.9, 'sine', 0.9, d); noise(t, 0.7, 'lowpass', 1200, 0.5, 0.6, d, 0.005); chord([523, 659, 784, 1047], 0.05, 1.2, 0.08); }
+    };
+    // the announcer (the browser's own voice, if it has one)
+    A.say = (txt)=>{
+      try{
+        if(!ok() || !S || S.vol <= 0 || !window.speechSynthesis) return;
+        const u = new SpeechSynthesisUtterance(txt); u.rate = 0.92; u.pitch = 0.55; u.volume = Math.min(1, S.vol / 100);
+        speechSynthesis.cancel(); speechSynthesis.speak(u);
+      }catch(e){}
     };
     const SOUND = { burst: 'ar', lmg: 'ar', minigun: 'smg', tac: 'pump', hunting: 'sniper', dmr: 'sniper', revolver: 'pistol', grenade: 'grenade' };
     A.shot = (w, pos, mine)=>{
@@ -2804,7 +2922,7 @@
 
   // ------------------------------------------------------------------ test hooks
   TB._manual = (on)=>{ if(S) S.manual = !!on; };
-  TB._step = (sec, dt, draw)=>{ if(!S) return; dt = dt || 1 / 30; const n = Math.max(1, Math.round(sec / dt)); for(let i = 0; i < n; i++) tick(dt, draw && i === n - 1); };
+  TB._step = (sec, dt, draw)=>{ if(!S) return; dt = dt || 1 / 30; const n = Math.max(1, Math.round(sec / dt)); for(let i = 0; i < n; i++){ if(S.cine && S.cine.stage === 2) S.cine.frame(dt, draw && i === n - 1); else tick(dt, draw && i === n - 1); } };
   TB._keys = (k)=>{ if(S) Object.assign(S.keys, k); };
   TB._mouse = (m)=>{ if(S) Object.assign(S.mouse, m); };
   TB._look = (yaw, pitch)=>{ if(S){ if(yaw != null) S.yaw = yaw; if(pitch != null) S.pitch = pitch; } };

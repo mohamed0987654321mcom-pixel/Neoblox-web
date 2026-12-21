@@ -49,14 +49,19 @@
     screen or the lobby) skips ahead into a match that has already been going for a few minutes —
     bots landed, looted and fought, the storm is closing — and drops you in by purple meteor,
     inside the safe zone, with all of it.
-  - **The winner's cutscene** (win an ULTIMATE match) — a beam of light lifts you off the island,
-    a close-up of you inside rings of light, you streak through space as a comet and tumble down a
-    tunnel of light (**#1 ULTIMATE ROYALE · STREAK n**), then dive into a swirling ∞ portal — a
-    flash of white — and crash straight into the **Ultimate Showdown**: a match already going,
-    with all your loot, a pillar of light marking where you'll land. *Continue run* (Enter) goes
-    on; *End run* (Esc) shows the results and keeps your Ultimate Royale pass for later. Your
-    streak (wins in a row) is kept on your device and resets when you're eliminated. All drawn
-    with three.js in `tb-cine.js`.
+  - **The winner's cutscene** (win an ULTIMATE match) — your run carries on. Right away, while you
+    keep running, the **#1 ULTIMATE ROYALE** badge swooshes in, the screen flushes pink, *RUN
+    CONTINUED!* and your **Ultimate Level** ticks up, you light up and the announcer calls it; then
+    streaks of light rise round you and everything goes white. A close-up of you in a blue void
+    with a ring of light and lightning behind you; a beam shoots up through purple clouds, bursts,
+    and rises out of them as a comet; inside the comet you fall through streaks of light
+    (*CONTINUE RUN* / *PAUSE RUN*); the comet flies at a star that bursts into a swirling ∞ galaxy,
+    its tail turns to rays and it dives in — white — a whirl of cloud — and you come down a beam
+    of light, seen from above, into the **Ultimate Showdown**: a match already going, with all
+    your loot. *Pause run* (Esc) goes back to the lobby and keeps your run (the Ultimate Royale
+    pass) for later. The next match is built while the cutscene plays. Your level (wins in a row)
+    is kept on your device and resets when you're eliminated. All drawn with three.js in
+    `tb-cine.js`; the announcer uses the browser's own voice.
   - **Weapons** — Assault Rifle, Burst Rifle (3-round bursts), SMG, Light Machine Gun (100-round
     mag), Minigun (spins up the longer you hold it), Pump and Tactical Shotguns, Pistol, Revolver,
     Hunting Rifle (no scope), Marksman Rifle and Sniper Rifle (scoped), Rocket Launcher and
