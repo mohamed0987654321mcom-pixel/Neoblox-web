@@ -29,7 +29,7 @@
     const spots = W.chestSpots;
     const sp = spots[(r() * spots.length) | 0];
     let target = { x: sp.x + (r() - 0.5) * 8, z: sp.z + (r() - 0.5) * 8 };
-    if(r() < 0.45) for(let n = 0; n < 30; n++){ const x = (r() - 0.5) * 380, z = (r() - 0.5) * 380; if(W.onLand(x, z)){ target = { x, z }; break; } }
+    if(r() < 0.45){ const sp = W.randomLand(r); target = { x: sp.x, z: sp.z }; }
     // jump when the bus is about level with it
     const bus = M.bus, d = bus.to.clone().sub(bus.from);
     const f = clamp(((target.x - bus.from.x) * d.x + (target.z - bus.from.z) * d.z) / d.lengthSq(), 0.05, 0.9);
@@ -76,7 +76,7 @@
 
   Bots.update = function(b, M, dt, api){
     const B = b.bot;
-    if(b.state === 'bus'){ if(M.bus.t * 16 / M.bus.len >= B.dropAt) api.jumpOut(b); return; }
+    if(b.state === 'bus'){ if(M.bus.t * (M.bus.speed || 16) / M.bus.len >= B.dropAt) api.jumpOut(b); return; }
     if(b.state === 'wait') return;
     // ULTIMATE: steer the meteor toward where they want to land, falling faster when it's far
     if(b.state === 'meteor'){

@@ -14,7 +14,8 @@
     metal: { hp: 500, time: 0.8,  name: 'Metal', harvest: 'metal' },
   };
   const TYPES = ['wall', 'door', 'window', 'floor', 'ramp', 'cone'];
-  const CAP = { wall: 2400, door: 120, window: 700, floor: 1600, ramp: 700, cone: 600 };
+  // (the world's houses, towers and bridges, plus room for everything players build)
+  const CAP = { wall: 6000, door: 700, window: 4500, floor: 6500, ramp: 2200, cone: 1600 };
 
   // ------------------------------------------------------------------ textures (drawn once)
   function canvasTex(draw){
@@ -429,7 +430,8 @@
         ob.shake = Math.max(0, ob.shake - dt);
         const w = Math.sin(ob.shake * 70) * ob.shake * 0.25;
         if(ob.src._slots) ob.src._slots.forEach(([m, n])=>{
-          o3.position.set(ob.src.x, ob.src.y - 0.1, ob.src.z); o3.rotation.set(w * 0.5, ob.src.rot || (ob.src.x * 7.3 % 6.28), w); o3.scale.setScalar(ob.src.s || 1); o3.updateMatrix();
+          // (instance positions are relative to their batch, which sits at its country's centre)
+          o3.position.set(ob.src.x - m.position.x, ob.src.y - 0.1 - m.position.y, ob.src.z - m.position.z); o3.rotation.set(w * 0.5, ob.src.rot || (ob.src.x * 7.3 % 6.28), w); o3.scale.setScalar(ob.src.s || 1); o3.updateMatrix();
           m.setMatrixAt(n, o3.matrix); m.instanceMatrix.needsUpdate = true;
         });
         if(ob.src.mesh) ob.src.mesh.rotation.z = w * 0.3;

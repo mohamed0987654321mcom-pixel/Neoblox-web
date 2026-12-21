@@ -139,19 +139,21 @@
   };
 
   // ------------------------------------------------------------------ trees, rocks, bushes
-  RL.leafTex = ()=> once('leaf', ()=>{
-    const c = canvas(256), x = c.getContext('2d'), r = W.rng(11);
+  // leaves: green, or cherry blossom pink
+  RL.leafTex = (variant)=> once('leaf' + (variant || ''), ()=>{
+    const c = canvas(256), x = c.getContext('2d'), r = W.rng(11), pink = variant === 'pink';
     for(let n = 0; n < 340; n++){
       const px = 16 + r() * 224, py = 16 + r() * 224, d = Math.hypot(px - 128, py - 128) / 128;
       if(d > 0.95 && r() < 0.7) continue;
       const s = 6 + r() * 9, g = 0.55 + r() * 0.45 - d * 0.25;
-      x.fillStyle = `rgb(${(48 + 40 * g) | 0},${(82 + 70 * g) | 0},${(26 + 26 * g) | 0})`;
+      x.fillStyle = pink ? `rgb(${(200 + 50 * g) | 0},${(120 + 70 * g) | 0},${(150 + 60 * g) | 0})` : `rgb(${(48 + 40 * g) | 0},${(82 + 70 * g) | 0},${(26 + 26 * g) | 0})`;
       x.beginPath(); x.ellipse(px, py, s, s * 0.55, r() * 3.14, 0, 7); x.fill();
     }
     return texOf(c);
   });
-  RL.needleTex = ()=> once('needle', ()=>{
-    const c = canvas(256), x = c.getContext('2d'), r = W.rng(12);
+  // pine needles (with snow on them in Norway)
+  RL.needleTex = (variant)=> once('needle' + (variant || ''), ()=>{
+    const c = canvas(256), x = c.getContext('2d'), r = W.rng(12), snow = variant === 'snow';
     // a drooping branch: a stem with needles both sides, fading out toward the tip
     for(let b = 0; b < 3; b++){
       const y0 = 70 + b * 55;
@@ -159,11 +161,40 @@
       for(let n = 0; n < 260; n++){
         const t = r(), sx = t * 250, sy = y0 + t * t * 40, l = 10 + (1 - t) * 26, a = (r() < 0.5 ? -1 : 1) * (0.6 + r() * 0.9);
         const g = 0.6 + r() * 0.4;
-        x.strokeStyle = `rgb(${(22 + 30 * g) | 0},${(52 + 52 * g) | 0},${(30 + 24 * g) | 0})`; x.lineWidth = 1.6;
+        x.strokeStyle = snow && (r() < 0.45 || sy < y0 + 8) ? `rgb(${(225 + 25 * g) | 0},${(232 + 20 * g) | 0},${(240 + 15 * g) | 0})` : `rgb(${(22 + 30 * g) | 0},${(52 + 52 * g) | 0},${(30 + 24 * g) | 0})`; x.lineWidth = 1.6;
         x.beginPath(); x.moveTo(sx, sy); x.lineTo(sx + Math.cos(a) * l * 0.4, sy + Math.sin(a) * l); x.stroke();
       }
     }
     return texOf(c);
+  });
+  // a palm frond: a stem with long leaflets both sides
+  RL.frondTex = ()=> once('frond', ()=>{
+    const c = canvas(256, 64), x = c.getContext('2d'), r = W.rng(14);
+    x.strokeStyle = '#6b5a2a'; x.lineWidth = 3; x.beginPath(); x.moveTo(0, 32); x.lineTo(252, 32); x.stroke();
+    for(let n = 0; n < 90; n++){
+      const t = n / 90, sx = t * 250, l = 26 * (1 - t * 0.7) * (0.85 + r() * 0.3), g = 0.6 + r() * 0.4;
+      x.strokeStyle = `rgb(${(50 + 40 * g) | 0},${(105 + 60 * g) | 0},${(35 + 20 * g) | 0})`; x.lineWidth = 3;
+      [-1, 1].forEach((sd)=>{ x.beginPath(); x.moveTo(sx, 32); x.lineTo(sx + 9, 32 + sd * l); x.stroke(); });
+    }
+    return texOf(c);
+  });
+  RL.palmTrunkGeo = ()=> once('palmT', ()=>{
+    const h = 7.2, g = new THREE.CylinderGeometry(0.2, 0.32, h, 9, 10); g.translate(0, h / 2, 0);
+    const p = g.attributes.position, uv = g.attributes.uv;
+    for(let n = 0; n < p.count; n++){ const y = p.getY(n) / h; p.setX(n, p.getX(n) + y * y * 1.3); const ring = 1 + 0.06 * Math.sin(y * 60); p.setZ(n, p.getZ(n) * ring); }
+    for(let n = 0; n < uv.count; n++) uv.setXY(n, uv.getX(n) * 2, uv.getY(n) * 5);
+    g.computeVertexNormals(); return g;
+  });
+  RL.palmFrondGeo = ()=> once('palmF', ()=>{
+    const geos = [];
+    for(let n = 0; n < 11; n++){
+      const g = new THREE.PlaneGeometry(3.8, 1.1, 6, 1); g.translate(1.9, 0, 0); g.rotateX(-Math.PI / 2);
+      const p = g.attributes.position; for(let k = 0; k < p.count; k++){ const xx = p.getX(k); p.setY(k, 0.5 * xx - 0.16 * xx * xx); }
+      g.rotateY(n / 11 * Math.PI * 2 + (n % 2) * 0.2); g.translate(1.3, 7.0, 0);
+      const nrm = g.attributes.normal; for(let k = 0; k < nrm.count; k++) nrm.setXYZ(k, 0, 1, 0);
+      geos.push(g);
+    }
+    return W.mergeGeoms(geos);
   });
   RL.barkTex = ()=> once('bark', ()=>{
     const S = 256;
@@ -284,9 +315,9 @@
     }));
     const r = W.rng(19);
     grp.clouds = [];
-    for(let n = 0; n < 34; n++){
+    for(let n = 0; n < 64; n++){
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex[n % 3], transparent: true, depthWrite: false, fog: false }));
-      const a = r() * 6.28, d = 220 + r() * 620;
+      const a = r() * 6.28, d = 120 + r() * 1250;
       s.position.set(Math.cos(a) * d, 170 + r() * 110, Math.sin(a) * d);
       const w = 160 + r() * 200; s.scale.set(w, w * 0.45, 1);
       s.material.opacity = 0.75 + r() * 0.25;
@@ -315,8 +346,8 @@
   RL.sea = function(){
     const nt = once('waterN', ()=>{ const hc = paint(256, (u, v)=>{ const n = fbm(u * 6, v * 6, 6, 50, 5) * 0.6 + fbm(u * 14 + 3, v * 9, 14, 51, 3) * 0.4; return [n, n, n]; }); return texOf(normalFrom(hc, 3.5), true); });
     const n1 = nt, n2 = once('waterN2', ()=>{ const t = nt.clone(); t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; });
-    n1.repeat.set(220, 220); n2.repeat.set(140, 140);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000, 1, 1).rotateX(-Math.PI / 2),
+    n1.repeat.set(440, 440); n2.repeat.set(280, 280);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000, 1, 1).rotateX(-Math.PI / 2),
       new THREE.MeshStandardMaterial({ color: 0x08303f, roughness: 0.06, metalness: 0.1, normalMap: n1, normalScale: new THREE.Vector2(0.55, 0.55), transparent: true, opacity: 0.88, envMapIntensity: 1.0 }));
     m.position.y = W.SEA;
     m.receiveShadow = true;

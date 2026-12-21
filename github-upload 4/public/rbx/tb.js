@@ -29,7 +29,7 @@
   const esc = (t)=> String(t == null ? '' : t).replace(/[&<>"']/g, c=>({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const V3 = THREE.Vector3;
   const GRAV = 26, JUMP = 9.4, RUN = 7.4, WALK = 4.4, USE_SPEED = 3.0, RAD = 0.42, HEIGHT = 2.06, STEP = 0.7;
-  const BOTS = 23, BUS_Y = 118, BUS_SPEED = 16, PIECE_COST = 10, MAT_MAX = 999;
+  const BOTS = 23, BUS_Y = 150, BUS_SPEED = 30, PIECE_COST = 10, MAT_MAX = 999;
   // ULTIMATE: everyone falls in a purple meteor that bursts open this high above the ground
   const MET_Y = 330, MET_BURST = 46, MET_SPEED = 30;
   // THUNDER+: a pass bought once with tokens (the server keeps it on your account)
@@ -42,15 +42,17 @@
   const BOT_NAMES = ['PixelPanda', 'NeoNinja', 'BlockBuster99', 'ZapQueen', 'CubeCrusher', 'Thunderling', 'SkyBuilder', 'RampRusher', 'LootLlama', 'BoltBoy', 'NovaStrike', 'TurboTaco',
     'GlitchGamer', 'CrispyCube', 'StormChaser', 'MintMango', 'VoxelViper', 'ShieldSlurp', 'PogoPrime', 'EpicEmu', 'LagLord', 'ChestHunter', 'WallWizard', 'DuneDasher', 'Sneaky_Sam', 'BananaBlast'];
   // storm phases: shown at `show`, shrinks from `start` over `dur` seconds to radius r; damage per second outside
+  // the storm over the whole world: the first circle takes in most of it, then it closes on one country
   const PHASES = [
-    { show: 55,  start: 100, dur: 45, r: 150, dmg: 1 },
-    { show: 150, start: 190, dur: 40, r: 88,  dmg: 1 },
-    { show: 235, start: 265, dur: 35, r: 48,  dmg: 2 },
-    { show: 305, start: 330, dur: 30, r: 24,  dmg: 5 },
-    { show: 365, start: 385, dur: 25, r: 9,   dmg: 8 },
-    { show: 415, start: 425, dur: 25, r: 0,   dmg: 10 },
+    { show: 60,  start: 110, dur: 80, r: 520, dmg: 1 },
+    { show: 220, start: 270, dur: 65, r: 260, dmg: 1 },
+    { show: 360, start: 400, dur: 50, r: 130, dmg: 2 },
+    { show: 470, start: 500, dur: 40, r: 60,  dmg: 4 },
+    { show: 560, start: 580, dur: 30, r: 24,  dmg: 7 },
+    { show: 630, start: 645, dur: 25, r: 8,   dmg: 9 },
+    { show: 680, start: 690, dur: 25, r: 0,   dmg: 11 },
   ];
-  const R0 = 340;
+  const R0 = 1060;
 
   let S = null;
   TB.active = ()=> !!S;
@@ -75,6 +77,7 @@
             <div><b>Q</b> build · <b>Q X C V</b> wall floor ramp roof</div>
             <div><b>1</b> pickaxe · <b>2–6</b> items · <b>Esc</b> menu</div>
           </div>
+          <div class="tb-world" id="tbWorld"></div>
           <div class="tb-best" id="tbBest"></div>
           <div class="tb-plus" id="tbPlus"></div>
         </div>
@@ -152,6 +155,7 @@
   TB.open = function(opts){
     if(S) return;
     opts = opts || {};
+    W.init();
     const el = buildUI();
     const canvas = $('#tbCanvas', el);
     const touch = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
@@ -371,6 +375,7 @@
     $('#tbUlt', S.el).checked = !!S.ult;
     $('.tb-tag', S.el).textContent = S.ult ? (S.online ? 'ULTIMATE · ONLINE' : 'ULTIMATE · METEOR DROP') : (S.online ? 'ONLINE · BATTLE ROYALE' : 'SOLO · BATTLE ROYALE');
     renderPlus();
+    $('#tbWorld', S.el).innerHTML = `<b>🌍 WORLD UPDATE ${W.UPDATE}</b><span>${W.COUNTRIES.map(c=> `<i title="${esc(c.name)}">${c.flag} ${esc(c.name)}</i>`).join('')}</span>`;
     // Ultimate Royale: a winner's pass to crash into a match that's already going, with the winning loot
     const passes = royalePasses(), rb = $('#tbRoyale', S.el);
     rb.hidden = !passes.length;
@@ -571,7 +576,9 @@
     sc.add(sun, sun.target);
     S.sun = sun;
     const seaG = W.buildSea({ real });
-    sc.add(W.buildSky({ real })); sc.add(seaG); sc.add(W.buildTerrain({ real })); sc.add(W.buildNature({ real }));
+    const skyG = W.buildSky({ real });
+    const terrainG = W.buildTerrain({ real }), natureG = W.buildNature({ real });
+    sc.add(skyG); sc.add(seaG); sc.add(terrainG); sc.add(natureG);
     // a light for muzzle flashes (always there, so turning it on doesn't rebuild every shader)
     const flashL = new THREE.PointLight(0xffd59a, 0, 14, 2); sc.add(flashL);
     const net = opts.net || null;
@@ -580,7 +587,7 @@
     const M = {
       t: 0, r, phase: 'bus', chars: [], pickups: [], chests: [], boxes: [], rockets: [], fx: null, tracers: [],
       feed: [], alive: 0, place: 0, ended: false, kills: 0, later: [],
-      ult, real, royale: !!opts.royale, sea: seaG, flashL, plus: plusOwned(), ticket: null, reward: null,
+      ult, real, royale: !!opts.royale, sea: seaG, flashL, sky: skyG, terrain: terrainG, nature: natureG, plus: plusOwned(), ticket: null, reward: null,
       botLevel: net ? (net.settings.bots === 'none' ? 'normal' : net.settings.bots) : S.botLevel, stormR: W.rng((seed ^ 0x5bd1e995) >>> 0), pseq: 0, pick: new Map(),
       net: net ? { host: net.host === Net.id, hostId: net.host, ids: new Map(), claims: new Map(), out: [], sendT: 0, seq: 0, goAt: net.goAt } : null,
     };
@@ -591,15 +598,16 @@
     W.pieces.forEach(p=> M.sys.add(Object.assign({ house: true }, p)));
     // grass that sways in the wind, all around you (not on sand, roads, or inside houses)
     if(real){
-      const free = new Uint8Array(270 * 270);
+      const GW = Math.ceil(W.HALF), free = new Uint8Array(GW * GW);
       const isFree = (x, z)=>{
-        const i = Math.floor((x + 270) / 2), k = Math.floor((z + 270) / 2);
-        if(i < 0 || k < 0 || i >= 270 || k >= 270) return false;
-        const c = k * 270 + i;
+        const i = Math.floor((x + W.HALF) / 2), k = Math.floor((z + W.HALF) / 2);
+        if(i < 0 || k < 0 || i >= GW || k >= GW) return false;
+        const c = k * GW + i;
         if(!free[c]){
-          const cx = i * 2 - 269, cz = k * 2 - 269, h = W.height(cx, cz);
-          const coast = W.coastR(Math.atan2(cz, cx)) - Math.hypot(cx, cz);
-          const ok = coast > 24 && W.roadDist(cx, cz) > 3.6 && M.sys.groundAt(cx, cz, h + 3, 8, 1.5).y < h - 0.8;
+          const cx = i * 2 - W.HALF + 1, cz = k * 2 - W.HALF + 1, h = W.height(cx, cz), ct = W.countryAt(cx, cz);
+          // (no grass on beaches, roads, inside houses, on the snow or in the deserts)
+          const ok = W.inside(cx, cz) > 24 && W.roadDist(cx, cz) > 3.6 && M.sys.groundAt(cx, cz, h + 3, 8, 1.5).y < h - 0.8
+            && ct && ct.id !== 'uae' && ct.id !== 'egypt' && !(ct.pal.snowLine && h > ct.pal.snowLine - 3);
           free[c] = ok ? 1 : 2;
         }
         return free[c] === 1;
@@ -612,21 +620,21 @@
     // chests, floor loot, ammo boxes
     W.chestSpots.forEach(sp=>{ const m = I.chestMesh(); m.position.set(sp.x, sp.y, sp.z); m.rotation.y = sp.yaw; sc.add(m); M.chests.push({ pos: new V3(sp.x, sp.y, sp.z), mesh: m, open: false, good: !!sp.good, t: 0 }); });
     const outdoor = [];
-    for(let n = 0; n < 400 && outdoor.length < 70; n++){
-      const x = (r() * 2 - 1) * 210, z = (r() * 2 - 1) * 210, h = W.height(x, z);
+    for(let n = 0; n < 1200 && outdoor.length < 220; n++){
+      const sp = W.randomLand(r), x = sp.x, z = sp.z, h = W.height(x, z);
       if(h < 0.5 || M.objs.near(x, z).some(o=> Math.hypot(o.x - x, o.z - z) < o.r + 1.5)) continue;
       if(M.sys.groundAt(x, z, h + 3, 6, 1).y > h + 0.5) continue;
       outdoor.push({ x, y: h + 0.05, z });
     }
     let fid = 0;
-    W.lootSpots.concat(outdoor.slice(0, 45)).forEach(sp=> I.floor(r, M.plus && !M.net).forEach((it, n)=> addPickup(it, new V3(sp.x + (n ? 0.9 : 0), sp.y, sp.z + (n ? 0.5 : 0)), null, 'f' + (fid++))));
-    W.ammoSpots.concat(outdoor.slice(45)).forEach(sp=>{ const m = I.ammoBoxMesh(); m.position.set(sp.x, sp.y, sp.z); m.rotation.y = r() * 6; sc.add(m); M.boxes.push({ pos: new V3(sp.x, sp.y, sp.z), mesh: m, open: false }); });
+    W.lootSpots.concat(outdoor.slice(0, 160)).forEach(sp=> I.floor(r, M.plus && !M.net).forEach((it, n)=> addPickup(it, new V3(sp.x + (n ? 0.9 : 0), sp.y, sp.z + (n ? 0.5 : 0)), null, 'f' + (fid++))));
+    W.ammoSpots.concat(outdoor.slice(160)).forEach(sp=>{ const m = I.ammoBoxMesh(); m.position.set(sp.x, sp.y, sp.z); m.rotation.y = r() * 6; sc.add(m); M.boxes.push({ pos: new V3(sp.x, sp.y, sp.z), mesh: m, open: false }); });
     // the storm
     M.storm = { idx: -1, cx: 0, cz: 0, r: R0, from: { cx: 0, cz: 0, r: R0 }, next: null, dmg: 0 };
     M.stormMesh = makeStormMesh(); sc.add(M.stormMesh);
     // the bus: a straight line over the island (ULTIMATE: no bus — a hidden stand-in)
-    const a = r() * TAU, off = (r() * 2 - 1) * 70, dx = Math.cos(a), dz = Math.sin(a);
-    M.bus = { from: new V3(-dx * 300 - dz * off, BUS_Y, -dz * 300 + dx * off), to: new V3(dx * 300 - dz * off, BUS_Y, dz * 300 + dx * off), t: 0, mesh: ult ? new THREE.Group() : makeBus(), dir: new V3(dx, 0, dz) };
+    const a = r() * TAU, off = (r() * 2 - 1) * 260, dx = Math.cos(a), dz = Math.sin(a), BL = W.WORLD_R + 120;
+    M.bus = { from: new V3(-dx * BL - dz * off, BUS_Y, -dz * BL + dx * off), to: new V3(dx * BL - dz * off, BUS_Y, dz * BL + dx * off), t: 0, mesh: ult ? new THREE.Group() : makeBus(), dir: new V3(dx, 0, dz), speed: BUS_SPEED };
     M.bus.len = M.bus.from.distanceTo(M.bus.to);
     M.bus.mesh.position.copy(M.bus.from); M.bus.mesh.rotation.y = Math.atan2(dx, dz);
     if(ult) M.bus.mesh.visible = false; else sc.add(M.bus.mesh);
@@ -660,7 +668,7 @@
         ch.state = 'wait';
         let tx = 0, tz = 0;
         if(ch.isBot){ tx = ch.bot.target.x; tz = ch.bot.target.z; }
-        else { for(let n = 0; n < 40; n++){ const aa = r() * TAU, d = r() * 110; tx = Math.cos(aa) * d; tz = Math.sin(aa) * d; if(W.onLand(tx, tz)) break; } }
+        else { const sp = W.randomLand(r); tx = sp.x; tz = sp.z; }
         const aa = r() * TAU, d = ch.isBot ? 40 + r() * 90 : 0;
         ch.pos.set(tx + Math.cos(aa) * d, MET_Y + r() * 70, tz + Math.sin(aa) * d);
         ch.meteorAt = ch.isBot ? 0.4 + r() * 9 : opts.royale ? Infinity : 2.2;
@@ -676,7 +684,8 @@
     $('#tbTouch', S.el).hidden = !S.touch;
     $('#tbResults', S.el).hidden = true;
     S.mode = 'match';
-    S.mini = W.mapImage(512);
+    S.mini = W.mapImage(1400);
+    S.country = null; S.countryT = 0;
     hotbarDirty(); updateHud(0, true);
     renderPlusChip(); renderPauseAssist(); S.lock = null;
     // the picture pass (bloom, colour grade, vignette) for the realistic island
@@ -768,7 +777,7 @@
   }
   function heldKey(ch){ const it = held(ch); return !it ? '' : it.kind === 'weapon' ? 'w' + it.w + ':' + it.r : it.kind === 'cons' ? 'c' + it.c : ''; }
   function snap(ch){
-    const f = (ch.onGround ? 1 : 0) | (ch.reload ? 2 : 0) | (ch.using ? 4 : 0) | ((ch === S.M.me && S.build.on) ? 8 : 0) | (ch.swing > 0.3 ? 16 : 0);
+    const f = (ch.onGround ? 1 : 0) | (ch.reload ? 2 : 0) | (ch.using ? 4 : 0) | ((ch === S.M.me && S.build.on) ? 8 : 0) | (ch.swing > 0.3 ? 16 : 0) | (ch.swim ? 32 : 0);
     return [ch.netId, rnd(ch.pos.x), rnd(ch.pos.y), rnd(ch.pos.z), rnd(ch.vel.x), rnd(ch.vel.y), rnd(ch.vel.z), rnd(ch.yaw, 1000), rnd(ch === S.M.me ? S.pitch : ch.pitch || 0, 1000), ST.indexOf(ch.state), heldKey(ch), Math.round(ch.hp), Math.round(ch.sh), f];
   }
   function applySnap(ch, a){
@@ -795,6 +804,7 @@
     const f = a[13] | 0;
     ch.onGround = !!(f & 1); ch.reload = f & 2 ? (ch.reload || { fake: true }) : null; ch.using = f & 4 ? (ch.using || { fake: true }) : null; ch.netBuild = !!(f & 8);
     if((f & 16) && ch.swing <= 0) ch.swing = 0.52;
+    ch.swim = !!(f & 32);
     ch.speed = Math.hypot(a[4], a[6]);
   }
   function netTick(dt){
@@ -969,7 +979,7 @@
     v.x = lerp(v.x, wx * MET_SPEED, 1 - Math.exp(-dt * 1.5)); v.z = lerp(v.z, wz * MET_SPEED, 1 - Math.exp(-dt * 1.5));
     v.y = lerp(v.y, boost ? -72 : -46, 1 - Math.exp(-dt * 1.8));
     ch.pos.addScaledVector(v, dt);
-    const rr = Math.hypot(ch.pos.x, ch.pos.z); if(rr > 235){ ch.pos.x *= 235 / rr; ch.pos.z *= 235 / rr; }
+    const rr = Math.hypot(ch.pos.x, ch.pos.z); if(rr > W.WORLD_R){ ch.pos.x *= W.WORLD_R / rr; ch.pos.z *= W.WORLD_R / rr; }
     const g = Math.max(W.SEA, groundY(ch.pos.x, ch.pos.z, ch.pos.y));
     if(ch.pos.y - g < MET_BURST) burstMeteor(ch);
     ch.speed = Math.hypot(v.x, v.z);
@@ -1031,9 +1041,12 @@
     return g;
   }
   // wish: {x, z} world direction scaled 0..1
+  // deep water: you swim along the top (slower, no jumping, no weapons or building)
+  const SWIM_Y = W.SEA - 1.3;
   function moveGround(ch, dt, wx, wz, speed, jump){
     const M = S.M, v = ch.vel;
     const acc = ch.onGround ? 70 : 14;
+    if(ch.swim){ speed = Math.min(speed, 4.2); jump = false; }
     const tx = wx * speed, tz = wz * speed;
     let dx = tx - v.x, dz = tz - v.z; const dl = Math.hypot(dx, dz), mx = acc * dt;
     if(dl > mx){ dx *= mx / dl; dz *= mx / dl; }
@@ -1049,11 +1062,14 @@
       // walls, trees, rocks, cars
       M.sys.pushOut(ch.pos, RAD, ch.pos.y, ch.pos.y + HEIGHT);
       M.objs.pushOut(ch.pos, RAD, ch.pos.y);
-      // the sea: you can wade in the shallows, no further
-      if(W.height(ch.pos.x, ch.pos.z) < W.SEA - 1.1){ ch.pos.x = ox; ch.pos.z = oz; v.x *= -0.2; v.z *= -0.2; }
-      const g = groundY(ch.pos.x, ch.pos.z, ch.pos.y);
+      // the edge of the world
+      const er = Math.hypot(ch.pos.x, ch.pos.z); if(er > W.WORLD_R + 40){ ch.pos.x = ox; ch.pos.z = oz; v.x *= -0.2; v.z *= -0.2; }
+      // the sea: deep water is swum on top of
+      const g0 = groundY(ch.pos.x, ch.pos.z, ch.pos.y), deep = g0 < SWIM_Y, g = deep ? SWIM_Y : g0;
+      ch.swim = deep && ch.pos.y <= SWIM_Y + 0.6;
       if(ch.pos.y <= g + 0.001 || (wasGround && v.y <= 0 && ch.pos.y - g < 0.45)){
-        if(!ch.onGround) land(ch, -v.y);
+        if(!ch.onGround && !deep) land(ch, -v.y);
+        if(!ch.onGround && deep && -v.y > 6) S.M.fx.emit('hit', ch.pos.clone().add(new V3(0, 1.1, 0)), 1, 0xdff4ff);
         ch.pos.y = g; if(v.y < 0) v.y = 0; ch.onGround = true;
       } else if(ch.onGround && v.y <= 0){ ch.onGround = false; ch.fallTop = ch.pos.y; }
       const ceil = M.sys.ceilingAt(ch.pos.x, ch.pos.z, ch.pos.y, ch.pos.y + HEIGHT, RAD);
@@ -1079,8 +1095,8 @@
     ch.pos.addScaledVector(v, dt);
     // gliders don't go through walls or trees either
     S.M.sys.pushOut(ch.pos, RAD, ch.pos.y, ch.pos.y + HEIGHT); S.M.objs.pushOut(ch.pos, RAD, ch.pos.y);
-    // stay over the island
-    const rr = Math.hypot(ch.pos.x, ch.pos.z); if(rr > 240){ ch.pos.x *= 240 / rr; ch.pos.z *= 240 / rr; }
+    // stay over the world
+    const rr = Math.hypot(ch.pos.x, ch.pos.z); if(rr > W.WORLD_R){ ch.pos.x *= W.WORLD_R / rr; ch.pos.z *= W.WORLD_R / rr; }
     const g = groundY(ch.pos.x, ch.pos.z, ch.pos.y);
     if(ch.pos.y <= g + 0.05){
       ch.pos.y = g; ch.state = 'ground'; ch.onGround = true; ch.glider.visible = false; v.set(0, 0, 0); ch.rig.group.rotation.x = 0;
@@ -1319,7 +1335,7 @@
   // fire whatever is in hand; o/dir = the aim ray. Returns true if a shot went off.
   function fire(ch, o, dir){
     const it = curWeapon(ch);
-    if(!it || ch.fireCd > 0 || ch.using) return false;
+    if(!it || ch.fireCd > 0 || ch.using || ch.swim) return false;
     const def = I.WEAPONS[it.w];
     if(ch.reload){ if(def.perShell && it.mag > 0) ch.reload = null; else return false; }
     if(it.mag <= 0){ startReload(ch); if(!ch.isBot) Audio.empty(); return false; }
@@ -1528,7 +1544,7 @@
     return { t: 'cone', i, j, k, mat };
   }
   function canPlace(ch, spec){
-    if(!spec || spec.j < -1 || spec.j > 40) return false;
+    if(!spec || spec.j < -1 || spec.j > 40 || ch.swim) return false;
     if(ch.mats[spec.mat] < PIECE_COST) return false;
     if(S.M.sys.pieces.has(S.M.sys.keyOf(spec))) return false;
     return Math.hypot(ch.pos.x - (spec.i + 0.5) * C, ch.pos.z - (spec.k + 0.5) * C) < C * 1.9;
@@ -1552,7 +1568,7 @@
   function onObjectGone(ob){ S.M.fx.emit('break', new V3(ob.x, ob.y + 1.5, ob.z), 1, ob.mat === 'wood' ? 0x6aa84f : ob.mat === 'brick' ? 0x9a978f : 0x9aa); }
   // one swing of the pickaxe from o along d
   function swingPickaxe(ch, o, d){
-    if(ch.fireCd > 0) return false;
+    if(ch.fireCd > 0 || ch.swim) return false;
     ch.fireCd = 0.52; ch.swing = 0.52;
     const h = trace(o, d, 4.2 + (ch.isBot ? 0 : 3.2), ch);
     const reach = h && h.point.distanceTo(ch.pos.clone().add(new V3(0, 1.2, 0))) < 3.6;
@@ -1609,7 +1625,7 @@
   // ------------------------------------------------------------------ the player's controls
   function setBuild(on, piece){
     const b = S.build, me = S.M.me;
-    if(on && me.state !== 'ground') return;
+    if(on && (me.state !== 'ground' || me.swim)) return;
     b.on = !!on;
     if(piece) b.piece = piece;
     if(on){ me.reload = null; me.using = null; S.ads = false; }
@@ -1848,10 +1864,12 @@
     S.flash = Math.max(0, (S.flash || 0) - dt * 1.6); S.mflash = (S.mflash || 0) - dt;
     if(!draw) return;
     cullFar(dt);
+    countrySign(dt);
     poseAll(dt);
     updateHud(dt);
     // keep the shadows around where you are
     // (high up in a meteor or the sky, the shadows that matter are on the ground below)
+    M.sky.children[0].position.set(S.camera.position.x, 0, S.camera.position.z);
     const f0 = S.camTarget || M.me.pos, focus = _v2.set(f0.x, Math.min(f0.y, Math.max(W.SEA, W.height(f0.x, f0.z)) + 20), f0.z);
     S.sun.position.set(focus.x + 60, focus.y + 120, focus.z + 40); S.sun.target.position.copy(focus);
     if(M.real){
@@ -1863,6 +1881,17 @@
     else { S.renderer.setRenderTarget(null); S.renderer.render(S.scene, S.camera); }
   }
 
+  // landing in (or swimming to) another country: its name and flag
+  function countrySign(dt){
+    S.countryT -= dt; if(S.countryT > 0) return; S.countryT = 0.5;
+    const me = S.M.me;
+    if(!me.alive || (me.state !== 'ground' && me.state !== 'glide')) return;
+    const c = W.countryAt(me.pos.x, me.pos.z);
+    if(!c || c.id === S.country || W.inside(me.pos.x, me.pos.z) < 8) return;
+    S.country = c.id;
+    const poi = W.poiAt(me.pos.x, me.pos.z);
+    message(c.flag + ' ' + c.name.toUpperCase(), poi ? poi.name : 'World Update ' + W.UPDATE, 2.6, 'country');
+  }
   // small things far away aren't drawn (hundreds of loot items would be hundreds of draw calls)
   function cullFar(dt){
     S.cullT = (S.cullT || 0) - dt;
@@ -1874,6 +1903,10 @@
     M.chests.forEach(ch=>{ ch.mesh.visible = near(ch.pos, 95); });
     M.boxes.forEach(b=>{ if(!b.open) b.mesh.visible = near(b.pos, 70); });
     W.cars.forEach(car=>{ if(car.mesh && !M.objs.list.find(o=> o.src === car && o.gone)) car.mesh.visible = near(car, 170); });
+    // far-off parts of the world (lost in the haze anyway) aren't drawn: ground tiles, and whole countries' trees
+    const far = (M.real ? 900 : 720) + Math.max(0, c.y) * 2.5;
+    M.terrain.children.forEach(t=>{ const bs = t.geometry.boundingSphere; t.visible = Math.hypot(bs.center.x - c.x, bs.center.z - c.z) - bs.radius < far; });
+    M.nature.children.forEach(n=>{ if(n.isInstancedMesh) n.visible = Math.hypot(n.position.x - c.x, n.position.z - c.z) - n.geometry.boundingSphere.radius < far; });
   }
 
   // ------------------------------------------------------------------ poses: walking, aiming, skydiving, gliding
@@ -1899,6 +1932,17 @@
         return;
       }
       g.rotation.x = 0;
+      if(ch.swim && ch.alive){
+        animateAvatar(rig, t, { speedFactor: 0 });
+        const k = Math.min(1, ch.speed / 3);
+        rig.leftArm.rotation.set(-1.6 + Math.sin(t * 5) * 1.4 * k, 0, 0.2); rig.rightArm.rotation.set(-1.6 - Math.sin(t * 5) * 1.4 * k, 0, -0.2);
+        rig.leftLeg.rotation.x = Math.sin(t * 7) * 0.4 * k; rig.rightLeg.rotation.x = -Math.sin(t * 7) * 0.4 * k;
+        syncSkinPose(rig, t, {}); skinPose(rig);
+        if(ch.gun) ch.gun.visible = false; ch.pick.visible = false;
+        ch.splashT = (ch.splashT || 0) - dt;
+        if(k > 0.3 && ch.splashT <= 0 && ch.pos.distanceTo(S.camera.position) < 60){ ch.splashT = 0.22; M.fx.emit('hit', ch.pos.clone().add(new V3(0, 1.3, 0)), 1, 0xe8f8ff); }
+        return;
+      }
       if(ch === M.me && S.celebrate){ animateAvatar(rig, S.t, { emote: { type: 'dance', startedAt: S.celebrate } }); if(ch.gun) ch.gun.visible = false; ch.pick.visible = false; return; }
       const moving = clamp(ch.speed / RUN, 0, 1);
       animateAvatar(rig, t, { speedFactor: ch.onGround ? moving : 0, jumping: !ch.onGround && ch.vel.y > 2 });
@@ -2232,8 +2276,11 @@
     x.fillStyle = '#2b8ec0'; x.fillRect(0, 0, size, size);
     x.drawImage(S.mini, 0, 0, size, size);
     drawStormOn(x, toPx, size / (2 * MAPR));
-    x.font = '900 20px "Nunito Sans", sans-serif'; x.textAlign = 'center';
-    W.POIS.forEach(p=>{ const [px, py] = toPx(p.x, p.z); x.lineWidth = 5; x.strokeStyle = 'rgba(0,0,0,0.65)'; x.strokeText(p.name.toUpperCase(), px, py); x.fillStyle = '#fff'; x.fillText(p.name.toUpperCase(), px, py); });
+    x.textAlign = 'center';
+    x.font = '800 12px "Nunito Sans", sans-serif';
+    W.POIS.forEach(p=>{ const [px, py] = toPx(p.x, p.z); x.lineWidth = 3; x.strokeStyle = 'rgba(0,0,0,0.6)'; x.strokeText(p.name.toUpperCase(), px, py); x.fillStyle = '#fff'; x.fillText(p.name.toUpperCase(), px, py); });
+    x.font = '900 26px "Nunito Sans", sans-serif';
+    W.COUNTRIES.forEach(c=>{ const [px, py] = toPx(c.cx, c.cz - c.R - 22); x.lineWidth = 6; x.strokeStyle = 'rgba(0,0,0,0.7)'; x.strokeText(c.flag + ' ' + c.name.toUpperCase(), px, py); x.fillStyle = '#ffd23f'; x.fillText(c.flag + ' ' + c.name.toUpperCase(), px, py); });
     if(M.bus.mesh.visible){ x.strokeStyle = '#fff'; x.setLineDash([12, 9]); x.lineWidth = 3; x.beginPath(); const a = toPx(M.bus.from.x, M.bus.from.z), b = toPx(M.bus.to.x, M.bus.to.z); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); x.setLineDash([]); }
     const me = M.me, p = toPx(me.pos.x, me.pos.z);
     x.save(); x.translate(p[0], p[1]); x.rotate(-S.yaw + Math.PI); x.fillStyle = '#ffd23f'; x.strokeStyle = '#111'; x.lineWidth = 3; x.beginPath(); x.moveTo(0, -14); x.lineTo(10, 12); x.lineTo(0, 5); x.lineTo(-10, 12); x.closePath(); x.fill(); x.stroke(); x.restore();

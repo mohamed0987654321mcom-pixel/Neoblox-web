@@ -9,7 +9,7 @@
 - **Start screen** — Neoblox opens on a title screen: the Neoblox cube drops in over a neon
   floor with floating blocks while the site loads, then *Tap to start* / *Press any key* takes
   you to the home page.
-- **Thunder Battle** — a battle royale on a whole island, played as YOUR avatar (your uploaded
+- **Thunder Battle** — a battle royale across a whole world of islands, played as YOUR avatar (your uploaded
   model, skin or box avatar) in third person, against 23 bots. A lobby with your avatar and a big
   PLAY button; the **Thunder Bus** flies over the island — jump, skydive, and your glider opens
   by itself. Land in Thunder Town, Pixel Pines, Brickton, Scrap Yard, Sunny Shores, Bolt Peak or
@@ -22,6 +22,20 @@
   minimap and full map (M). The storm closes in over six phases; bots drop, loot, fight each other
   and you, throw up walls when shot, heal and run from the storm. Last one standing gets the
   **#1 VICTORY**; results, spectating, Play Again. Touch controls on phones.
+  - **The world (World Update 2)** — Thunder Isle in the middle and four whole countries round it,
+    each its own island joined to Thunder Isle by a long metal bridge (or swim — deep water is swum
+    across, slower, with no weapons or building): 🇦🇪 **Emirates** (desert dunes, the 117 m Sky Spire
+    you can climb inside with the best chest at the top, Palm Bay villas, a Desert Fort, an oasis,
+    the Gold Souk, the Marina), 🇯🇵 **Japan** (Mt. Fuji with snow and a crater, Sakura Village under
+    cherry blossom, a five-storey Pagoda Temple, Neon City towers, Onsen Springs, the Harbor),
+    🇪🇬 **Egypt** (the Giza Pyramids you can climb — chests on top — the Nile running through it with
+    two bridges, the Sun Temple colonnades, Cairo Market, the Valley of Kings, Port Said) and
+    🇳🇴 **Norway** (snowy mountains and snowy pines, a Viking Village, the Ski Lodge up a mountain,
+    Fjord Harbor, Lighthouse Point). A sign shows the country and place as you arrive; the big map
+    (M) shows every country. The bus and the storm cover the whole world (about 10-minute matches).
+    **Adding a country** is one entry in `COUNTRIES` in `public/rbx/tb-world.js`: where it is and
+    how big, its coastline, the shape of its land, its colours, its places, what's built there and
+    what grows there — every World Update can add more.
   - **Thunder Battle ULTIMATE** (the switch in the lobby, remembered on your device) — no bus:
     everyone falls to the island inside a glowing **purple meteor** you steer (WASD / the stick,
     hold Space / ⤒ to fall faster) that bursts open about 46 m up and your glider takes over;
