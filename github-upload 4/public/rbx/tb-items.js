@@ -24,6 +24,15 @@
     pump:   { name:'Pump Shotgun',    ammo:'shells',  dmg:[80, 85, 90, 95, 100, 110], rate:0.7, mag:5, reload:[0.6, 0.57, 0.55, 0.52, 0.5, 0.45], perShell:true, pellets:10, hip:0.085, ads:0.07, range:40, falloff:[7, 32], head:2, headCap:220, struct:50, auto:false, rar:[1, 2, 3, 4, 5], zoom:1.1, kick:0.05 },
     sniper: { name:'Sniper Rifle',    ammo:'heavy',   dmg:[100, 105, 110, 116, 120, 132], rate:0.35, mag:1, reload:[2.8, 2.7, 2.6, 2.5, 2.4, 2.2],  hip:0.09,  ads:0,     range:600, head:2.5, struct:100, auto:false, rar:[2, 3, 4, 5],    zoom:4.5, scope:true, kick:0.06 },
     rocket: { name:'Rocket Launcher', ammo:'rockets', dmg:[110, 116, 121, 126, 132, 145], rate:0.75, mag:1, reload:[3.2, 3.1, 3.0, 2.9, 2.8, 2.6],  hip:0.02,  ads:0,     range:300, head:1,   struct:420, auto:false, rar:[3, 4, 5],       zoom:1.3, projectile:48, splash:5.5, kick:0.05 },
+    // ---- more guns
+    burst:    { name:'Burst Rifle',       ammo:'medium',  dmg:[27, 28, 30, 32, 33, 36], rate:2.6, burst:3, burstGap:0.075, mag:24, reload:[2.7, 2.6, 2.5, 2.4, 2.3, 2.1], hip:0.03, ads:0.008, bloom:0.006, maxBloom:0.04, range:220, head:1.5, struct:28, auto:false, rar:[0, 1, 2, 3, 4, 5], zoom:1.5, kick:0.01 },
+    lmg:      { name:'Light Machine Gun', ammo:'medium',  dmg:[22, 23, 24, 25, 26, 28], rate:8, mag:100, reload:[5.0, 4.8, 4.6, 4.4, 4.2, 3.9], hip:0.05, ads:0.025, bloom:0.005, maxBloom:0.08, range:180, head:1.5, struct:35, auto:true, rar:[2, 3, 4, 5], zoom:1.25, kick:0.008 },
+    minigun:  { name:'Minigun',           ammo:'light',   dmg:[18, 19, 20, 21, 22, 24], rate:16, spin:true, mag:200, reload:[6.0, 5.8, 5.6, 5.4, 5.2, 4.8], hip:0.06, ads:0.04, bloom:0.003, maxBloom:0.07, range:120, head:1.5, struct:30, auto:true, rar:[3, 4, 5], zoom:1.1, kick:0.004 },
+    tac:      { name:'Tactical Shotgun',  ammo:'shells',  dmg:[62, 66, 70, 74, 78, 85], rate:1.5, mag:8, reload:[0.5, 0.48, 0.46, 0.44, 0.42, 0.38], perShell:true, pellets:9, hip:0.07, ads:0.06, range:34, falloff:[6, 26], head:1.8, headCap:160, struct:40, auto:false, rar:[0, 1, 2, 3, 4, 5], zoom:1.1, kick:0.035 },
+    hunting:  { name:'Hunting Rifle',     ammo:'heavy',   dmg:[84, 88, 92, 97, 102, 112], rate:0.8, mag:1, reload:[1.6, 1.55, 1.5, 1.45, 1.4, 1.3], hip:0.06, ads:0, range:400, head:2.4, struct:80, auto:false, rar:[0, 1, 2, 3, 4, 5], zoom:2.2, kick:0.05 },
+    dmr:      { name:'Marksman Rifle',    ammo:'heavy',   dmg:[40, 42, 44, 46, 48, 53], rate:2.2, mag:10, reload:[2.7, 2.6, 2.5, 2.4, 2.3, 2.1], hip:0.045, ads:0.003, bloom:0.012, maxBloom:0.05, range:420, head:2.0, struct:40, auto:false, scope:true, rar:[2, 3, 4, 5], zoom:3.2, kick:0.03 },
+    revolver: { name:'Revolver',          ammo:'medium',  dmg:[48, 51, 54, 57, 60, 66], rate:1.4, mag:6, reload:[2.4, 2.3, 2.2, 2.1, 2.0, 1.8], hip:0.028, ads:0.006, bloom:0.02, maxBloom:0.06, range:150, head:2.0, struct:45, auto:false, rar:[0, 1, 2, 3, 4, 5], zoom:1.25, kick:0.06 },
+    grenade:  { name:'Grenade Launcher',  ammo:'rockets', dmg:[90, 95, 100, 105, 110, 120], rate:1.2, mag:6, reload:[3.2, 3.1, 3.0, 2.9, 2.8, 2.6], hip:0.02, ads:0, range:250, head:1, struct:260, auto:false, rar:[2, 3, 4, 5], zoom:1.25, projectile:40, gravity:22, fuse:1.6, bounce:0.45, splash:5, kick:0.04 },
   };
   const AMMO = I.AMMO = {
     light:   { name:'Light Bullets',  drop:30, max:999, hex:0x8fd2ff },
@@ -52,7 +61,8 @@
   const PLUS_FLOOR = [[1, 18], [2, 30], [3, 26], [4, 16], [5, 10]];
   const PLUS_CHEST = [[2, 10], [3, 24], [4, 31], [5, 35]];
   const PLUS_GOOD = [[3, 10], [4, 35], [5, 55]];
-  const WTYPE = [['ar', 30], ['pump', 21], ['smg', 18], ['pistol', 14], ['sniper', 10], ['rocket', 4]];
+  const WTYPE = I.WTYPE = [['ar', 22], ['pump', 15], ['smg', 13], ['pistol', 9], ['sniper', 7], ['rocket', 3],
+    ['burst', 9], ['tac', 9], ['revolver', 6], ['hunting', 6], ['lmg', 5], ['dmr', 5], ['grenade', 3], ['minigun', 2]];
   I.weapon = function(r, rarTable, type){
     // the rarity first, so the odds in the tables are the real odds
     let rr = pick(r, rarTable || FLOOR_RAR);
@@ -99,6 +109,14 @@
     else if(w === 'pistol'){ g.add(box(0.09, 0.12, 0.3, d, 0, 0, 0.1), box(0.08, 0.2, 0.09, grip(), 0, -0.13, 0.0), box(0.1, 0.03, 0.26, a, 0, 0.075, 0.1)); }
     else if(w === 'pump'){ g.add(cyl(0.05, 0.75, d, 0, 0.04, 0.38), cyl(0.045, 0.6, d, 0, -0.06, 0.32), box(0.1, 0.12, 0.26, wood(), 0, -0.06, 0.38), box(0.11, 0.16, 0.24, d, 0, 0, 0.0), box(0.1, 0.18, 0.32, wood(), 0, -0.06, -0.24), box(0.12, 0.04, 0.24, a, 0, 0.1, 0.02)); }
     else if(w === 'sniper'){ g.add(box(0.11, 0.15, 0.6, d, 0, 0, 0.12), cyl(0.032, 0.7, d, 0, 0.03, 0.75), cyl(0.06, 0.42, grip(), 0, 0.16, 0.1), box(0.1, 0.2, 0.36, wood(), 0, -0.04, -0.3), box(0.08, 0.18, 0.08, grip(), 0, -0.15, 0.0), box(0.12, 0.04, 0.5, a, 0, 0.085, 0.14)); }
+    else if(w === 'burst'){ g.add(box(0.12, 0.16, 0.5, d, 0, 0, 0.12), cyl(0.032, 0.34, d, 0, 0.03, 0.52), box(0.1, 0.2, 0.08, grip(), 0, -0.16, 0.02), box(0.09, 0.24, 0.12, a, 0, -0.18, 0.22), box(0.1, 0.13, 0.22, grip(), 0, 0, -0.24), box(0.05, 0.05, 0.36, a, 0, 0.11, 0.12), box(0.07, 0.08, 0.1, d, 0, 0.16, 0.0)); }
+    else if(w === 'lmg'){ g.add(box(0.15, 0.18, 0.7, d, 0, 0, 0.15), cyl(0.04, 0.55, d, 0, 0.03, 0.75), box(0.2, 0.16, 0.2, a, 0, -0.16, 0.16), box(0.1, 0.2, 0.08, grip(), 0, -0.16, -0.05), box(0.12, 0.16, 0.3, grip(), 0, -0.01, -0.33), box(0.16, 0.05, 0.4, a, 0, 0.11, 0.2), cyl(0.012, 0.3, d, 0.08, -0.14, 0.85), cyl(0.012, 0.3, d, -0.08, -0.14, 0.85)); }
+    else if(w === 'minigun'){ for(let n = 0; n < 6; n++){ const an = n / 6 * Math.PI * 2; g.add(cyl(0.025, 0.85, d, Math.cos(an) * 0.07, 0.03 + Math.sin(an) * 0.07, 0.6)); } g.add(cyl(0.12, 0.12, a, 0, 0.03, 0.22), cyl(0.12, 0.08, a, 0, 0.03, 0.95), box(0.2, 0.22, 0.4, d, 0, 0, -0.1), box(0.08, 0.24, 0.1, grip(), 0, -0.18, -0.02), box(0.06, 0.06, 0.3, grip(), 0, 0.2, -0.05)); }
+    else if(w === 'tac'){ g.add(cyl(0.045, 0.62, d, 0, 0.04, 0.38), cyl(0.04, 0.5, d, 0, -0.05, 0.32), box(0.1, 0.12, 0.22, a, 0, -0.06, 0.36), box(0.11, 0.16, 0.26, d, 0, 0, 0.0), box(0.08, 0.2, 0.08, grip(), 0, -0.16, -0.05), box(0.09, 0.14, 0.26, grip(), 0, -0.02, -0.24)); }
+    else if(w === 'hunting'){ g.add(cyl(0.03, 0.8, d, 0, 0.04, 0.6), box(0.1, 0.12, 0.42, d, 0, 0, 0.1), box(0.1, 0.16, 0.7, wood(), 0, -0.05, 0.05), box(0.1, 0.2, 0.3, wood(), 0, -0.08, -0.38), box(0.11, 0.03, 0.2, a, 0, 0.07, 0.08)); }
+    else if(w === 'dmr'){ g.add(box(0.11, 0.15, 0.62, d, 0, 0, 0.12), cyl(0.03, 0.55, d, 0, 0.03, 0.7), cyl(0.055, 0.34, grip(), 0, 0.15, 0.1), box(0.08, 0.18, 0.1, a, 0, -0.15, 0.18), box(0.08, 0.18, 0.08, grip(), 0, -0.15, -0.02), box(0.1, 0.17, 0.3, grip(), 0, -0.02, -0.32), box(0.12, 0.04, 0.4, a, 0, 0.085, 0.14)); }
+    else if(w === 'revolver'){ g.add(cyl(0.03, 0.32, d, 0, 0.04, 0.24), cyl(0.07, 0.12, a, 0, 0.01, 0.04), box(0.07, 0.1, 0.16, d, 0, 0.02, -0.04), box(0.07, 0.2, 0.09, wood(), 0, -0.12, -0.08)); }
+    else if(w === 'grenade'){ g.add(cyl(0.08, 0.6, d, 0, 0.05, 0.3), cyl(0.13, 0.2, a, 0, -0.02, 0.0), box(0.08, 0.2, 0.08, grip(), 0, -0.16, -0.1), box(0.09, 0.14, 0.28, grip(), 0, -0.02, -0.3), box(0.04, 0.08, 0.1, d, 0, 0.15, 0.1)); }
     else if(w === 'rocket'){ g.add(cyl(0.13, 1.15, d, 0, 0.08, 0.18), cyl(0.15, 0.18, a, 0, 0.08, 0.74), cyl(0.15, 0.16, a, 0, 0.08, -0.38), box(0.08, 0.22, 0.09, grip(), 0, -0.13, 0.1), box(0.06, 0.12, 0.16, d, -0.12, 0.2, 0.25)); }
     g.traverse(o=>{ if(o.isMesh) o.castShadow = true; });
     return g;
@@ -188,6 +206,14 @@
     else if(key === 'pump'){ R(-40, -6, 24, 11); R(-16, -8, 22, 12); R(6, -8, 34, 6); R(6, -1, 26, 6); R(14, -2, 14, 8); }
     else if(key === 'sniper'){ R(-44, -4, 26, 10); R(-18, -6, 36, 10); R(18, -4, 28, 4); R(-14, -16, 24, 7); R(-10, 4, 7, 14); }
     else if(key === 'rocket'){ x.beginPath(); x.roundRect ? x.roundRect(-40, -11, 78, 18, 6) : x.rect(-40, -11, 78, 18); x.fill(); R(-6, 7, 8, 14); R(28, -14, 10, 24); }
+    else if(key === 'burst'){ R(-34, -8, 44, 12); R(10, -5, 22, 5); R(-12, 4, 8, 15); R(0, 4, 9, 20); R(-40, -6, 8, 14); R(-18, -14, 22, 4); }
+    else if(key === 'lmg'){ R(-44, -8, 62, 13); R(18, -5, 26, 5); R(-8, 5, 16, 14); R(-20, 5, 7, 15); R(-48, -6, 8, 15); R(26, 0, 3, 18); R(34, 0, 3, 18); }
+    else if(key === 'minigun'){ R(-34, -14, 26, 28); for(let n = 0; n < 3; n++) R(-8, -12 + n * 8, 50, 4); R(-24, 14, 8, 14); R(-30, -20, 18, 5); }
+    else if(key === 'tac'){ R(-36, -6, 20, 11); R(-16, -8, 22, 13); R(6, -8, 32, 5); R(6, -1, 24, 5); R(10, -2, 16, 8); R(-12, 5, 7, 14); }
+    else if(key === 'hunting'){ R(-46, -2, 28, 10); R(-18, -6, 26, 9); R(8, -5, 38, 4); R(-14, 3, 6, 12); }
+    else if(key === 'dmr'){ R(-44, -4, 24, 10); R(-20, -7, 34, 11); R(14, -4, 30, 4); R(-14, -17, 22, 7); R(-6, 4, 7, 15); R(4, 4, 8, 13); }
+    else if(key === 'revolver'){ R(-10, -10, 34, 7); x.beginPath(); x.arc(-8, -6, 9, 0, 7); x.fill(); R(-22, -4, 10, 22); }
+    else if(key === 'grenade'){ R(-30, -10, 60, 14); x.beginPath(); x.arc(-8, 0, 13, 0, 7); x.fill(); R(-24, 6, 8, 16); R(-40, -6, 12, 12); }
     else if(key === 'pickaxe'){ x.lineWidth = 7; x.beginPath(); x.moveTo(-22, 30); x.lineTo(16, -14); x.stroke(); x.lineWidth = 9; x.beginPath(); x.moveTo(-6, -34); x.quadraticCurveTo(22, -26, 34, 2); x.stroke(); }
     else if(key === 'bandage'){ x.beginPath(); x.arc(0, 0, 22, 0, 7); x.fill(); x.fillStyle = '#c9c9c9'; x.beginPath(); x.arc(0, 0, 8, 0, 7); x.fill(); }
     else if(key === 'medkit'){ R(-26, -18, 52, 38); x.fillStyle = '#e33'; R(-5, -12, 10, 26); R(-13, -4, 26, 10); }

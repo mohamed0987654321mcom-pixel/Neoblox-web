@@ -147,6 +147,11 @@ const SHOP_BY_ID = new Map(SHOP_ITEMS.map(i => [i.id, i]));
 // anything without spending tokens. Only whoever runs the server can set it.
 const UNLIMITED = new Set(String(process.env.UNLIMITED_TOKENS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
 function hasUnlimitedTokens(u){ return !!(u && u.username && UNLIMITED.has(String(u.username).toLowerCase())); }
+// Admin accounts: set ADMIN_USERS on the server to a comma-separated list of usernames — logging in
+// to one of them makes you admin straight away (no /admin password needed). Left unset, the game
+// owner's UNLIMITED_TOKENS accounts are the admins. Only whoever runs the server can set either.
+const ADMIN_USERS = new Set(String(process.env.ADMIN_USERS || process.env.UNLIMITED_TOKENS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
+function isAdminAccount(u){ return !!(u && u.username && ADMIN_USERS.has(String(u.username).toLowerCase())); }
 
 function buyItem(u, itemId){
   if(!u) return { error:'Log in to buy items.' };
@@ -363,6 +368,6 @@ module.exports = {
   noteLogin, noteChat, noteWorldVisit, noteMove, notePartyJoin, noteGVoiceJoin, noteAvatarUpload, avatarUrlOf, ownsItem, addToInventory,
   claimQuest, saveNow, markDirty,
   SHOP_ITEMS, buyItem, ownedCosmetics, noteWorldPublish,
-  payForGameItem, hasUnlimitedTokens, CREATOR_SHARE,
+  payForGameItem, hasUnlimitedTokens, isAdminAccount, CREATOR_SHARE,
   TB_PLUS_PRICE, TB_WIN_REWARD, hasThunderPlus, buyThunderPlus, startTbMatch, claimTbWin,
 };

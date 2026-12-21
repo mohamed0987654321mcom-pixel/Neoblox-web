@@ -1633,15 +1633,26 @@ function netHandleMessage(msg){
       netEmit('gvoice_peer_leave', msg.id);
       break;
     case 'admin_ok': {
+      const wasAdmin = Admin.isAdmin;
       Admin.isAdmin = true;
-      // Remember it locally on THIS device so future sessions log back in automatically —
-      // "saving your admin account" — instead of needing /admin <password> every time.
-      if(LastAdminPassAttempt){ saveLocal('nb_admin_pass', LastAdminPassAttempt); }
-      if(!LastAdminAuthWasAutomatic) showToast('⚡ Admin verified — /kick is now available');
+      if(msg.auto){
+        // an admin account (set on the server): no password involved
+        if(!wasAdmin) showToast('🛡️ Signed in as admin');
+      } else {
+        // Remember it locally on THIS device so future sessions log back in automatically —
+        // "saving your admin account" — instead of needing /admin <password> every time.
+        if(LastAdminPassAttempt){ saveLocal('nb_admin_pass', LastAdminPassAttempt); }
+        if(!LastAdminAuthWasAutomatic) showToast('⚡ Admin verified — /kick is now available');
+      }
       // Only auto-wear the admin skin if you haven't already picked a personal skin of your
       // own (becoming admin, even automatically on reconnect, shouldn't yank off a skin you
       // chose) — 'admin' itself doesn't count as "your own pick" here, it's fine to reattach.
       if(App.player && App.player.rig && (!Profile.customSkin || Profile.customSkin==='admin')) attachAdminSkin(App.player.rig);
+      break;
+    }
+    case 'admin_off': {
+      // logged out of the admin account
+      if(!loadLocal('nb_admin_pass', null)) Admin.isAdmin = false;
       break;
     }
     case 'admin_fail': {
@@ -7282,6 +7293,7 @@ document.addEventListener('DOMContentLoaded', async ()=>{
 <script src="rbx/race.js"></script>
 <script src="rbx/tb-world.js"></script>
 <script src="rbx/tb-real.js"></script>
+<script src="rbx/tb-cine.js"></script>
 <script src="rbx/tb-build.js"></script>
 <script src="rbx/tb-items.js"></script>
 <script src="rbx/tb-bots.js"></script>

@@ -66,7 +66,7 @@
     el.innerHTML = `
       <canvas id="tbCanvas"></canvas>
       <div class="tb-lobby" id="tbLobby">
-        <div class="tb-lobby-top"><div class="tb-logo"><b>THUNDER</b><span>BATTLE</span><em>ULTIMATE</em></div><button class="tb-btn ghost" id="tbExit">‹ Neoblox</button></div>
+        <div class="tb-lobby-top"><div class="tb-logo"><b>THUNDER</b><span>BATTLE</span><em>ULTIMATE</em></div><span class="tb-admintag" id="tbAdminTag" hidden>🛡️ ADMIN</span><button class="tb-btn ghost" id="tbExit">‹ Neoblox</button></div>
         <div class="tb-lobby-left">
           <div class="tb-tag">SOLO · BATTLE ROYALE</div>
           <div class="tb-sub">You + 23 bots · last one standing wins</div>
@@ -101,6 +101,7 @@
         </div>
         <div class="tb-stormmsg" id="tbStormMsg"></div>
         <div class="tb-pluschip" id="tbPlusChip" hidden></div>
+        <button class="tb-adminchip" id="tbAdminChip" hidden>🛡️ ADMIN <small>P</small></button>
         <div class="tb-feed" id="tbFeed"></div>
         <div class="tb-cross" id="tbCross"><i></i><i></i><i></i><i></i><b></b></div>
         <div class="tb-hit" id="tbHit"></div>
@@ -145,7 +146,9 @@
         <button data-a="gfx">Graphics: High</button>
         <button data-a="aa" class="plusonly">⚡ Auto aim: On</button>
         <button data-a="as" class="plusonly">⚡ Auto shoot: On</button>
+        <button data-a="admin" class="adminonly" hidden>🛡️ Admin tools</button>
         <button data-a="leave">Leave match</button></div></div>
+      <div class="tb-admin" id="tbAdmin" hidden></div>
       <div class="tb-results" id="tbResults" hidden></div>`;
     document.body.appendChild(el);
     return el;
@@ -347,6 +350,7 @@
     $('#tbRoyale', el).addEventListener('click', ()=>{ if(!royalePasses().length) return; Audio.resume(); Audio.ui(); startMatch({ royale: true }); });
     $$('[data-gfx]', el).forEach(b=> b.addEventListener('click', ()=>{ ls.set('tb_gfx', b.dataset.gfx); S.gfx = b.dataset.gfx; refreshLobby(); applyGfx(); }));
     $$('#tbPause [data-a]', el).forEach(b=> b.addEventListener('click', ()=> pauseAction(b.dataset.a)));
+    $('#tbAdminChip', el).addEventListener('click', (e)=>{ e.stopPropagation(); toggleAdmin(true); });
     const sens = $('#tbSens', el), vol = $('#tbVol', el);
     sens.value = S.sens; vol.value = S.vol;
     sens.addEventListener('input', ()=>{ S.sens = +sens.value; ls.set('tb_sens', S.sens); });
@@ -362,6 +366,7 @@
   }
   function refreshLobby(){
     $$('[data-gfx]', S.el).forEach(b=> b.classList.toggle('on', b.dataset.gfx === S.gfx));
+    $('#tbAdminTag', S.el).hidden = !isAdmin();
     const best = +ls.get('tb_best', '0'), wins = +ls.get('tb_wins', '0'), kills = +ls.get('tb_kills', '0');
     $('#tbBest', S.el).innerHTML = `<span>🏆 Wins <b>${wins}</b></span><span>🎯 Eliminations <b>${kills}</b></span><span>⭐ Best place <b>${best ? '#' + best : '—'}</b></span>`;
     $('#tbMe', S.el).textContent = (typeof Profile !== 'undefined' && (Session.user ? Session.user.username : Profile.name)) || 'You';
@@ -432,6 +437,7 @@
   }
   function renderPauseAssist(){
     const own = !!(S.M && S.M.plus);
+    $$('#tbPause .adminonly', S.el).forEach(b=> b.hidden = !isAdmin());
     $$('#tbPause .plusonly', S.el).forEach(b=> b.hidden = !own);
     const aa = $('#tbPause [data-a=aa]', S.el), as = $('#tbPause [data-a=as]', S.el);
     if(aa) aa.textContent = '⚡ Auto aim: ' + (S.autoAim ? 'On' : 'Off');
@@ -442,11 +448,12 @@
     const M = S.M;
     el.hidden = !(M && M.plus);
     if(!el.hidden) el.innerHTML = `⚡ THUNDER+${S.autoAim ? ' · 🎯 AIM' : ''}${S.autoShoot ? ' · 🔫 SHOOT' : ''}`;
+    const ac = $('#tbAdminChip', S.el); if(ac) ac.hidden = !(M && isAdmin());
   }
   // the win reward: the server checks this match's ticket and pays it once
   function claimWinReward(){
     const M = S.M;
-    if(!M.plus || !M.ticket || M.reward) return;
+    if(!M.plus || !M.ticket || M.reward || M.adminUsed) return;
     M.reward = { state: 'claiming' };
     apiFetch('/api/tb/win', { method: 'POST', body: JSON.stringify({ ticket: M.ticket }) }).then((d)=>{
       M.reward = { state: 'paid', n: d.reward, left: d.winsLeft };
@@ -704,7 +711,7 @@
   // ------------------------------------------------------------------ ULTIMATE ROYALE: crash into a match that's already going
   function joinInProgress(){
     const M = S.M, passes = royalePasses(), pass = passes.pop();
-    if(!pass){ M.royale = false; M.me.meteorAt = M.t + 1; return; }
+    if(!pass){ M.royale = false; M.me.meteorAt = M.t + 1; if(S.cineFade){ S.cineFade.fadeOut(); S.cineFade = null; } return; }
     saveRoyale(passes);   // the pass is used up
     M.pass = pass;
     S.presim = true; S.silent = true;
@@ -716,6 +723,7 @@
       const t0 = performance.now();
       while(performance.now() - t0 < 28 && going()) tick(1 / 20, false);
       txt.textContent = `👑 Joining a match in progress… ${Math.min(99, Math.round(M.t / target * 100))}%`;
+      if(S.cineFade) S.cineFade.loading(`ENTERING THE ULTIMATE SHOWDOWN… ${Math.min(99, Math.round(M.t / target * 100))}%`);
       if(going()) setTimeout(step, 0); else finishJoin(M, pass);
     };
     if(S.manual){ while(going()) tick(1 / 20, false); finishJoin(M, pass); }
@@ -743,7 +751,12 @@
     M.kills = 0;
     $('#tbLoading', S.el).hidden = true; $('#tbHud', S.el).hidden = false;
     hotbarDirty(); updateHud(0, true);
-    banner('👑 ULTIMATE ROYALE', `You crashed into a match in progress · ${M.alive - 1} players left`, 3.2);
+    if(S.cineFade){
+      // straight out of the winner's cutscene: the white fades, a pillar of light marks where you'll land
+      const cf = S.cineFade; S.cineFade = null; cf.fadeOut();
+      landBeam(x, z);
+      banner('ULTIMATE SHOWDOWN', `Streak ${ls.get('tb_streak', '1')} · ${M.alive - 1} players left · all your loot is back`, 3.6);
+    } else banner('👑 ULTIMATE ROYALE', `You crashed into a match in progress · ${M.alive - 1} players left`, 3.2);
     M.joinedAt = M.t;
   }
 
@@ -897,8 +910,8 @@
       }
       case 'rk': {
         const ch = who(e[1]); if(!ch) break;
-        const def = I.WEAPONS.rocket, mz = new V3(e[3], e[4], e[5]), dir = new V3(e[6], e[7], e[8]).normalize();
-        fireRocket(ch, mz, dir, def, { r: e[2] | 0 }); Audio.shot('rocket', mz, false);
+        const wk = I.WEAPONS[e[9]] && I.WEAPONS[e[9]].projectile ? e[9] : 'rocket', def = I.WEAPONS[wk], mz = new V3(e[3], e[4], e[5]), dir = new V3(e[6], e[7], e[8]).normalize();
+        fireRocket(ch, mz, dir, def, { r: e[2] | 0 }, wk); Audio.shot(wk, mz, false);
         break;
       }
     }
@@ -1333,16 +1346,23 @@
     return s;
   }
   // fire whatever is in hand; o/dir = the aim ray. Returns true if a shot went off.
-  function fire(ch, o, dir){
+  function fire(ch, o, dir, cont){
     const it = curWeapon(ch);
-    if(!it || ch.fireCd > 0 || ch.using || ch.swim) return false;
+    if(!it || (ch.fireCd > 0 && !cont) || ch.using || ch.swim) return false;
     const def = I.WEAPONS[it.w];
     if(ch.reload){ if(def.perShell && it.mag > 0) ch.reload = null; else return false; }
-    if(it.mag <= 0){ startReload(ch); if(!ch.isBot) Audio.empty(); return false; }
-    it.mag--; ch.fireCd = 1 / def.rate;
+    if(it.mag <= 0){ ch.burstLeft = 0; startReload(ch); if(!ch.isBot) Audio.empty(); return false; }
+    it.mag--;
+    if(ch === S.M.me && S.infAmmo && adminOK()) it.mag++;   // (admin: infinite ammo)
+    let rate = def.rate;
+    // the minigun spins up the longer you hold it
+    if(def.spin){ ch.spin = Math.min(1, (ch.spin || 0) + 1.1 / (def.rate * (0.25 + 0.75 * (ch.spin || 0)))); rate = def.rate * (0.25 + 0.75 * ch.spin); ch.spinT = S.M.t; }
+    ch.fireCd = 1 / rate;
+    // a burst rifle fires the rest of its burst by itself
+    if(def.burst && !cont){ ch.burstLeft = def.burst - 1; ch.burstT = def.burstGap; ch.burstO = o.clone(); ch.burstD = dir.clone(); }
     const muzzle = muzzleOf(ch, dir);
     if(def.projectile){
-      fireRocket(ch, muzzle, dir, def, it);
+      fireRocket(ch, muzzle, dir, def, it, it.w);
     } else {
       const n = def.pellets || 1, spread = curSpread(ch, def);
       let hits = [];
@@ -1407,21 +1427,35 @@
     ch.reload = null;
     if(!ch.isBot) hotbarDirty();
   }
-  function fireRocket(ch, muzzle, dir, def, it){
-    const m = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.7, 8), new THREE.MeshLambertMaterial({ color: 0x777777 })); body.rotation.x = Math.PI / 2;
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: I.glowTex(), color: 0xffa040, blending: THREE.AdditiveBlending, depthWrite: false })); glow.scale.set(1.6, 1.6, 1); glow.position.z = -0.5;
-    m.add(body, glow); m.position.copy(muzzle); m.lookAt(muzzle.clone().add(dir)); S.scene.add(m);
-    S.M.rockets.push({ pos: muzzle.clone(), dir: dir.clone(), speed: def.projectile, owner: ch, def, r: it.r, mesh: m, life: 6, visual: !!ch.puppet });
-    if(S.M.net && !ch.puppet){ netEv(['rk', ch.netId, it.r, rnd(muzzle.x), rnd(muzzle.y), rnd(muzzle.z), rnd(dir.x, 1000), rnd(dir.y, 1000), rnd(dir.z, 1000)]); }
+  function fireRocket(ch, muzzle, dir, def, it, w){
+    const m = new THREE.Group(), gren = !!def.gravity;
+    if(gren){
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshLambertMaterial({ color: 0x3d4a2c })); m.add(ball);
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: I.glowTex(), color: 0xff5a3a, blending: THREE.AdditiveBlending, depthWrite: false })); glow.scale.set(0.7, 0.7, 1); m.add(glow);
+    } else {
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.7, 8), new THREE.MeshLambertMaterial({ color: 0x777777 })); body.rotation.x = Math.PI / 2;
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: I.glowTex(), color: 0xffa040, blending: THREE.AdditiveBlending, depthWrite: false })); glow.scale.set(1.6, 1.6, 1); glow.position.z = -0.5;
+      m.add(body, glow);
+    }
+    m.position.copy(muzzle); m.lookAt(muzzle.clone().add(dir)); S.scene.add(m);
+    S.M.rockets.push({ pos: muzzle.clone(), dir: dir.clone(), vel: dir.clone().multiplyScalar(def.projectile), speed: def.projectile, owner: ch, def, r: it.r, mesh: m, life: def.fuse || 6, visual: !!ch.puppet });
+    if(S.M.net && !ch.puppet){ netEv(['rk', ch.netId, it.r, rnd(muzzle.x), rnd(muzzle.y), rnd(muzzle.z), rnd(dir.x, 1000), rnd(dir.y, 1000), rnd(dir.z, 1000), w || 'rocket']); }
   }
   function updateRockets(dt){
     const M = S.M;
     for(let n = M.rockets.length - 1; n >= 0; n--){
       const rk = M.rockets[n];
-      const step = rk.speed * dt;
-      const h = trace(rk.pos, rk.dir, step, rk.owner);
+      // (grenades fly in an arc and bounce off things until their fuse runs out — or they hit someone)
+      if(rk.def.gravity){ rk.vel.y -= rk.def.gravity * dt; rk.dir.copy(rk.vel).normalize(); }
+      const step = rk.vel.length() * dt;
+      let h = trace(rk.pos, rk.dir, step, rk.owner);
       rk.life -= dt;
+      if(h && rk.def.bounce && !h.ch && rk.life > 0){
+        rk.pos.copy(h.point).addScaledVector(rk.dir, -0.2);
+        if(h.ground) rk.vel.y = Math.abs(rk.vel.y) * rk.def.bounce; else { rk.vel.x *= -rk.def.bounce; rk.vel.z *= -rk.def.bounce; }
+        rk.vel.multiplyScalar(0.7); rk.mesh.position.copy(rk.pos);
+        h = null; continue;
+      }
       if(h || rk.life <= 0){
         // (someone else's rocket: just the bang — their screen works out the damage)
         if(rk.visual){ M.fx.emit('boom', h ? h.point : rk.pos, 1); Audio.boom(h ? h.point : rk.pos); }
@@ -1430,7 +1464,7 @@
         continue;
       }
       rk.pos.addScaledVector(rk.dir, step); rk.mesh.position.copy(rk.pos);
-      if(M.r() < 0.6) M.fx.emit('smoke', rk.pos, 1);
+      if(M.r() < (rk.def.gravity ? 0.25 : 0.6)) M.fx.emit('smoke', rk.pos, 1);
     }
   }
   function explode(at, owner, def, r){
@@ -1456,6 +1490,7 @@
   // ------------------------------------------------------------------ damage + eliminations
   function damage(ch, amount, by, how, head, quiet){
     if(!ch.alive || amount <= 0) return;
+    if(ch === S.M.me && (S.cine || (S.god && adminOK()))) return;   // (your cutscene; admin god mode)
     if(ch.puppet){
       // online: tell whoever runs them; show your own hit right away
       if(!S.M.net) return;
@@ -1489,12 +1524,12 @@
     Object.keys(ch.mats).forEach(m=>{ if(ch.mats[m] > 0) loot.push({ kind: 'mats', m, n: Math.min(ch.mats[m], 200) }); });
     // online: whoever ran this character drops the loot and tells everyone where it went
     if(netLoot) netLoot.forEach(spawnNet);
-    else if(how !== 'left'){
+    else if(how !== 'left' && how !== 'admin'){
       const sp = spill(loot, ch.pos.clone(), 2.8, M.net ? 'e' + ch.netId + '.' : null);
       if(M.net) netEv(['el', ch.netId, by ? by.netId || '' : '', how || '', sp]);
     }
     const wn = how === 'storm' ? 'the storm' : how === 'fall' ? 'a fall' : null;
-    if(how !== 'gone') pushFeed(how === 'left' ? `<b>${esc(ch.name)}</b> left the match` : by && by !== ch ? `<b>${esc(by.name)}</b> eliminated <b>${esc(ch.name)}</b> <i>${esc(how || '')}</i>` : `<b>${esc(ch.name)}</b> was taken by ${wn || 'the storm'}`, by === M.me || ch === M.me);
+    if(how !== 'gone' && how !== 'admin') pushFeed(how === 'left' ? `<b>${esc(ch.name)}</b> left the match` : by && by !== ch ? `<b>${esc(by.name)}</b> eliminated <b>${esc(ch.name)}</b> <i>${esc(how || '')}</i>` : `<b>${esc(ch.name)}</b> was taken by ${wn || 'the storm'}`, by === M.me || ch === M.me);
     if(by === M.me && ch !== M.me){ M.kills++; message('ELIMINATED', ch.name, 2.2, 'elim'); hitMarker(true); Audio.elim(); }
     if(how !== 'gone') Audio.despawn(ch.pos);
     if(ch === M.me){ playerDied(by, how); }
@@ -1834,7 +1869,8 @@
       if(M.me.state === 'bus'){ const el = $('#tbBus', S.el); el.hidden = false; el.innerHTML = bus.t > 1.5 ? `<b>${S.touch ? 'TAP ⤒' : 'PRESS SPACE'}</b> TO JUMP<small>${Math.max(0, Math.ceil((0.93 * bus.len / BUS_SPEED) - bus.t))}s until everyone is dropped</small>` : '<b>DOORS OPENING…</b>'; }
     }
     if(M.ult) updateMeteors(dt);
-    if(M.me.alive && !S.paused && !S.presim) playerControl(dt);
+    if(M.me.alive && !S.paused && !S.presim && !S.cine) playerControl(dt);
+    if(M.landBeam) updateLandBeam();
     if(M.ult && !S.presim){
       const el = $('#tbBus', S.el), me = M.me;
       if(me.state === 'wait' && me.meteorAt < 1e9){ el.hidden = false; el.className = 'tb-bus met'; el.innerHTML = `<b>METEOR LAUNCH IN ${Math.max(1, Math.ceil(me.meteorAt - M.t))}</b><small>You'll fall to the island in a purple meteor</small>`; }
@@ -1847,7 +1883,11 @@
       if(!ch.alive) return;
       ch.fireCd = Math.max(0, ch.fireCd - dt); ch.swing = Math.max(0, ch.swing - dt);
       ch.bloom = Math.max(0, ch.bloom - dt * 0.12);
-      if(!ch.puppet){ updateReload(ch, dt); updateUse(ch, dt); }
+      if(!ch.puppet){
+        updateReload(ch, dt); updateUse(ch, dt);
+        if(ch.burstLeft > 0){ ch.burstT -= dt; if(ch.burstT <= 0){ ch.burstT += 0.075; ch.burstLeft--; const a = ch === M.me ? aimRay() : { o: ch.burstO, d: ch.burstD }; fire(ch, a.o, a.d, true); } }
+        if(ch.spin > 0 && M.t - (ch.spinT || 0) > 0.3) ch.spin = Math.max(0, ch.spin - dt * 0.9);
+      }
     });
     if(M.net) netTick(dt);
     M.sys.update(dt); M.objs.update(dt);
@@ -1862,10 +1902,11 @@
     updateCamera(dt);
     if(S.msgT > 0){ S.msgT -= dt; if(S.msgT <= 0) $('#tbMsg', S.el).classList.remove('on'); }
     S.flash = Math.max(0, (S.flash || 0) - dt * 1.6); S.mflash = (S.mflash || 0) - dt;
-    if(!draw) return;
+    if(!draw){ if(S.cine) S.cine.frame(dt, false); return; }
     cullFar(dt);
     countrySign(dt);
     poseAll(dt);
+    if(S.cine){ S.cine.frame(dt, true); return; }
     updateHud(dt);
     // keep the shadows around where you are
     // (high up in a meteor or the sky, the shadows that matter are on the ground below)
@@ -2297,7 +2338,10 @@
     S.keys[e.code] = down;
     if(!down || e.repeat) return;
     Audio.resume();
+    if(S.cine){ if(e.code === 'Enter' || e.code === 'Space') S.cine.skip(); else if(e.code === 'Escape') S.cine.end(); return; }
     if(S.mode !== 'match' || S.presim) { if(e.code === 'Escape' && S.mode === 'lobby') TB.close(); return; }
+    if(S.adminOn){ if(e.code === 'Escape' || e.code === 'KeyP') toggleAdmin(false); return; }
+    if(e.code === 'KeyP' && isAdmin() && !S.paused){ toggleAdmin(true); return; }
     if(e.code === 'Escape'){ if(S.mapOn) toggleMap(false); else setPaused(!S.paused); return; }
     if(S.paused) return;
     const me = S.M.me;
@@ -2316,7 +2360,7 @@
   }
   function onMouseDown(e){
     if(!S || S.mode !== 'match' || S.paused || S.presim) return;
-    if(e.target !== S.canvas && !e.target.closest('.tb-hud')) return;
+    if(e.target !== S.canvas && !e.target.closest('.tb-hud') || e.target.closest('.tb-adminchip')) return;
     Audio.resume();
     if(!S.touch && document.pointerLockElement !== S.canvas){ try{ S.canvas.requestPointerLock(); }catch(err){} if(S.M.me.state !== 'bus') return; }
     if(e.button === 0) S.mouse.l = true;
@@ -2332,7 +2376,11 @@
     if(!S || S.mode !== 'match' || !S.M.me.alive) return;
     const me = S.M.me; select(me, (me.sel + (e.deltaY > 0 ? 1 : 5)) % 6);
   }
-  function onLockChange(){ if(S && S.mode === 'match' && !S.touch && document.pointerLockElement !== S.canvas && !S.mapOn && !S.paused && S.M && S.M.me.alive && !S.manual) setPaused(true); }
+  function onLockChange(){
+    // (a lock that arrives late — during the cutscene, or after the match — is let go straight away)
+    if(S && document.pointerLockElement === S.canvas && (S.cine || S.mode !== 'match' || S.adminOn)){ document.exitPointerLock(); return; }
+    if(S && S.mode === 'match' && !S.touch && document.pointerLockElement !== S.canvas && !S.mapOn && !S.paused && !S.adminOn && S.M && S.M.me.alive && !S.manual) setPaused(true);
+  }
   const ctx = (e)=>{ if(S) e.preventDefault(); };
   // touch: a joystick on the left, drag anywhere else to look, buttons on the right
   function onTouchStart(e){
@@ -2403,6 +2451,7 @@
   function setPaused(on){
     if(S.mode !== 'match') return;
     S.paused = on;
+    if(on) renderPauseAssist();
     $('#tbPause', S.el).hidden = !on;
     $('#tbPause [data-a=gfx]', S.el).textContent = 'Graphics: ' + (S.gfx === 'high' ? 'High' : 'Fast');
     S.mouse.l = S.mouse.r = false; S.keys = {};
@@ -2412,8 +2461,9 @@
   function pauseAction(a){
     if(a === 'resume'){ setPaused(false); if(!S.touch) try{ S.canvas.requestPointerLock(); }catch(e){} }
     else if(a === 'aa' || a === 'as') setAssist(a);
+    else if(a === 'admin'){ $('#tbPause', S.el).hidden = true; toggleAdmin(true); }
     else if(a === 'gfx'){ S.gfx = S.gfx === 'high' ? 'low' : 'high'; ls.set('tb_gfx', S.gfx); applyGfx(); $('#tbPause [data-a=gfx]', S.el).textContent = 'Graphics: ' + (S.gfx === 'high' ? 'High' : 'Fast'); }
-    else if(a === 'leave'){ S.paused = false; $('#tbPause', S.el).hidden = true; Audio.pause(false); Audio.bus(false); Audio.sky(false); Audio.meteor(false); netLeave(); enterLobby(); }
+    else if(a === 'leave'){ S.paused = false; $('#tbPause', S.el).hidden = true; ls.set('tb_streak', '0'); Audio.pause(false); Audio.bus(false); Audio.sky(false); Audio.meteor(false); netLeave(); enterLobby(); }
   }
 
   // ------------------------------------------------------------------ the end: you're out, or you won
@@ -2438,20 +2488,184 @@
       M.fx.emit('confetti', M.me.pos.clone().add(new V3(0, 2, 0)), 1);
       Audio.victory();
       S.celebrate = S.t;
-      later(2.6, ()=> showResults(true));
+      // ULTIMATE: your run carries on — the winner's cutscene, then (if you like) straight into the next match
+      later(2.6, ()=>{ if(M.ult && TB.Cine && M.me.alive && startCine()) return; showResults(true); });
     } else if(winner && !M.me.alive){
       pushFeed(`<b>${esc(winner.name)}</b> won the match`, false);
       S.spectate = winner;
     }
   }
+  // your stats on this device (once per match) — and your streak: wins in a row
+  function recordStats(won){
+    const M = S.M, me = M.me;
+    if(M.recorded) return; M.recorded = true;
+    const place = won ? 1 : me.place || M.alive + 1;
+    const best = +ls.get('tb_best', '0'); if(!best || place < best) ls.set('tb_best', place);
+    if(won) ls.set('tb_wins', +ls.get('tb_wins', '0') + 1);
+    ls.set('tb_kills', +ls.get('tb_kills', '0') + M.kills);
+    ls.set('tb_streak', won ? +ls.get('tb_streak', '0') + 1 : 0);
+  }
+
+  // ------------------------------------------------------------------ the winner's cutscene (ULTIMATE): beamed up, through space, into the next match
+  function startCine(){
+    const M = S.M, me = M.me;
+    if(!TB.Cine || S.cine) return false;
+    recordStats(true);
+    S.mode = 'over'; S.paused = false; S.adminOn = false; S.mouse.l = S.mouse.r = false; S.keys = {};
+    setBuild(false); S.ads = false; S.scoped = false;
+    if(document.pointerLockElement) document.exitPointerLock();
+    ['#tbHud', '#tbPause', '#tbAdmin', '#tbMap', '#tbResults'].forEach(k=>{ const e = $(k, S.el); if(e) e.hidden = true; });
+    Audio.bus(false); Audio.sky(false); Audio.meteor(false);
+    try{
+      S.cine = TB.Cine.create({
+        renderer: S.renderer, scene: S.scene, el: S.el, me, streak: +ls.get('tb_streak', '1'),
+        makeRig: ()=> makeRig(false), pose: cinePose,
+        clear: (from, dir, max)=>{ const h = trace(from, dir, max, me); return h ? from.distanceTo(h.point) : max; },
+        audio: { ui: ()=> Audio.ui(), cue: (shot)=> Audio.cine(shot) },
+        onChoice: (choice, cine)=> cineChoice(choice, cine),
+      });
+    }catch(e){ console.warn('cutscene', e); S.cine = null; $('#tbHud', S.el).hidden = false; return false; }
+    return true;
+  }
+  function cineChoice(choice, cine){
+    S.cine = null;
+    if(choice !== 'continue'){
+      // end the run here: the usual results (your Ultimate Royale pass stays for later)
+      cine.dispose(); $('#tbHud', S.el).hidden = false; showResults(true); return;
+    }
+    // carry on: everything goes white, and you crash into a match that's already going, with this loot
+    cine.white(true); cine.dispose3d(); cine.loading('ENTERING THE ULTIMATE SHOWDOWN…');
+    S.cineFade = cine;
+    netLeave(); disposeMatch();
+    startMatch({ royale: true });
+  }
+  // the poses in the cutscene: floating up the beam, the close-up, tumbling down the tunnel
+  function cinePose(rig, t, kind){
+    animateAvatar(rig, t, { speedFactor: 0 });
+    const A = arms(rig), w = Math.sin(t * 2);
+    if(kind === 'float'){
+      A.gun.rotation.set(0.15, 0, -0.6 + w * 0.06); A.sup.rotation.set(0.15, 0, 0.6 - w * 0.06);
+      rig.leftLeg.rotation.set(0.18 + w * 0.1, 0, 0); rig.rightLeg.rotation.set(0.05 - w * 0.1, 0, 0);
+      rig.headPivot.rotation.x = -0.3;
+    } else if(kind === 'hero'){
+      A.gun.rotation.set(-2.8 + w * 0.04, 0, -0.12); A.sup.rotation.set(0.1, 0, 0.28);
+      rig.headPivot.rotation.x = -0.1;
+    } else {
+      const k = Math.sin(t * 3), j = Math.sin(t * 2.4);
+      A.gun.rotation.set(-1.8 + k * 0.6, 0, -0.9); A.sup.rotation.set(-1.2 - k * 0.6, 0, 0.9);
+      rig.leftLeg.rotation.set(0.5 + j * 0.4, 0, 0); rig.rightLeg.rotation.set(-0.3 - j * 0.4, 0, 0);
+    }
+    syncSkinPose(rig, t, {}); skinPose(rig);
+  }
+  // a pillar of light where you're about to land (after the cutscene)
+  function landBeam(x, z){
+    const M = S.M, g = new THREE.Group(), y = Math.max(W.SEA, W.height(x, z));
+    [[0.7, 0xffffff, 0.55], [2.2, 0x7fd8ff, 0.3], [4.6, 0xff7ae0, 0.12]].forEach(([r, col, op])=>{
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 600, 24, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      m.position.y = 300; m.userData.op = op; g.add(m);
+    });
+    g.position.set(x, y, z); S.scene.add(g);
+    M.landBeam = { g, t0: M.t };
+  }
+  function updateLandBeam(){
+    const M = S.M, b = M.landBeam, k = (M.t - b.t0) / 12;
+    if(k >= 1 || !M.me.alive){ S.scene.remove(b.g); disposeTree(b.g); M.landBeam = null; return; }
+    b.g.children.forEach(m=> m.material.opacity = m.userData.op * (1 - k * k));
+  }
+
+  // ------------------------------------------------------------------ ADMIN tools (admins only, Solo matches only — online stays fair)
+  function isAdmin(){ return typeof Admin !== 'undefined' && !!Admin.isAdmin; }
+  function adminOK(){ return isAdmin() && !!(S && S.M && !S.M.net); }
+  function toggleAdmin(on, noLock){
+    if(!S || S.mode !== 'match' || !isAdmin()) return;
+    S.adminOn = on;
+    const el = $('#tbAdmin', S.el);
+    el.hidden = !on;
+    if(on){
+      $('#tbPause', S.el).hidden = true;
+      if(!S.M.net){ S.paused = true; Audio.pause(true); }
+      S.mouse.l = S.mouse.r = false; S.keys = {};
+      if(document.pointerLockElement) document.exitPointerLock();
+      renderAdmin();
+    } else {
+      if(!S.M.net){ S.paused = false; Audio.pause(false); }
+      if(!S.touch && !noLock) try{ S.canvas.requestPointerLock(); }catch(e){}
+    }
+  }
+  function renderAdmin(note){
+    const el = $('#tbAdmin', S.el), M = S.M, solo = !M.net;
+    const r = S.adminRar == null ? 5 : S.adminRar;
+    const guns = Object.keys(I.WEAPONS).map(w=> `<button data-g="${w}" title="${esc(I.WEAPONS[w].name)}" style="--c:${I.RAR[r].color}"><img src="${I.icon(w)}" alt=""><span>${esc(I.WEAPONS[w].name)}</span></button>`).join('');
+    el.innerHTML = `<div class="tb-apanel">
+      <div class="hd"><b>🛡️ ADMIN TOOLS</b><button data-ad="close">✕</button></div>
+      ${solo ? '' : '<div class="off">Admin tools only work in <b>Solo</b> matches, so online matches stay fair for everyone.</div>'}
+      <div class="sec"><span>WEAPONS</span><div class="rar">${I.RAR.map((x, n)=> `<button data-r="${n}" class="${n === r ? 'on' : ''}" style="--c:${x.color}">${x.name}</button>`).join('')}</div><div class="guns">${guns}</div></div>
+      <div class="sec"><span>ITEMS</span><div class="row"><button data-ad="heal">✚ Full health + shield</button><button data-ad="items">💊 Med kits + shields</button><button data-ad="mats">🧱 999 materials</button><button data-ad="ammo">🎒 Max ammo</button></div></div>
+      <div class="sec"><span>POWERS</span><div class="row"><button data-ad="god" class="${S.god ? 'on' : ''}">🛡️ God mode <i>${S.god ? 'ON' : 'OFF'}</i></button><button data-ad="inf" class="${S.infAmmo ? 'on' : ''}">♾️ Infinite ammo <i>${S.infAmmo ? 'ON' : 'OFF'}</i></button><button data-ad="storm">🌀 Skip storm phase</button><button data-ad="royale">👑 Get Ultimate Royale pass</button><button data-ad="win" class="win">🏆 Win now</button></div></div>
+      <div class="sec"><span>TELEPORT</span><div class="row">${W.COUNTRIES.map(c=> `<button data-tp="${c.id}">${c.flag} ${esc(c.name)}</button>`).join('')}</div></div>
+      <div class="ft">${note ? esc(note) : 'P or Esc to close · admin matches don\'t pay Thunder+ tokens'}</div></div>`;
+    el.classList.toggle('locked', !solo);
+    $$('button', el).forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); adminAction(b.dataset); }));
+  }
+  function adminAction(d){
+    const M = S.M, me = M.me;
+    Audio.ui();
+    if(d.ad === 'close'){ toggleAdmin(false); return; }
+    if(d.r != null){ S.adminRar = +d.r; renderAdmin(); return; }
+    if(!adminOK()) return;
+    M.adminUsed = true;
+    let note = '';
+    if(d.g){
+      const w = d.g, def = I.WEAPONS[w], r = S.adminRar == null ? 5 : S.adminRar, it = { kind: 'weapon', w, r, mag: def.mag };
+      if(give(me, it)){ const n = me.sel > 0 ? me.sel - 1 : 0; me.slots[n] = Object.assign({}, it); }
+      me.ammo[def.ammo] = I.AMMO[def.ammo].max;
+      const n = me.slots.findIndex(s=> s && s.kind === 'weapon' && s.w === w && s.r === r); if(n >= 0) select(me, n + 1);
+      note = `Got: ${I.RAR[r].name} ${def.name}`;
+    }
+    else if(d.ad === 'heal'){ me.hp = 100; me.sh = 100; note = 'Full health and shield'; }
+    else if(d.ad === 'items'){ give(me, { kind: 'cons', c: 'medkit', n: 3 }); give(me, { kind: 'cons', c: 'big', n: 3 }); note = 'Med kits and shields'; }
+    else if(d.ad === 'mats'){ Object.keys(me.mats).forEach(k=> me.mats[k] = MAT_MAX); note = '999 wood, brick and metal'; }
+    else if(d.ad === 'ammo'){ Object.keys(me.ammo).forEach(k=> me.ammo[k] = I.AMMO[k].max); note = 'All ammo full'; }
+    else if(d.ad === 'god'){ S.god = !S.god; note = 'God mode ' + (S.god ? 'on' : 'off'); }
+    else if(d.ad === 'inf'){ S.infAmmo = !S.infAmmo; note = 'Infinite ammo ' + (S.infAmmo ? 'on' : 'off'); }
+    else if(d.ad === 'storm'){ note = skipStorm(); }
+    else if(d.ad === 'royale'){ const a = royalePasses(); a.push({ slots: me.slots.map(it=> it ? Object.assign({}, it) : null), ammo: Object.assign({}, me.ammo), mats: Object.assign({}, me.mats), sh: Math.round(me.sh), kills: 0, at: Date.now() }); saveRoyale(a); note = 'Ultimate Royale pass added (with what you have now)'; }
+    else if(d.ad === 'win'){
+      toggleAdmin(false, true);
+      if(me.state !== 'ground') teleport(W.COUNTRIES[0]);
+      M.chars.forEach(c=>{ if(c !== me && c.alive) eliminate(c, null, 'admin'); });
+      return;
+    }
+    else if(d.tp){ const c = W.COUNTRIES.find(x=> x.id === d.tp); if(c){ teleport(c); note = 'Teleported to ' + c.flag + ' ' + c.name; } }
+    hotbarDirty(); updateHud(0, true);
+    renderAdmin(note);
+  }
+  function teleport(c){
+    const me = S.M.me;
+    let x = c.cx + 12, z = c.cz + 12;
+    for(let n = 0; n < 60; n++){ const a = n * 2.4, d = 14 + n * 2; const tx = c.cx + Math.cos(a) * d, tz = c.cz + Math.sin(a) * d; if(W.onLand(tx, tz) && W.countryAt(tx, tz) === c && W.height(tx, tz) > W.SEA + 0.5){ x = tx; z = tz; break; } }
+    if(me.met){ S.scene.remove(me.met); disposeTree(me.met); me.met = null; }
+    me.glider.visible = false; me.vel.set(0, 0, 0); me.meteorAt = 1e9;
+    dropNow(me, new V3(x, 0, z));
+    me.pos.y = groundY(x, z, W.height(x, z) + 60) + 0.05;
+    S.country = null;
+    const b = $('#tbBus', S.el); if(b) b.hidden = true;
+  }
+  function skipStorm(){
+    const M = S.M, st = M.storm, next = PHASES[st.idx + 1];
+    if(!next) return 'Already the final circle';
+    if(!st.next) st.next = Object.assign({ r: next.r }, pickNextCenter(st, next.r));
+    st.cx = st.next.cx; st.cz = st.next.cz; st.r = st.next.r; st.dmg = next.dmg;
+    st.idx++; st.shrinking = false; st.next = null;
+    return 'Storm moved on to phase ' + (st.idx + 1);
+  }
+
   function showResults(won){
     const M = S.M, me = M.me;
     S.mode = 'over';
     if(document.pointerLockElement) document.exitPointerLock();
     const place = won ? 1 : me.place || M.alive + 1;
-    const best = +ls.get('tb_best', '0'); if(!best || place < best) ls.set('tb_best', place);
-    if(won) ls.set('tb_wins', +ls.get('tb_wins', '0') + 1);
-    ls.set('tb_kills', +ls.get('tb_kills', '0') + M.kills);
+    recordStats(won);
     const el = $('#tbResults', S.el);
     el.hidden = false;
     el.innerHTML = `<div class="tb-res ${won ? 'win' : ''}">
@@ -2495,8 +2709,20 @@
     let metN = null;
     const ok = ()=> !!ac && ac.state !== 'closed' && !(S && S.silent);
     A.ui = ()=>{ if(!ok()) return; const t = ac.currentTime; tone(t, 880, 1320, 0.08, 'triangle', 0.15, master); };
+    // the winner's cutscene: a rising shimmer, a chord, whooshes, and a boom through the portal
+    A.cine = (shot)=>{
+      if(!ok()) return; const t = ac.currentTime, d = master;
+      if(shot === 'beam'){ tone(t, 220, 880, 2.3, 'triangle', 0.16, d, 0.7); tone(t, 330, 1320, 2.3, 'sine', 0.1, d, 0.7); noise(t, 2.3, 'highpass', 2500, 1, 0.12, d, 0.9); }
+      else if(shot === 'hero'){ [523, 659, 784, 1047].forEach((f, n)=> tone(t + n * 0.06, f, f, 2.4, 'sine', 0.11, d, 0.05)); noise(t, 0.5, 'highpass', 5000, 1, 0.16, d, 0.01); }
+      else if(shot === 'comet'){ const f = noise(t, 2.3, 'bandpass', 300, 1.2, 0.5, d, 0.3); f.frequency.exponentialRampToValueAtTime(3200, t + 2.2); tone(t, 60, 40, 2.3, 'sawtooth', 0.07, d, 0.4); }
+      else if(shot === 'tunnel'){ noise(t, 4.2, 'lowpass', 420, 0.7, 0.32, d, 0.5); [392, 494, 587, 784].forEach((f, n)=> tone(t + n * 0.9, f, f * 1.5, 1.6, 'triangle', 0.07, d, 0.2)); }
+      else if(shot === 'portal'){ const f = noise(t, 2.6, 'bandpass', 200, 1, 0.5, d, 1.5); f.frequency.exponentialRampToValueAtTime(5000, t + 2.5); [262, 330, 392, 523, 659].forEach((f2)=> tone(t + 1.6, f2, f2, 1.4, 'sine', 0.09, d, 0.3)); tone(t + 2.0, 110, 30, 1.2, 'sine', 0.8, d); noise(t + 2.0, 1.0, 'lowpass', 900, 0.5, 0.6, d); }
+    };
+    const SOUND = { burst: 'ar', lmg: 'ar', minigun: 'smg', tac: 'pump', hunting: 'sniper', dmr: 'sniper', revolver: 'pistol', grenade: 'grenade' };
     A.shot = (w, pos, mine)=>{
       if(!ok()) return; const v = mine ? 1 : near(pos) * 0.8; if(v < 0.01) return;
+      if(w === 'grenade'){ const t = ac.currentTime, d = out(v, mine ? null : pos); tone(t, 140, 60, 0.18, 'sine', 0.8, d); noise(t, 0.12, 'lowpass', 600, 1, 0.6, d); return; }
+      w = SOUND[w] || w;
       const t = ac.currentTime, d = out(v, mine ? null : pos);
       if(w === 'ar'){ noise(t, 0.12, 'bandpass', 1500, 0.7, 0.9, d); tone(t, 140, 55, 0.09, 'sine', 0.7, d); noise(t, 0.35, 'lowpass', 700, 0.5, 0.18, d, 0.01); }
       else if(w === 'smg'){ noise(t, 0.06, 'bandpass', 2200, 0.8, 0.7, d); tone(t, 180, 80, 0.05, 'sine', 0.4, d); }
@@ -2596,5 +2822,8 @@
   TB._net = ()=> S && S.net;
   TB._assist = (aa, as)=>{ if(S){ S.autoAim = !!aa; S.autoShoot = !!as; renderPlusChip(); } };
   TB._royalePasses = ()=> royalePasses();
+  TB._cine = ()=> S && S.cine;
+  TB._admin = (d)=>{ if(d) adminAction(d); else toggleAdmin(!S.adminOn); };
+  TB._s = TB._s || (()=> S);
   TB._addRoyale = (pass)=>{ const a = royalePasses(); a.push(pass); saveRoyale(a); if(S && S.mode === 'lobby') refreshLobby(); };
 })();

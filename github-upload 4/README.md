@@ -49,6 +49,19 @@
     screen or the lobby) skips ahead into a match that has already been going for a few minutes —
     bots landed, looted and fought, the storm is closing — and drops you in by purple meteor,
     inside the safe zone, with all of it.
+  - **The winner's cutscene** (win an ULTIMATE match) — a beam of light lifts you off the island,
+    a close-up of you inside rings of light, you streak through space as a comet and tumble down a
+    tunnel of light (**#1 ULTIMATE ROYALE · STREAK n**), then dive into a swirling ∞ portal — a
+    flash of white — and crash straight into the **Ultimate Showdown**: a match already going,
+    with all your loot, a pillar of light marking where you'll land. *Continue run* (Enter) goes
+    on; *End run* (Esc) shows the results and keeps your Ultimate Royale pass for later. Your
+    streak (wins in a row) is kept on your device and resets when you're eliminated. All drawn
+    with three.js in `tb-cine.js`.
+  - **Weapons** — Assault Rifle, Burst Rifle (3-round bursts), SMG, Light Machine Gun (100-round
+    mag), Minigun (spins up the longer you hold it), Pump and Tactical Shotguns, Pistol, Revolver,
+    Hunting Rifle (no scope), Marksman Rifle and Sniper Rifle (scoped), Rocket Launcher and
+    Grenade Launcher (grenades fly in an arc, bounce, and go off after 1.6 s or when they hit
+    someone). Each comes in its own rarities, and the bots know which one suits the distance.
   - **Online** (the Solo / 🌐 Online switch in the lobby) — play with real people. Matchmaking
     puts everyone who presses *Play Online* into the same match; it starts after 30 seconds, when
     it's full (24), or when the host taps *Start now*. Pick **No bots** for real players only (the
@@ -532,6 +545,14 @@ kicking people, taking down pictures and UGC, running the Storm event — only e
 characters) as an environment variable on your host (Railway → your service → Variables).
 Without it, nobody can become admin. Change it any time you think it may have leaked.
 
+**Admin accounts:** set **`ADMIN_USERS`** to a comma-separated list of usernames (Railway →
+Variables) and logging in to one of those accounts makes you admin straight away — no password.
+If `ADMIN_USERS` isn't set, the `UNLIMITED_TOKENS` accounts are the admins. In Thunder Battle an
+admin gets **admin tools** (P, the 🛡️ ADMIN chip, or the pause menu): any weapon at any rarity,
+heal + shield, items, 999 materials, max ammo, god mode, infinite ammo, skip a storm phase, an
+Ultimate Royale pass, teleport to any country, and *Win now*. They only work in **Solo** matches
+(online stays fair), and a match where they were used doesn't pay Thunder+ tokens.
+
 ## Data
 
 Everything the server keeps lives in `data/` (created automatically): published worlds
@@ -563,7 +584,8 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
   calls (`connect.js/css`), NeoNitro — the game (`race.js/css`) and its circuit, city and
   picture effects (`race-world.js`) — Thunder Battle: the game (`tb.js/css`; online matches are
   run by `tbmatch.js` on the server), the island
-  (`tb-world.js`), the Ultimate island's realistic look and the meteors (`tb-real.js`), building + physics (`tb-build.js`), weapons and loot (`tb-items.js`) and the
+  (`tb-world.js`), the Ultimate island's realistic look and the meteors (`tb-real.js`), the
+  winner's cutscene (`tb-cine.js`), building + physics (`tb-build.js`), weapons and loot (`tb-items.js`) and the
   bots (`tb-bots.js`) — the start screen (`start.js/css`) and VR for the Meta Quest browser
   (`vr.js`).
 - `public/race/cars/` — the NeoNitro cars (`.glb`, compressed with meshopt; the decoder is

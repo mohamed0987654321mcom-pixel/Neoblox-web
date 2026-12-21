@@ -12,7 +12,7 @@
   const clamp = (v, a, b)=> v < a ? a : v > b ? b : v;
   const lerp = (a, b, t)=> a + (b - a) * t;
   const angDiff = (a, b)=>{ let d = a - b; while(d > Math.PI) d -= 2 * Math.PI; while(d < -Math.PI) d += 2 * Math.PI; return d; };
-  const WPREF = { ar: 5, pump: 4.5, smg: 4, sniper: 3, pistol: 2, rocket: 3.5 };
+  const WPREF = { ar: 5, pump: 4.5, smg: 4, sniper: 3, pistol: 2, rocket: 3.5, burst: 4.8, lmg: 4.6, minigun: 4.4, tac: 4.4, hunting: 3.1, dmr: 3.6, revolver: 2.8, grenade: 3.2 };
   const score = (it)=> it && it.kind === 'weapon' ? WPREF[it.w] + it.r * 0.8 : -1;
 
   // how tough the bots are (picked in the lobby): how good they are, how well they aim, how fast
@@ -64,10 +64,11 @@
       const def = I.WEAPONS[it.w];
       if(it.mag <= 0 && b.ammo[def.ammo] <= 0) return;
       let s = score(it);
-      if(it.w === 'pump') s += dist < 12 ? 4 : -3;
-      if(it.w === 'sniper') s += dist > 45 ? 3 : -2.5;
-      if(it.w === 'smg') s += dist < 18 ? 1 : -1;
-      if(it.w === 'rocket') s += dist > 10 && dist < 60 ? 1 : -4;
+      // shotguns up close, scoped and hunting rifles far away, sprayers in between, explosives not too near
+      if(def.pellets) s += dist < 12 ? 4 : -3;
+      if(def.scope || it.w === 'hunting') s += dist > 45 ? 3 : -2.5;
+      if(it.w === 'smg' || it.w === 'minigun') s += dist < 18 ? 1 : -1;
+      if(def.projectile) s += dist > 10 && dist < 60 ? 1 : -4;
       if(s > bs){ bs = s; best = n; }
     });
     return best;

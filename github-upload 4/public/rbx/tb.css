@@ -346,3 +346,54 @@ body.tb-on #partyDock, body.tb-on #musicDock, body.tb-on #tokenDock, body.tb-on 
 .tb-world i{ font-style:normal; font-weight:800; font-size:12.5px; color:#e6e9f7; white-space:nowrap; }
 .tb-msg.country b{ font-size:40px; letter-spacing:.06em; color:#ffe27a; }
 @media (max-height:520px){ .tb-world{ display:none; } }
+
+/* ---------------------------------------------------------------- admin */
+.tb-admintag{ margin-left:auto; margin-right:10px; padding:6px 12px; border-radius:999px; background:linear-gradient(135deg,#ff4f7a,#a33bff); font-weight:900; font-size:13px; letter-spacing:.06em; box-shadow:0 4px 16px rgba(255,79,122,.35); }
+.tb-adminchip{ position:absolute; top:12px; left:50%; transform:translateX(-50%); border:none; border-radius:999px; padding:5px 12px; font-weight:900; font-size:12px; letter-spacing:.05em; color:#fff; background:linear-gradient(135deg,#ff4f7a,#a33bff); pointer-events:auto; cursor:pointer; }
+.tb-adminchip small{ opacity:.7; margin-left:4px; padding:1px 5px; border-radius:4px; background:rgba(0,0,0,.25); }
+.tb-admin{ position:absolute; inset:0; background:rgba(5,8,20,.72); display:flex; align-items:center; justify-content:center; z-index:30; }
+.tb-apanel{ width:min(720px, 94vw); max-height:90vh; overflow:auto; background:#141830; border:1px solid rgba(255,90,140,.35); border-radius:18px; padding:16px 18px; display:flex; flex-direction:column; gap:12px; box-shadow:0 20px 60px rgba(0,0,0,.5); }
+.tb-apanel .hd{ display:flex; align-items:center; justify-content:space-between; }
+.tb-apanel .hd b{ font-size:20px; font-weight:900; font-style:italic; letter-spacing:.05em; }
+.tb-apanel .hd button{ border:none; background:rgba(255,255,255,.1); color:#fff; width:34px; height:34px; border-radius:10px; font-size:16px; cursor:pointer; }
+.tb-apanel .off{ padding:10px 12px; border-radius:10px; background:rgba(255,180,40,.14); color:#ffd27a; font-weight:700; font-size:14px; }
+.tb-apanel .sec > span{ display:block; font-size:11px; font-weight:900; letter-spacing:.12em; color:#8f97b8; margin-bottom:6px; }
+.tb-apanel .rar{ display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+.tb-apanel .rar button{ border:2px solid transparent; border-radius:8px; padding:5px 10px; font-weight:900; font-size:12px; color:#111; background:var(--c); opacity:.55; cursor:pointer; }
+.tb-apanel .rar button.on{ opacity:1; border-color:#fff; }
+.tb-apanel .guns{ display:grid; grid-template-columns:repeat(auto-fill, minmax(96px, 1fr)); gap:6px; }
+.tb-apanel .guns button{ display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 4px; border-radius:10px; border:2px solid var(--c); background:rgba(255,255,255,.05); color:#fff; font-weight:800; font-size:11px; cursor:pointer; }
+.tb-apanel .guns button:hover{ background:rgba(255,255,255,.14); }
+.tb-apanel .guns img{ width:56px; height:56px; object-fit:contain; }
+.tb-apanel .row{ display:flex; flex-wrap:wrap; gap:6px; }
+.tb-apanel .row button{ border:none; border-radius:10px; padding:9px 12px; font-weight:900; font-size:13px; background:rgba(255,255,255,.1); color:#fff; cursor:pointer; }
+.tb-apanel .row button:hover{ background:rgba(255,255,255,.18); }
+.tb-apanel .row button.on{ background:#3fd27a; color:#06240f; }
+.tb-apanel .row button i{ font-style:normal; opacity:.75; margin-left:4px; }
+.tb-apanel .row button.win{ background:linear-gradient(135deg,#ffd23f,#ff9f1c); color:#241400; }
+.tb-apanel .ft{ font-size:12px; color:#9aa3c7; font-weight:700; }
+.tb-admin.locked .guns, .tb-admin.locked .row{ opacity:.35; pointer-events:none; }
+
+/* ---------------------------------------------------------------- the winner's cutscene */
+.tb-cine{ position:absolute; inset:0; z-index:40; pointer-events:none; font-family:"Nunito Sans", system-ui, sans-serif; }
+.tb-cine .bar{ position:absolute; left:0; right:0; height:0; background:#000; transition:height .6s ease; }
+.tb-cine .bar.t{ top:0; } .tb-cine .bar.b{ bottom:0; }
+.tb-cine.on .bar{ height:7vh; }
+.tb-cine.fade .bar{ height:0; }
+.tb-cine .logo{ position:absolute; left:4vw; top:calc(7vh + 18px); display:flex; align-items:center; gap:10px; animation:tbCineIn .5s cubic-bezier(.2,1.4,.4,1) both; }
+.tb-cine .logo b{ font-size:min(13vw, 92px); font-weight:900; font-style:italic; line-height:.9; color:#fff; text-shadow:0 0 18px rgba(130,200,255,.9), 0 0 40px rgba(255,90,210,.6), 4px 4px 0 #6a2bff; }
+.tb-cine .logo span{ font-size:min(4.2vw, 28px); font-weight:900; font-style:italic; line-height:1; letter-spacing:.04em; color:#fff; text-shadow:0 0 12px rgba(255,120,220,.8), 2px 2px 0 #2a7bff; }
+.tb-cine .streak{ position:absolute; right:4vw; top:calc(7vh + 24px); padding:8px 16px; border-radius:12px; background:linear-gradient(135deg, rgba(255,80,200,.9), rgba(70,150,255,.9)); color:#fff; font-weight:900; font-style:italic; font-size:min(4vw, 22px); letter-spacing:.06em; box-shadow:0 0 24px rgba(255,90,210,.6); animation:tbCineIn .5s .15s cubic-bezier(.2,1.4,.4,1) both; }
+.tb-cine .streak b{ font-size:1.5em; margin-left:6px; }
+.tb-cine .choice{ position:absolute; left:50%; bottom:calc(7vh + 22px); transform:translateX(-50%); width:min(560px, 92vw); text-align:center; pointer-events:auto; animation:tbCineUp .45s ease both; }
+.tb-cine .choice p{ margin:0 0 10px; color:#e8ecff; font-weight:800; font-size:15px; text-shadow:0 2px 8px #000; }
+.tb-cine .choice .row{ display:flex; gap:10px; justify-content:center; }
+.tb-cine .choice button{ border:none; border-radius:12px; padding:14px 22px; font-weight:900; font-style:italic; font-size:18px; letter-spacing:.04em; cursor:pointer; }
+.tb-cine .choice .go{ background:linear-gradient(135deg,#ff5fd2,#5fc8ff); color:#fff; box-shadow:0 0 26px rgba(255,95,210,.6); }
+.tb-cine .choice .stop{ background:rgba(255,255,255,.14); color:#fff; backdrop-filter:blur(6px); }
+.tb-cine .choice small{ display:block; margin-top:8px; color:#b9c0e0; font-weight:700; font-size:12px; }
+.tb-cine .white{ position:absolute; inset:0; background:#fff; opacity:0; display:flex; align-items:center; justify-content:center; }
+.tb-cine.fade .white{ transition:opacity .8s ease; }
+.tb-cine .load{ color:#6a5fb0; font-weight:900; font-style:italic; letter-spacing:.08em; font-size:18px; }
+@keyframes tbCineIn{ from{ opacity:0; transform:scale(.6) translateY(-10px); } to{ opacity:1; transform:none; } }
+@keyframes tbCineUp{ from{ opacity:0; transform:translate(-50%, 20px); } to{ opacity:1; transform:translate(-50%, 0); } }

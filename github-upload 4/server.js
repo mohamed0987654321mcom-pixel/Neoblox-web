@@ -756,6 +756,15 @@ wss.on('connection', (ws) => {
         }
         // shop accessories/faces/animation packs show only if this account really owns them (guests own none)
         Object.assign(player.avatar, accounts.ownedCosmetics(authedUser, avatarIn, ugc.kindOf));
+        // an admin account (ADMIN_USERS, see accounts.js) is admin as soon as it's logged in
+        if(authedUser && accounts.isAdminAccount(authedUser)){
+          if(!player.isAdmin){ player.isAdmin = true; player.adminBy = 'account'; broadcastAll({ t:'admin_status', id, name:player.name, isAdmin:true }, id); }
+          send(ws, { t:'admin_ok', auto:true });
+        } else if(player.adminBy === 'account'){
+          player.isAdmin = false; player.adminBy = null;
+          send(ws, { t:'admin_off' });
+          broadcastAll({ t:'admin_status', id, name:player.name, isAdmin:false }, id);
+        }
         broadcastAll({ t:'player_join', id, ck:nc.keyOf(player), name:player.name, avatar:player.avatar, world:player.world, isAdmin:player.isAdmin }, id);
         nc.onHello(player, prevKey);
         break;
