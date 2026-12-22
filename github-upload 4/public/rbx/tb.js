@@ -1,7 +1,8 @@
 // rbx/tb.js — Thunder Battle: a battle royale in the style of the big build-and-shoot games,
 // played as YOUR Neoblox avatar (your uploaded model, skin or box avatar) against 23 bots.
 //
-//  - Lobby: your avatar on a stage, PLAY
+//  - Lobby (the scene is in tb-lobby.js): tabs PLAY · SHOP · LOCKER · PASSES · QUESTS · CAREER, the
+//    mode card + PLAY, your party on the pads beside you, XP, levels and daily quests
 //  - The Thunder Bus flies over the island: jump, skydive, the glider opens by itself
 //  - Land, open chests, pick up floor loot: Assault Rifle, SMG, Pistol, Pump Shotgun, Sniper,
 //    Rocket Launcher in Common / Uncommon / Rare / Epic / Legendary, ammo, Bandages, Med Kits,
@@ -66,10 +67,64 @@
     el.innerHTML = `
       <canvas id="tbCanvas"></canvas>
       <div class="tb-lobby" id="tbLobby">
-        <div class="tb-lobby-top"><div class="tb-logo"><b>THUNDER</b><span>BATTLE</span><em>ULTIMATE</em></div><span class="tb-admintag" id="tbAdminTag" hidden>🛡️ ADMIN</span><button class="tb-btn ghost" id="tbExit">‹ Neoblox</button></div>
-        <div class="tb-lobby-left">
-          <div class="tb-tag">SOLO · BATTLE ROYALE</div>
-          <div class="tb-sub">You + 23 bots · last one standing wins</div>
+        <div class="tl-top">
+          <button class="tl-back" id="tbExit" title="Back to Neoblox" aria-label="Back to Neoblox">‹</button>
+          <kbd class="tl-key">Q</kbd>
+          <nav class="tl-tabs" id="tbTabs"><button data-tab="play">PLAY</button><button data-tab="shop">SHOP</button><button data-tab="locker">LOCKER</button><button data-tab="passes">PASSES<i class="dot"></i></button><button data-tab="quests">QUESTS<i class="dot"></i></button><button data-tab="career">CAREER</button></nav>
+          <kbd class="tl-key">E</kbd>
+          <span class="tl-coins" id="tbCoins"></span>
+          <span class="tl-grow"></span>
+          <span class="tb-admintag" id="tbAdminTag" hidden>🛡️ ADMIN</span>
+          <button class="tl-partybtn" id="tbPartyBtn" title="Party">👥<b id="tbPartyN"></b></button>
+          <button class="tl-me" id="tbMeChip" title="Locker"><i id="tbMeAv"></i><span class="on"></span></button>
+        </div>
+        <div class="tl-play" id="tbPlayPage">
+          <button class="tl-news" id="tbNews"></button>
+          <div class="tl-name" id="tbNameTag"><span class="lv" id="tbNameLv"></span><b id="tbMe"></b><span class="cr" id="tbNameCr" hidden>👑</span></div>
+          <div class="tl-clock" id="tbClock"></div>
+          <div class="tl-slots" id="tbSlots"></div>
+          <div class="tl-mode">
+            <button class="tb-royale" id="tbRoyale" hidden></button>
+            <div class="tl-card">
+              <div class="tb-tag"></div>
+              <button class="tl-opts" id="tbOpts"><span class="ic">⚙</span><b id="tbOptsT"></b><span class="ch">▾</span></button>
+              <button class="tb-play" id="tbPlay">PLAY</button>
+            </div>
+            <div class="tb-onmsg" id="tbOnMsg" hidden></div>
+          </div>
+          <div class="tl-br">
+            <button class="tl-qcard" id="tbQCard"></button>
+            <button class="tl-lv" id="tbLvRing"></button>
+          </div>
+        </div>
+        <div class="tl-page" data-page="shop" hidden><div class="tl-in">
+          <h1>SHOP</h1><p class="tl-lead">Spend your Neoblox tokens on Thunder Battle extras.</p>
+          <div class="tl-shop"><div class="tb-plus" id="tbPlus"></div>
+            <div class="tl-shopside"><div class="tl-tile"><b>🪙 YOUR TOKENS</b><span id="tbShopTok"></span><small>Earn tokens all over Neoblox — and Thunder+ pays more for every win.</small></div>
+            <div class="tl-tile"><b>🏆 WIN REWARDS</b><small>With Thunder+, every win pays 🪙 +${fmtN(PLUS_REWARD)} (up to 20 wins a day, matches of at least 3 minutes). The server checks each win before it pays.</small></div></div></div>
+        </div></div>
+        <div class="tl-page side" data-page="locker" hidden><div class="tl-in">
+          <h1>LOCKER</h1><p class="tl-lead">You play Thunder Battle as your Neoblox avatar.</p>
+          <div class="tl-sec">LOBBY EMOTE <small>press <kbd>B</kbd> in the lobby</small></div>
+          <div class="tl-emotes" id="tbEmotes"></div>
+          <div class="tl-sec">OUTFIT</div>
+          <button class="tl-wide" id="tbOutfit">👕 Change your outfit, skin or avatar</button>
+          <p class="tl-note">Drag your character to turn it round.</p>
+        </div></div>
+        <div class="tl-page" data-page="passes" hidden><div class="tl-in">
+          <h1>PASSES</h1><p class="tl-lead">Win an Ultimate match to earn an Ultimate Royale pass.</p>
+          <div class="tl-passes" id="tbPasses"></div>
+        </div></div>
+        <div class="tl-page" data-page="quests" hidden><div class="tl-in">
+          <h1>DAILY QUESTS</h1><p class="tl-lead" id="tbQReset"></p>
+          <div class="tl-lvbar" id="tbLvBar"></div>
+          <div class="tl-quests" id="tbQuests"></div>
+        </div></div>
+        <div class="tl-page" data-page="career" hidden><div class="tl-in">
+          <h1>CAREER</h1>
+          <div class="tl-career" id="tbCareer"></div>
+          <div class="tb-world" id="tbWorld"></div>
+          <div class="tl-sec">CONTROLS</div>
           <div class="tb-help">
             <div><b>WASD</b> move · <b>Space</b> jump · <b>Shift</b> walk</div>
             <div><b>Click</b> shoot / place · <b>Right click</b> aim</div>
@@ -77,20 +132,19 @@
             <div><b>Q</b> build · <b>Q X C V</b> wall floor ramp roof</div>
             <div><b>1</b> pickaxe · <b>2–6</b> items · <b>Esc</b> menu</div>
           </div>
-          <div class="tb-world" id="tbWorld"></div>
-          <div class="tb-best" id="tbBest"></div>
-          <div class="tb-plus" id="tbPlus"></div>
-        </div>
-        <div class="tb-lobby-right">
-          <div class="tb-me" id="tbMe"></div>
-          <button class="tb-royale" id="tbRoyale" hidden></button>
+        </div></div>
+        <div class="tl-hints" id="tbHints"><button data-h="play"><kbd>Enter</kbd>Play</button><button data-h="emote"><kbd>B</kbd>Emote</button><button data-h="party"><kbd>P</kbd>Party</button><button data-h="back"><kbd>Esc</kbd>Back</button></div>
+        <div class="tl-toast" id="tbToast" hidden></div>
+        <div class="tl-pop" id="tbModePop" hidden><div class="tl-popin">
+          <div class="hd"><b>CHOOSE A MODE</b><button class="x" data-x aria-label="Close">✕</button></div>
+          <div class="tb-seg tb-mode tl-modes" id="tbModeSel"><button data-m="solo"><i>👤</i><b>SOLO</b><small>You + 23 bots</small></button><button data-m="online"><i>🌐</i><b>ONLINE</b><small>Real players (+ bots if you like)</small></button></div>
+          <div class="tb-sub"></div>
           <label class="tb-ult"><input type="checkbox" id="tbUlt"><span class="sw"><i></i></span><span class="tx"><b>THUNDER BATTLE ULTIMATE</b><small>Drop in by purple meteor · ultra-realistic island</small></span></label>
           <div class="tb-seg tb-botlv" id="tbBotLv"><span>BOTS</span><button data-b="none" class="onlyon">🚫 None</button><button data-b="easy">😴 Easy</button><button data-b="normal">🙂 Normal</button><button data-b="hard">😤 Hard</button><button data-b="insane">💀 Insane</button></div>
-          <div class="tb-seg tb-mode" id="tbModeSel"><button data-m="solo">👤 SOLO</button><button data-m="online">🌐 ONLINE <small>real players + bots</small></button></div>
-          <div class="tb-onmsg" id="tbOnMsg" hidden></div>
-          <button class="tb-play" id="tbPlay">PLAY</button>
           <div class="tb-gfx"><span>Graphics</span><button data-gfx="high">High</button><button data-gfx="low">Fast</button></div>
-        </div>
+          <button class="tb-play small" data-x>DONE</button>
+        </div></div>
+        <div class="tl-pop" id="tbPartyPop" hidden><div class="tl-popin" id="tbPartyIn"></div></div>
       </div>
       <div class="tb-wait" id="tbWait" hidden></div>
       <div class="tb-loading" id="tbLoading" hidden><div class="tb-spin"></div><div id="tbLoadingText">Finding a match…</div></div>
@@ -199,6 +253,8 @@
     netLeave();
     window.removeEventListener('resize', resize);
     removeInput();
+    window.removeEventListener('pointermove', S.onDrag); window.removeEventListener('pointerup', S.onDragEnd);
+    document.body.classList.remove('tb-outfit'); clearTimeout(S.toastT);
     Audio.stop();
     disposeMatch(); disposeLobby();
     if(S.post) S.post.dispose();
@@ -334,11 +390,16 @@
     return g;
   }
 
-  // ------------------------------------------------------------------ lobby: your avatar on a stage
+  // ------------------------------------------------------------------ lobby: the menu (PLAY · SHOP · LOCKER · PASSES · QUESTS · CAREER)
+  const TABS = ['play', 'shop', 'locker', 'passes', 'quests', 'career'];
+  const EMOTES = [['wave', '👋', 'Wave'], ['dance', '💃', 'Dance'], ['cheer', '🙌', 'Cheer'], ['spin', '🌀', 'Spin']];
+  const PG = ()=> TB.Progress;
   function wireLobby(){
     const el = S.el;
+    S.tab = 'play'; S.newsI = 0; S.newsT = 0; S.emoteKind = ls.get('tb_emote', 'dance'); if(!EMOTES.some(e=> e[0] === S.emoteKind)) S.emoteKind = 'dance';
     $('#tbExit', el).addEventListener('click', ()=> TB.close());
-    $('#tbPlay', el).addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); if(S.online) goOnline(); else startMatch({}); });
+    $('#tbPlay', el).addEventListener('click', ()=> playNow());
+    $$('#tbTabs [data-tab]', el).forEach(b=> b.addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); setTab(b.dataset.tab); }));
     $$('#tbBotLv [data-b]', el).forEach(b=> b.addEventListener('click', ()=>{
       const v = b.dataset.b;
       if(S.online){ S.netBots = v; ls.set('tb_bots_online', v); }
@@ -346,9 +407,24 @@
       Audio.resume(); Audio.ui(); refreshLobby();
     }));
     $$('#tbModeSel [data-m]', el).forEach(b=> b.addEventListener('click', ()=>{ S.online = b.dataset.m === 'online'; ls.set('tb_online', S.online ? '1' : '0'); Audio.resume(); Audio.ui(); $('#tbOnMsg', S.el).hidden = true; refreshLobby(); }));
-    $('#tbUlt', el).addEventListener('change', (e)=>{ S.ult = !!e.target.checked; ls.set('tb_ult', S.ult ? '1' : '0'); Audio.resume(); Audio.ui(); refreshLobby(); });
+    $('#tbUlt', el).addEventListener('change', (e)=> setUlt(!!e.target.checked));
     $('#tbRoyale', el).addEventListener('click', ()=>{ if(!royalePasses().length) return; Audio.resume(); Audio.ui(); continueRun(); });
     $$('[data-gfx]', el).forEach(b=> b.addEventListener('click', ()=>{ ls.set('tb_gfx', b.dataset.gfx); S.gfx = b.dataset.gfx; refreshLobby(); applyGfx(); }));
+    $('#tbOpts', el).addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); openPop('mode'); });
+    $$('.tl-pop', el).forEach(p=> p.addEventListener('click', (e)=>{ if(e.target === p || e.target.closest('[data-x]')) closePop(); }));
+    $('#tbPartyBtn', el).addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); openPop('party'); });
+    $('#tbMeChip', el).addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); setTab('locker'); });
+    $('#tbLvRing', el).addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); setTab('career'); });
+    $('#tbQCard', el).addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); setTab('quests'); });
+    $('#tbNews', el).addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); newsAction(); });
+    $('#tbOutfit', el).addEventListener('click', ()=> openOutfit());
+    $('#tbSlots', el).addEventListener('click', (e)=>{ if(e.target.closest('[data-slot]')){ Audio.resume(); Audio.ui(); openPop('party'); } });
+    $$('#tbHints [data-h]', el).forEach(b=> b.addEventListener('click', ()=> hint(b.dataset.h)));
+    // drag your character round (on the scene, not on the menu)
+    let drag = null;
+    S.canvas.addEventListener('pointerdown', (e)=>{ if(S.mode === 'lobby' && (S.tab === 'play' || S.tab === 'locker')) drag = { x: e.clientX, id: e.pointerId }; });
+    window.addEventListener('pointermove', S.onDrag = (e)=>{ if(drag && S && S.lobby && e.pointerId === drag.id){ S.lobby.spin(e.clientX - drag.x); drag.x = e.clientX; } });
+    window.addEventListener('pointerup', S.onDragEnd = ()=>{ drag = null; });
     $$('#tbPause [data-a]', el).forEach(b=> b.addEventListener('click', ()=> pauseAction(b.dataset.a)));
     $('#tbAdminChip', el).addEventListener('click', (e)=>{ e.stopPropagation(); toggleAdmin(true); });
     const sens = $('#tbSens', el), vol = $('#tbVol', el);
@@ -356,6 +432,13 @@
     sens.addEventListener('input', ()=>{ S.sens = +sens.value; ls.set('tb_sens', S.sens); });
     vol.addEventListener('input', ()=>{ S.vol = +vol.value; ls.set('tb_vol', S.vol); Audio.volume(); });
     $('#tbMap', el).addEventListener('click', ()=> toggleMap(false));
+    // your party (the Neoblox party): who's on the pads next to you; invites
+    if(!TB._partyHooked && typeof netOn === 'function'){
+      TB._partyHooked = true;
+      netOn('party', ()=>{ if(S && S.mode === 'lobby'){ refreshLobby(); if(S.pop === 'party') renderPartyPop(); } });
+      netOn('party_error', (reason, code)=>{ if(S) toast(reason === 'not_found' ? 'No party found for ' + (code || 'that code') : 'Party error'); });
+      netOn('party_invited', (msg)=>{ if(S) toast(`<b>${esc(msg.name || 'Someone')}</b> invited you to their party`, { label: 'JOIN', fn: ()=> netSend({ t: 'party_join', code: msg.code }) }); });
+    }
   }
   function applyGfx(){
     S.renderer.shadowMap.enabled = S.gfx === 'high';
@@ -363,31 +446,246 @@
     resize();
     if(S.sun){ S.sun.castShadow = S.gfx === 'high'; }
     S.scene && S.scene.traverse(o=>{ if(o.material) o.material.needsUpdate = true; });
+    S.lobby && S.lobby.scene.traverse(o=>{ if(o.material) o.material.needsUpdate = true; });
+  }
+  function playNow(){ Audio.resume(); Audio.ui(); closePop(); if(S.online) goOnline(); else startMatch({}); }
+  function setUlt(on){ S.ult = !!on; ls.set('tb_ult', S.ult ? '1' : '0'); Audio.resume(); Audio.ui(); refreshLobby(); }
+  function setTab(tab){
+    if(!S || TABS.indexOf(tab) < 0) return;
+    S.tab = tab;
+    $$('#tbTabs [data-tab]', S.el).forEach(b=> b.classList.toggle('on', b.dataset.tab === tab));
+    $('#tbPlayPage', S.el).hidden = tab !== 'play';
+    $$('.tl-page', S.el).forEach(p=> p.hidden = p.dataset.page !== tab);
+    S.el.classList.toggle('tl-paged', tab !== 'play' && tab !== 'locker');
+    closePop();
+    refreshLobby();
+  }
+  function renderTab(){
+    const t = S.tab;
+    if(t === 'shop'){ const u = acct(); $('#tbShopTok', S.el).textContent = u ? (u.unlimited ? '∞ unlimited' : '🪙 ' + fmtN(u.tokens || 0)) : 'Log in to use your tokens'; }
+    else if(t === 'locker') renderLocker();
+    else if(t === 'passes') renderPasses();
+    else if(t === 'quests') renderQuests();
+    else if(t === 'career') renderCareer();
+  }
+  function openPop(which){
+    closePop();
+    const p = $(which === 'party' ? '#tbPartyPop' : '#tbModePop', S.el);
+    p.hidden = false; S.pop = which;
+    if(which === 'party') renderPartyPop();
+  }
+  function closePop(){ if(!S) return; $$('.tl-pop', S.el).forEach(p=> p.hidden = true); S.pop = null; }
+  function hint(h){
+    Audio.resume(); Audio.ui();
+    if(h === 'play') playNow();
+    else if(h === 'emote') emote();
+    else if(h === 'party') openPop('party');
+    else if(h === 'back') back();
+  }
+  function back(){ if(S.pop) closePop(); else if(S.tab !== 'play') setTab('play'); else TB.close(); }
+  // the lobby's own keys: Q / E switch tabs, Enter plays, B emotes, P party, Esc goes back
+  function lobbyKey(e){
+    if(S.outfit) return;
+    if(e.code === 'Escape'){ back(); return; }
+    if(S.pop){ if(e.code === 'Enter' && S.pop === 'mode') closePop(); return; }
+    const i = TABS.indexOf(S.tab);
+    if(e.code === 'KeyQ'){ Audio.ui(); setTab(TABS[(i + TABS.length - 1) % TABS.length]); }
+    else if(e.code === 'KeyE'){ Audio.ui(); setTab(TABS[(i + 1) % TABS.length]); }
+    else if(e.code === 'Enter' && S.tab === 'play') playNow();
+    else if(e.code === 'KeyB') emote();
+    else if(e.code === 'KeyP') openPop('party');
+  }
+  function emote(kind){
+    kind = kind || S.emoteKind;
+    if(S.emote && S.emote.type === kind && !arguments.length){ S.emote = null; return; }
+    S.emote = { type: kind, startedAt: S.lobby ? S.lobby.t : 0 };
+  }
+  function toast(html, act){
+    if(!S) return;
+    const el = $('#tbToast', S.el);
+    el.innerHTML = `<span>${html}</span>${act ? `<button>${esc(act.label)}</button>` : ''}`;
+    el.hidden = false; el.classList.remove('in'); void el.offsetWidth; el.classList.add('in');
+    if(act) $('button', el).addEventListener('click', ()=>{ el.hidden = true; act.fn(); });
+    clearTimeout(S.toastT); S.toastT = setTimeout(()=>{ if(S) el.hidden = true; }, act ? 9000 : 3500);
   }
   function refreshLobby(){
-    $$('[data-gfx]', S.el).forEach(b=> b.classList.toggle('on', b.dataset.gfx === S.gfx));
-    $('#tbAdminTag', S.el).hidden = !isAdmin();
-    const best = +ls.get('tb_best', '0'), wins = +ls.get('tb_wins', '0'), kills = +ls.get('tb_kills', '0');
-    $('#tbBest', S.el).innerHTML = `<span>🏆 Wins <b>${wins}</b></span><span>🎯 Eliminations <b>${kills}</b></span><span>⭐ Best place <b>${best ? '#' + best : '—'}</b></span>`;
-    $('#tbMe', S.el).textContent = (typeof Profile !== 'undefined' && (Session.user ? Session.user.username : Profile.name)) || 'You';
-    S.el.classList.toggle('ult', !!S.ult);
-    const lvNow = S.online ? S.netBots : S.botLevel;
-    $$('#tbBotLv [data-b]', S.el).forEach(b=>{ b.classList.toggle('on', b.dataset.b === lvNow); if(b.dataset.b === 'none') b.hidden = !S.online; });
-    $$('#tbModeSel [data-m]', S.el).forEach(b=> b.classList.toggle('on', (b.dataset.m === 'online') === !!S.online));
-    $('#tbPlay', S.el).textContent = S.online ? 'PLAY ONLINE' : 'PLAY';
-    $('#tbPlay', S.el).classList.toggle('on', !!S.online);
-    $('.tb-sub', S.el).textContent = S.online ? (S.netBots === 'none' ? 'Real players only · no bots · last one standing wins' : 'Real players + bots up to 24 · last one standing wins') : 'You + 23 bots · last one standing wins';
-    $('#tbUlt', S.el).checked = !!S.ult;
-    $('.tb-tag', S.el).textContent = S.ult ? (S.online ? 'ULTIMATE · ONLINE' : 'ULTIMATE · METEOR DROP') : (S.online ? 'ONLINE · BATTLE ROYALE' : 'SOLO · BATTLE ROYALE');
-    renderPlus();
-    $('#tbWorld', S.el).innerHTML = `<b>🌍 WORLD UPDATE ${W.UPDATE}</b><span>${W.COUNTRIES.map(c=> `<i title="${esc(c.name)}">${c.flag} ${esc(c.name)}</i>`).join('')}</span>`;
+    if(!S) return;
+    const el = S.el, u = acct(), pr = PG().level();
+    $$('[data-gfx]', el).forEach(b=> b.classList.toggle('on', b.dataset.gfx === S.gfx));
+    $('#tbAdminTag', el).hidden = !isAdmin();
+    el.classList.toggle('ult', !!S.ult);
+    // the top bar
+    const coins = $('#tbCoins', el); coins.hidden = !u; if(u) coins.innerHTML = `<i>🪙</i>${u.unlimited ? '∞' : fmtN(u.tokens || 0)}`;
+    const name = (typeof Profile !== 'undefined' && (Session.user ? Session.user.username : Profile.name)) || 'You';
+    $('#tbMe', el).textContent = name;
+    $('#tbNameLv', el).textContent = pr.lv;
+    const av = typeof myAvatarProfile === 'function' ? myAvatarProfile() : {};
+    const meAv = $('#tbMeAv', el); meAv.textContent = (name[0] || '?').toUpperCase(); meAv.style.background = av.shirt || '#4dabf7';
+    const party = myParty();
+    $('#tbPartyN', el).textContent = party ? party.members.length : '';
+    $('#tbNameCr', el).hidden = !(party && party.members.length > 1 && party.leader === myNetId());
+    // passes / quests: a dot when there's something new
+    $('#tbTabs [data-tab=passes]', el).classList.toggle('new', royalePasses().length > 0);
+    const qs = PG().quests(), qDone = qs.filter(q=> q.done).length;
+    $('#tbTabs [data-tab=quests]', el).classList.toggle('new', qDone < qs.length && +ls.get('tb_qseen', '0') !== new Date().getDate());
+    // the mode card
+    const lvNow = S.online ? S.netBots : S.botLevel, lvName = lvNow === 'none' ? 'No bots' : ((TB.Bots.LEVELS[lvNow] || TB.Bots.LEVELS.normal).name + ' bots');
+    $('.tb-tag', el).innerHTML = `<small>${S.ult ? '☄️ THUNDER BATTLE ULTIMATE' : '⚡ THUNDER BATTLE'}</small>BATTLE ROYALE`;
+    $('#tbOptsT', el).textContent = (S.online ? 'Online' : 'Solo') + ', ' + lvName;
+    $$('#tbBotLv [data-b]', el).forEach(b=>{ b.classList.toggle('on', b.dataset.b === lvNow); if(b.dataset.b === 'none') b.hidden = !S.online; });
+    $$('#tbModeSel [data-m]', el).forEach(b=> b.classList.toggle('on', (b.dataset.m === 'online') === !!S.online));
+    $('#tbPlay', el).textContent = S.online ? 'PLAY ONLINE' : 'PLAY';
+    $('#tbPlay', el).classList.toggle('on', !!S.online);
+    $('.tb-sub', el).textContent = S.online ? (S.netBots === 'none' ? 'Real players only · no bots · last one standing wins' : 'Real players + bots up to 24 · last one standing wins') : 'You + 23 bots · last one standing wins';
+    $('#tbUlt', el).checked = !!S.ult;
     // Ultimate Royale: a winner's pass to crash into a match that's already going, with the winning loot
-    const passes = royalePasses(), rb = $('#tbRoyale', S.el);
+    const passes = royalePasses(), rb = $('#tbRoyale', el);
     rb.hidden = !passes.length;
     if(passes.length){
       const p = passes[passes.length - 1];
       rb.innerHTML = `<span class="cr">👑</span><span class="tx"><b>ULTIMATE ROYALE${passes.length > 1 ? ' ×' + passes.length : ''}</b><small>Join a match in progress with your winning loot</small></span><span class="loot">${loadoutIcons(p)}</span>`;
     }
+    // bottom right: today's quests and your level
+    const left = PG().resetIn(), hh = Math.floor(left / 3600000), mm = Math.floor(left / 60000) % 60;
+    $('#tbQCard', el).innerHTML = `<b>📜 DAILY QUESTS</b><span><i>${qDone}/${qs.length}</i> done · new in ${hh}h ${mm}m</span>`;
+    const frac = pr.into / pr.need, C2 = 2 * Math.PI * 26;
+    $('#tbLvRing', el).innerHTML = `<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26"/><circle class="p" cx="32" cy="32" r="26" style="stroke-dasharray:${C2};stroke-dashoffset:${C2 * (1 - frac)}"/></svg><span><small>LVL</small><b>${pr.lv}</b></span>`;
+    renderPlus();
+    if(S.lobby){ S.lobby.setUlt(S.ult); }
+    syncParty();
+    renderNews();
+    renderTab();
+  }
+  // ---- the news card (top left): a few things, one after another
+  function newsSlides(){
+    const a = [], qs = PG().quests();
+    if(royalePasses().length) a.push({ k: 'royale', t: 'ULTIMATE ROYALE READY', s: 'Crash into a match in progress with your loot', ic: '👑' });
+    a.push({ k: 'world', t: 'WORLD UPDATE ' + W.UPDATE, s: W.COUNTRIES.map(c=> c.flag).join(' ') + ' · ' + W.COUNTRIES.length + ' islands', ic: '' });
+    a.push({ k: 'ult', t: S.ult ? 'ULTIMATE IS ON' : 'TRY ULTIMATE', s: S.ult ? 'Meteor drop · ultra-realistic island' : 'Tap to drop in by purple meteor', ic: '☄️' });
+    a.push({ k: 'plus', t: plusOwned() ? 'THUNDER+ ACTIVE' : 'THUNDER+', s: 'More Mythic loot · auto aim · 🪙 +' + fmtN(PLUS_REWARD) + ' a win', ic: '⚡' });
+    a.push({ k: 'quests', t: 'DAILY QUESTS', s: qs.filter(q=> q.done).length + '/' + qs.length + ' done · new ones at midnight', ic: '📜' });
+    return a;
+  }
+  function mapUrl(){
+    if(TB._mapUrl === undefined){ try{ TB._mapUrl = W.mapImage(200).toDataURL('image/jpeg', 0.8); }catch(e){ TB._mapUrl = null; } }
+    return TB._mapUrl;
+  }
+  function renderNews(){
+    const sl = newsSlides(); S.newsI = S.newsI % sl.length;
+    const n = sl[S.newsI], el = $('#tbNews', S.el);
+    const art = n.k === 'world' && mapUrl() ? `<span class="art map" style="background-image:url(${mapUrl()})"></span>` : `<span class="art ${n.k}"><em>${n.ic}</em></span>`;
+    el.innerHTML = `${art}<span class="ov"><b>${esc(n.t)}</b><small>${esc(n.s)}</small></span><span class="dots">${sl.map((x, i)=> `<i class="${i === S.newsI ? 'on' : ''}"></i>`).join('')}</span>`;
+    el.dataset.k = n.k;
+  }
+  function newsAction(){
+    const k = $('#tbNews', S.el).dataset.k;
+    if(k === 'royale') continueRun();
+    else if(k === 'world') setTab('career');
+    else if(k === 'ult') setUlt(!S.ult);
+    else if(k === 'plus') setTab('shop');
+    else if(k === 'quests') setTab('quests');
+  }
+  // ---- the party: the Neoblox party you're in (party members stand on the pads beside you)
+  const myNetId = ()=> (typeof Net !== 'undefined' && Net.id) || null;
+  function myParty(){ const p = typeof Net !== 'undefined' && Net.party; return p && Array.isArray(p.members) ? p : null; }
+  function syncParty(){
+    if(!S || !S.lobby) return;
+    const p = myParty(), me = myNetId();
+    const mates = p ? p.members.filter(m=> m.id !== me).slice(0, 3).map(m=> Object.assign({}, m, { leader: m.id === p.leader })) : [];
+    const key = (p ? p.code + ':' + p.members.length + ':' : '') + mates.map(m=> m.id + (m.leader ? '*' : '')).join(',');
+    if(key === S.partyKey) return;
+    S.partyKey = key;
+    S.lobby.setParty(mates);
+    $('#tbSlots', S.el).innerHTML = [0, 1, 2].map(i=>{
+      const m = mates[i];
+      return m ? `<div class="tl-mate" data-i="${i}">${m.leader ? '<span class="cr">👑</span>' : ''}<b>${esc(m.name || 'Player')}</b></div>` : `<button class="tl-plus" data-slot="${i}" data-i="${i}" title="Invite to your party">+</button>`;
+    }).join('');
+    if(S.pop === 'party') renderPartyPop();
+  }
+  function renderPartyPop(){
+    const box = $('#tbPartyIn', S.el), p = myParty(), me = myNetId(), on = typeof Net !== 'undefined' && Net.connected;
+    let h = `<div class="hd"><b>👥 PARTY</b><button class="x" data-x aria-label="Close">✕</button></div>`;
+    if(!on) h += `<p class="tl-note">Can't reach the Neoblox server right now — try again in a moment.</p>`;
+    else if(!p){
+      h += `<p class="tl-note">Make a party and share its code. When the party leader presses <b>PLAY ONLINE</b>, everyone in the party who's in this lobby joins the same match.</p>
+        <button class="tb-play small" data-pa="create">CREATE PARTY</button>
+        <div class="tl-join"><input id="tbPartyCode" maxlength="8" placeholder="Party code" autocomplete="off" spellcheck="false"><button class="tb-btn" data-pa="join">JOIN</button></div>`;
+    } else {
+      const lead = p.leader === me;
+      h += `<div class="tl-code"><span>PARTY CODE</span><b>${esc(p.code)}</b><button class="tb-btn" data-pa="copy">Copy</button></div>
+        <div class="tl-members">${p.members.map(m=> `<div class="${m.id === me ? 'me' : ''}">${m.id === p.leader ? '👑 ' : ''}${esc(m.name || 'Player')}${m.id === me ? ' <small>(you)</small>' : ''}</div>`).join('')}</div>
+        <p class="tl-note">${lead ? 'You lead: press <b>PLAY ONLINE</b> and your party comes with you.' : 'When the leader presses <b>PLAY ONLINE</b>, you join their match.'}</p>`;
+      const here = typeof Net !== 'undefined' && Net.peers ? Object.values(Net.peers).filter(x=> x && x.id && x.name && !p.members.some(m=> m.id === x.id)).slice(0, 6) : [];
+      if(here.length) h += `<div class="tl-sec">PLAYERS NEARBY</div><div class="tl-near">${here.map(x=> `<div><span>${esc(x.name)}</span><button class="tb-btn" data-inv="${esc(x.id)}">Invite</button></div>`).join('')}</div>`;
+      h += `<button class="tb-btn ghost" data-pa="leave">Leave party</button>`;
+    }
+    box.innerHTML = h;
+    $$('[data-pa]', box).forEach(b=> b.addEventListener('click', ()=>{
+      Audio.ui(); const a = b.dataset.pa;
+      if(a === 'create') netSend({ t: 'party_create' });
+      else if(a === 'join'){ const c = ($('#tbPartyCode', box).value || '').trim().toUpperCase(); if(c) netSend({ t: 'party_join', code: c }); }
+      else if(a === 'leave') netSend({ t: 'party_leave' });
+      else if(a === 'copy'){ const c = myParty() && myParty().code; if(!c) return; const ok = ()=> toast('Party code copied!'); try{ navigator.clipboard.writeText(c).then(ok, ()=> toast('Code: ' + c)); }catch(e){ toast('Code: ' + c); } }
+    }));
+    $$('[data-inv]', box).forEach(b=> b.addEventListener('click', ()=>{ netSend({ t: 'party_invite', targetId: b.dataset.inv }); b.disabled = true; b.textContent = 'Invited'; }));
+    const inp = $('#tbPartyCode', box); if(inp) inp.addEventListener('keydown', (e)=>{ if(e.key === 'Enter'){ e.preventDefault(); $('[data-pa=join]', box).click(); } });
+  }
+  // the party leader pressed PLAY ONLINE: come along (if you're here in the lobby)
+  function partyGo(msg){
+    if(!S || S.mode !== 'lobby' || S.net) return;
+    S.online = true; S.ult = msg.mode === 'ult'; S.netBots = TB.Bots.LEVELS[msg.bots] || msg.bots === 'none' ? msg.bots : 'none';
+    refreshLobby();
+    toast(`Joining <b>${esc(msg.by || 'your party leader')}</b>'s match…`);
+    goOnline();
+  }
+  // ---- tabs
+  function renderLocker(){
+    const box = $('#tbEmotes', S.el);
+    box.innerHTML = EMOTES.map(([k, ic, n])=> `<button data-em="${k}" class="${k === S.emoteKind ? 'on' : ''}"><i>${ic}</i>${n}</button>`).join('');
+    $$('[data-em]', box).forEach(b=> b.addEventListener('click', ()=>{ Audio.ui(); S.emoteKind = b.dataset.em; ls.set('tb_emote', S.emoteKind); emote(S.emoteKind); renderLocker(); }));
+  }
+  function openOutfit(){
+    if(typeof openLocker !== 'function') return;
+    Audio.ui();
+    S.outfit = true;
+    document.body.classList.add('tb-outfit');
+    try{ openLocker(); }catch(e){ document.body.classList.remove('tb-outfit'); S.outfit = false; return; }
+    const ov = document.getElementById('lockerOverlay');
+    const done = ()=>{ if(!S) return; S.outfit = false; document.body.classList.remove('tb-outfit'); if(S.lobby) S.lobby.rebuildMe(); refreshLobby(); };
+    if(!ov){ done(); return; }
+    const mo = new MutationObserver(()=>{ if(ov.hidden){ mo.disconnect(); done(); } });
+    mo.observe(ov, { attributes: true, attributeFilter: ['hidden'] });
+  }
+  function renderPasses(){
+    const box = $('#tbPasses', S.el), passes = royalePasses(), own = plusOwned();
+    let h = `<div class="tl-pass plus${own ? ' own' : ''}"><div class="ic">⚡</div><div class="tx"><b>THUNDER+</b><small>${own ? 'Active on your account — auto aim and auto shoot are in the Shop.' : 'More Mythic loot, auto aim, auto shoot and 🪙 +' + fmtN(PLUS_REWARD) + ' every win.'}</small></div><button class="tb-btn" data-go="shop">${own ? 'Settings' : 'Shop'}</button></div>`;
+    if(!passes.length) h += `<div class="tl-empty">👑 No Ultimate Royale passes yet.<small>Win a match of Thunder Battle Ultimate: your pass lets you crash into a match that's already going, with all your winning loot.</small></div>`;
+    else h += passes.slice().reverse().map((p, i)=> `<div class="tl-pass royale"><div class="ic">👑</div><div class="tx"><b>ULTIMATE ROYALE${i === 0 ? ' <i>NEXT</i>' : ''}</b><small>${p.kills != null ? p.kills + ' eliminations · ' : ''}${p.at ? new Date(p.at).toLocaleDateString() : ''}</small><span class="loot">${loadoutIcons(p)}</span></div>${i === 0 ? '<button class="tb-play small royal" data-go="royale">JOIN IN PROGRESS</button>' : ''}</div>`).join('');
+    box.innerHTML = h;
+    $$('[data-go]', box).forEach(b=> b.addEventListener('click', ()=>{ Audio.ui(); if(b.dataset.go === 'royale') continueRun(); else setTab('shop'); }));
+  }
+  function renderQuests(){
+    ls.set('tb_qseen', String(new Date().getDate())); $('#tbTabs [data-tab=quests]', S.el).classList.remove('new');
+    const pr = PG().level(), qs = PG().quests();
+    $('#tbLvBar', S.el).innerHTML = `<span class="lv">LVL ${pr.lv}</span><span class="bar"><b style="width:${(100 * pr.into / pr.need).toFixed(1)}%"></b></span><span class="n">${fmtN(pr.into)} / ${fmtN(pr.need)} XP</span>`;
+    $('#tbQuests', S.el).innerHTML = qs.map(q=>{
+      const v = q.time ? `${Math.floor(q.p / 60)}:${String(q.p % 60).padStart(2, '0')} / ${q.n / 60}:00` : `${fmtN(q.p)} / ${fmtN(q.n)}`;
+      return `<div class="tl-q${q.done ? ' done' : ''}"><div class="tx"><b>${esc(q.t)}</b><span class="bar"><i style="width:${(100 * Math.min(1, q.p / q.n)).toFixed(1)}%"></i></span><small>${q.done ? '✅ Done' : v}</small></div><div class="xp">${q.done ? '✓' : '+' + fmtN(q.xp)}<small>XP</small></div></div>`;
+    }).join('') + `<p class="tl-note">You also get XP for every match: for playing it, your eliminations, the damage you deal and how high you place. Saved on this device.</p>`;
+    renderClockText();
+  }
+  function renderClockText(){
+    const left = PG().resetIn(), s = Math.floor(left / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = s % 60, two = (v)=> String(v).padStart(2, '0');
+    const q = $('#tbQReset', S.el); if(q) q.innerHTML = `New quests in <b>${h}h ${two(m)}m ${two(sec)}s</b> — the same ones for everyone today.`;
+    $('#tbClock', S.el).innerHTML = `<small>NEW QUESTS IN</small><div class="dg"><span><b>${two(h)}</b><i>HRS</i></span><em>:</em><span><b>${two(m)}</b><i>MIN</i></span><em>:</em><span><b>${two(sec)}</b><i>SEC</i></span></div>`;
+  }
+  function renderCareer(){
+    const pr = PG().level(), stt = PG().stats(), wins = +ls.get('tb_wins', '0'), kills = +ls.get('tb_kills', '0'), best = +ls.get('tb_best', '0');
+    const hrs = stt.time / 3600;
+    const cell = (ic, n, l)=> `<div><i>${ic}</i><b>${n}</b><span>${l}</span></div>`;
+    $('#tbCareer', S.el).innerHTML = `<div class="tl-lvbar"><span class="lv">LVL ${pr.lv}</span><span class="bar"><b style="width:${(100 * pr.into / pr.need).toFixed(1)}%"></b></span><span class="n">${fmtN(pr.xp)} XP in all</span></div>
+      <div class="tl-stats">${cell('🏆', fmtN(wins), 'Wins')}${cell('🎯', fmtN(kills), 'Eliminations')}${cell('⭐', best ? '#' + best : '—', 'Best place')}${cell('🎮', fmtN(stt.matches), 'Matches')}${cell('🔟', fmtN(stt.top10), 'Top 10s')}${cell('💥', fmtN(stt.dmg), 'Damage dealt')}${cell('🧰', fmtN(stt.chests), 'Chests opened')}${cell('🧱', fmtN(stt.builds), 'Builds')}${cell('⏱', hrs >= 1 ? hrs.toFixed(1) + ' h' : Math.round(stt.time / 60) + ' min', 'Time alive')}</div>`;
+    $('#tbWorld', S.el).innerHTML = `<b>🌍 WORLD UPDATE ${W.UPDATE}</b><span>${W.COUNTRIES.map(c=> `<i title="${esc(c.name)}">${c.flag} ${esc(c.name)}</i>`).join('')}</span>`;
   }
   // ------------------------------------------------------------------ THUNDER+ (lobby card: buy it, or switch its helpers)
   function renderPlus(){
@@ -490,55 +788,31 @@
     S.mode = 'lobby';
     disposeMatch();
     $('#tbLobby', S.el).hidden = false; $('#tbHud', S.el).hidden = true; $('#tbResults', S.el).hidden = true; $('#tbLoading', S.el).hidden = true;
-    refreshLobby();
     if(!S.lobby){
-      const sc = new THREE.Scene();
-      sc.background = new THREE.Color(0x1b1440);
-      const cam = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 200);
-      sc.add(new THREE.HemisphereLight(0xcfd8ff, 0x3a2050, 0.9));
-      const key = new THREE.DirectionalLight(0xffffff, 1.0); key.position.set(3, 6, 6); sc.add(key);
-      const rim = new THREE.DirectionalLight(0xb36bff, 0.9); rim.position.set(-5, 4, -4); sc.add(rim);
-      // backdrop: a glowing gradient wall with light beams
-      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const x = cv.getContext('2d');
-      const gr = x.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#3a1f86'); gr.addColorStop(0.6, '#1b6fd6'); gr.addColorStop(1, '#21c7e6'); x.fillStyle = gr; x.fillRect(0, 0, 512, 256);
-      for(let n = 0; n < 9; n++){ x.fillStyle = `rgba(255,255,255,${0.04 + (n % 3) * 0.02})`; x.beginPath(); x.moveTo(256, 260); x.lineTo(n * 64 - 40, 0); x.lineTo(n * 64 + 10, 0); x.closePath(); x.fill(); }
-      const back = new THREE.Mesh(new THREE.PlaneGeometry(40, 20), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) })); back.position.set(0, 6, -8); sc.add(back);
-      // the Ultimate backdrop: a purple night sky with falling meteors
-      const cu = document.createElement('canvas'); cu.width = 512; cu.height = 256; const xu = cu.getContext('2d');
-      const gu = xu.createLinearGradient(0, 0, 0, 256); gu.addColorStop(0, '#0b0420'); gu.addColorStop(0.55, '#3a0f6e'); gu.addColorStop(1, '#a03bd6'); xu.fillStyle = gu; xu.fillRect(0, 0, 512, 256);
-      for(let n = 0; n < 160; n++){ xu.fillStyle = `rgba(255,255,255,${0.2 + Math.random() * 0.7})`; xu.fillRect(Math.random() * 512, Math.random() * 150, 1.2, 1.2); }
-      for(let n = 0; n < 7; n++){ const x0 = 40 + n * 70 + Math.random() * 30, y0 = 10 + Math.random() * 60, l = 50 + Math.random() * 60; const gm = xu.createLinearGradient(x0, y0, x0 - l * 0.6, y0 - l); gm.addColorStop(0, 'rgba(255,220,255,0.95)'); gm.addColorStop(1, 'rgba(170,70,255,0)'); xu.strokeStyle = gm; xu.lineWidth = 3; xu.beginPath(); xu.moveTo(x0, y0); xu.lineTo(x0 - l * 0.6, y0 - l); xu.stroke(); xu.fillStyle = '#ffe6ff'; xu.beginPath(); xu.arc(x0, y0, 2.6, 0, 7); xu.fill(); }
-      const texU = new THREE.CanvasTexture(cu), texN = back.material.map;
-      const met = TB.Real.meteor(); met.scale.setScalar(0.24); sc.add(met);
-      const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.6, 0.3, 40), new THREE.MeshStandardMaterial({ color: 0x2a2f45, metalness: 0.4, roughness: 0.4 })); pad.position.y = -0.15; sc.add(pad);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.05, 8, 60), new THREE.MeshBasicMaterial({ color: 0xc8ff4d })); ring.rotation.x = Math.PI / 2; sc.add(ring);
-      const floor = new THREE.Mesh(new THREE.CircleGeometry(30, 40), new THREE.MeshStandardMaterial({ color: 0x140d30, roughness: 0.9 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.3; sc.add(floor);
-      const rig = makeRig(false); sc.add(rig.group);
-      S.lobby = { scene: sc, camera: cam, rig, t: 0, back, texU, texN, met, ring };
+      S.lobby = TB.Lobby({ myRig: ()=> makeRig(false), remoteRig: (m)=> remoteRig(m), animate: animateAvatar, shadows: ()=> S && S.gfx === 'high' });
+      S.lobbySnap = true; S.partyKey = null;
     }
+    S.emote = null;
+    setTab(S.tab || 'play');   // (refreshes everything)
     resize();
   }
-  function disposeLobby(){ if(S && S.lobby){ disposeTree(S.lobby.scene); S.lobby = null; } }
-  function lobbyFrame(dt){
-    const lb = S.lobby; lb.t += dt;
-    const wide = innerWidth / innerHeight > 1.2;
-    lb.rig.group.rotation.y = Math.sin(lb.t * 0.5) * 0.5 + 0.15;
-    animateAvatar(lb.rig, lb.t, { speedFactor: 0 });
-    lb.camera.position.set(wide ? -1.1 : 0, 1.6, 7.4);
-    lb.camera.lookAt(wide ? -1.1 : 0, 1.1, 0);
-    lb.rig.group.position.x = wide ? 0.6 : 0;
-    const ult = !!S.ult;
-    lb.back.material.map = ult ? lb.texU : lb.texN;
-    lb.ring.material.color.set(ult ? 0xc77dff : 0xc8ff4d);
-    lb.met.visible = ult;
-    if(ult){
-      const m = lb.met, u = m.userData;
-      m.position.set((wide ? 2.3 : 1.5) + Math.sin(lb.t * 0.7) * 0.15, 2.75 + Math.sin(lb.t * 1.1) * 0.12, -3.2);
-      u.rock.rotation.x += dt * 0.6; u.rock.rotation.y += dt * 0.9;
-      u.trail.quaternion.setFromUnitVectors(_UP, _v.set(0.55, 0.8, 0.2).normalize());
-      u.glow.material.opacity = 0.8 + Math.sin(lb.t * 9) * 0.1;
-    }
-    S.renderer.render(lb.scene, lb.camera);
+  function disposeLobby(){ if(S && S.lobby){ S.lobby.dispose(); S.lobby = null; } }
+  // each frame in the lobby: the scene, then the menu bits that sit on it (name tag, + buttons, clock)
+  function lobbyFrame(dt, draw){
+    const lb = S.lobby, w = innerWidth, h = innerHeight;
+    if(S.emote && lb.t - S.emote.startedAt > (S.emote.type === 'dance' ? 8 : 3.2)) S.emote = null;
+    lb.frame(dt, { view: S.tab === 'locker' ? 'locker' : 'play', emote: S.emote, w, h, snap: S.lobbySnap });
+    S.lobbySnap = false;
+    if(draw) S.renderer.render(lb.scene, lb.camera);
+    // (every second: the clock; every 6 s: the next news card)
+    const sec = Math.floor(Date.now() / 1000);
+    if(sec !== S.clockSec){ S.clockSec = sec; renderClockText(); if(sec % 30 === 0) refreshLobby(); }
+    S.newsT += dt; if(S.newsT > 6 && S.tab === 'play'){ S.newsT = 0; S.newsI++; renderNews(); }
+    if(!draw || S.tab !== 'play') return;
+    const A = lb.anchors, put = (el, a, dy)=>{ if(!el) return; el.style.visibility = a && a.on ? '' : 'hidden'; if(a) el.style.transform = `translate(${a.x.toFixed(1)}px, ${(a.y + (dy || 0)).toFixed(1)}px)`; };
+    put($('#tbNameTag', S.el), A.me, -6);
+    if(A.orb) put($('#tbClock', S.el), { x: clamp(A.orb.x, 170, w - 170), y: clamp(A.orb.y, 120, h * 0.42), on: A.orb.on && w > 560 }, 0);
+    $$('#tbSlots [data-i]', S.el).forEach(e=>{ const i = +e.dataset.i; put(e, e.classList.contains('tl-mate') ? A.heads[i] : A.pads[i], 0); });
   }
 
   // ------------------------------------------------------------------ a match
@@ -856,6 +1130,7 @@
     if(d.m || (d.b && d.b.length) || d.e) netSendNow({ t: 'tb_s', d });
   }
   function onNetMsg(msg){
+    if(msg.t === 'tb_party_go'){ partyGo(msg); return; }
     if(!S || !S.net) return;
     const M = S.M;
     if(msg.t === 'tb_room' || msg.t === 'tb_tick'){ if(msg.t === 'tb_room') S.net.room = msg; else if(S.net.room){ S.net.room.startsIn = msg.startsIn; } renderWait(); return; }
@@ -1307,6 +1582,7 @@
     const M = S.M;
     if(c.open) return;
     chestLid(c);
+    if(ch === M.me) M.myChests = (M.myChests || 0) + 1;
     // (Thunder+: what YOU open is much better — lots of Mythic)
     const sp = spill(I.chest(M.r, c.good, M.plus && ch === M.me), c.pos.clone().add(new V3(0, 0.5, 0)), 2.6, k >= 0 ? 'c' + k + '.' : null);
     if(k >= 0) netEv(['ch', k, sp]);
@@ -1673,6 +1949,7 @@
     if(u.it.n <= 0){ ch.slots[ch.slots.indexOf(u.it)] = null; }
     ch.using = null;
     if(!ch.isBot){ hotbarDirty(); Audio.healDone(!!def.sh); }
+    if(S.M && ch === S.M.me) S.M.myHeals = (S.M.myHeals || 0) + 1;
   }
   function select(ch, n){
     if(n === ch.sel) return;
@@ -1885,7 +2162,7 @@
   }
   function tick(dt, draw){
     S.t += dt;
-    if(S.mode === 'lobby'){ if(draw) lobbyFrame(dt); return; }
+    if(S.mode === 'lobby'){ lobbyFrame(dt, draw); return; }
     if(S.mode !== 'match' && S.mode !== 'over') return;
     const M = S.M;
     M.t += dt;
@@ -2375,7 +2652,7 @@
   // ------------------------------------------------------------------ input
   const BUILD_KEYS = { KeyQ: 'wall', KeyX: 'floor', KeyC: 'ramp', KeyV: 'cone', F1: 'wall', F2: 'floor', F3: 'ramp', F4: 'cone' };
   function onKey(e){
-    if(!S) return;
+    if(!S || S.outfit) return;   // (the Neoblox locker is open on top: its keys are its own)
     const t = e.target; if(t && (t.tagName === 'INPUT' && t.type !== 'range' || t.tagName === 'TEXTAREA')) return;
     e.stopImmediatePropagation();
     const down = e.type === 'keydown';
@@ -2384,7 +2661,7 @@
     if(!down || e.repeat) return;
     Audio.resume();
     if(S.cine && S.cine.stage === 2){ if(e.code === 'Enter' || e.code === 'Space') S.cine.skip(); else if(e.code === 'Escape') S.cine.end(); return; }
-    if(S.mode !== 'match' || S.presim) { if(e.code === 'Escape' && S.mode === 'lobby') TB.close(); return; }
+    if(S.mode !== 'match' || S.presim) { if(S.mode === 'lobby') lobbyKey(e); return; }
     if(S.adminOn){ if(e.code === 'Escape' || e.code === 'KeyP') toggleAdmin(false); return; }
     if(e.code === 'KeyP' && isAdmin() && !S.paused){ toggleAdmin(true); return; }
     if(e.code === 'Escape'){ if(S.mapOn) toggleMap(false); else setPaused(!S.paused); return; }
@@ -2508,7 +2785,7 @@
     else if(a === 'aa' || a === 'as') setAssist(a);
     else if(a === 'admin'){ $('#tbPause', S.el).hidden = true; toggleAdmin(true); }
     else if(a === 'gfx'){ S.gfx = S.gfx === 'high' ? 'low' : 'high'; ls.set('tb_gfx', S.gfx); applyGfx(); $('#tbPause [data-a=gfx]', S.el).textContent = 'Graphics: ' + (S.gfx === 'high' ? 'High' : 'Fast'); }
-    else if(a === 'leave'){ S.paused = false; $('#tbPause', S.el).hidden = true; ls.set('tb_streak', '0'); Audio.pause(false); Audio.bus(false); Audio.sky(false); Audio.meteor(false); netLeave(); enterLobby(); }
+    else if(a === 'leave'){ if(S.M && !S.M.recorded && S.M.me){ S.M.recorded = true; progressFor(S.M, { left: true }); } S.paused = false; $('#tbPause', S.el).hidden = true; ls.set('tb_streak', '0'); Audio.pause(false); Audio.bus(false); Audio.sky(false); Audio.meteor(false); netLeave(); enterLobby(); }
   }
 
   // ------------------------------------------------------------------ the end: you're out, or you won
@@ -2552,6 +2829,18 @@
     if(won) ls.set('tb_wins', +ls.get('tb_wins', '0') + 1);
     ls.set('tb_kills', +ls.get('tb_kills', '0') + M.kills);
     ls.set('tb_streak', won ? +ls.get('tb_streak', '0') + 1 : 0);
+    M.prog = progressFor(M, { place, won });
+  }
+  // XP, daily quests and career stats (TB.Progress; kept on this device). Leaving early still
+  // counts what you did — just not the match itself or a place.
+  function progressFor(M, o){
+    const me = M.me;
+    try{ return PG().match({ kills: M.kills, place: o.place || 24, won: !!o.won, left: !!o.left, dmg: me.dmgDealt || 0, chests: M.myChests || 0, builds: me.built || 0, heals: M.myHeals || 0, alive: Math.max(0, M.t - (M.joinedAt || 0)), ult: !!M.ult, online: !!M.net, noXp: !!M.adminUsed }); }catch(e){ return null; }
+  }
+  function xpHtml(M){
+    const r = M.prog; if(!r) return '';
+    if(M.adminUsed) return `<div class="tb-xpwin"><span>🛡️ Admin tools used — no XP this match</span></div>`;
+    return `<div class="tb-xpwin"><span class="tot">⭐ <b>+${fmtN(r.xp)} XP</b>${r.lv > r.lv0 ? ` <em>LEVEL UP! ${r.lv}</em>` : ''}</span>${r.quests.map(q=> `<span class="q">📜 ${esc(q.t)} <b>+${fmtN(q.xp)}</b></span>`).join('')}</div>`;
   }
 
   // ------------------------------------------------------------------ the winner's cutscene (ULTIMATE): beamed up, through space, into the next match
@@ -2912,6 +3201,7 @@
       <div class="title">${won ? 'VICTORY!' : 'ELIMINATED'}</div>
       ${!won && me.lastHitBy ? `<div class="by">by ${esc(me.lastHitBy.name)}</div>` : ''}
       <div class="grid"><div><b>${M.kills}</b><span>Eliminations</span></div><div><b>${Math.round(me.dmgDealt)}</b><span>Damage dealt</span></div><div><b>${me.built || 0}</b><span>Builds</span></div><div><b>${fmtT(M.t - (M.joinedAt || 0))}</b><span>Time</span></div></div>
+      ${xpHtml(M)}
       ${won ? rewardHtml(M) : ''}
       ${won && M.gotRoyale ? `<div class="tb-unlock"><div class="cr">👑</div><div class="tx"><b>ULTIMATE ROYALE UNLOCKED</b><small>Crash into a match that's already going, with all of this loot</small></div><div class="loot">${loadoutIcons(M.gotRoyale)}</div></div>` : ''}
       <div class="btns">${won && M.gotRoyale ? '<button class="tb-play small royal" data-r="royale">👑 JOIN IN PROGRESS</button>' : ''}<button class="tb-play small${won && M.gotRoyale ? ' alt' : ''}" data-r="again">PLAY AGAIN</button>${!won && S.spectate ? '<button class="tb-btn" data-r="watch">Spectate</button>' : ''}<button class="tb-btn ghost" data-r="lobby">Lobby</button></div></div>`;

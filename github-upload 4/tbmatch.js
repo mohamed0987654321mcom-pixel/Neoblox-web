@@ -6,13 +6,15 @@
 //    host says go), with one shared random seed so everyone gets the same island and loot,
 //  - decides who got an item or chest when two people grab it at once (first claim wins),
 //  - picks a new host when the host leaves, and tells everyone when someone leaves,
+//  - keeps a party together: when the party leader queues, the rest of the party (if they're in
+//    the Thunder Battle lobby) is told to come along, and party members go into the same room,
 //  - lets one player INVADE a match that's already going (continuing an Ultimate Royale run):
 //    it remembers what has happened in each match (chests opened, loot dropped, builds, who's
 //    out, where everyone is) so the invader's screen can catch up.
 'use strict';
 const crypto = require('crypto');
 
-module.exports = function({ players, send, onCheat }){
+module.exports = function({ players, send, onCheat, partyOf }){
   const MAX_PLAYERS = 24, WAIT_MS = 30000, ROOM_TTL_MS = 25 * 60 * 1000;
   // invading: one invader per match, only after the drop is over and not in the last few minutes,
   // and only while enough people are still in it
@@ -106,7 +108,11 @@ module.exports = function({ players, send, onCheat }){
   }
   function join(player, settings){
     leave(player, true);
-    let room = openRoom(settings);
+    // a party sticks together: go where a party member is waiting (if there's room)
+    let room = null;
+    const pt = partyOf ? partyOf(player) : null;
+    if(pt) for(const m of pt.mates){ const r = rooms.get(roomOf.get(m.id)); if(r && r.state === 'wait' && r.members.length < MAX_PLAYERS){ room = r; break; } }
+    if(!room) room = openRoom(settings);
     if(!room){
       room = { id: crypto.randomBytes(6).toString('hex'), state: 'wait', host: player.id, members: [], settings, createdAt: Date.now(), startAt: Date.now() + WAIT_MS, taken: new Set() };
       rooms.set(room.id, room);
@@ -157,6 +163,13 @@ module.exports = function({ players, send, onCheat }){
       case 'tb_queue': {
         const settings = { mode: MODES.has(msg.mode) ? msg.mode : 'classic', bots: BOTS.has(msg.bots) ? msg.bots : 'normal' };
         join(player, settings);
+        // the party leader queued: the rest of the party comes along (if they're in the lobby)
+        const pt = partyOf ? partyOf(player) : null;
+        if(pt && pt.leader === player.id && Date.now() - (player.tbPartyAt || 0) > 3000){
+          player.tbPartyAt = Date.now();
+          const room = rooms.get(roomOf.get(player.id));
+          for(const m of pt.mates) if(!roomOf.has(m.id)) send(m.ws, { t:'tb_party_go', mode: room ? room.settings.mode : settings.mode, bots: room ? room.settings.bots : settings.bots, by: player.name });
+        }
         return;
       }
       case 'tb_leave': leave(player); return;

@@ -10,8 +10,8 @@
   floor with floating blocks while the site loads, then *Tap to start* / *Press any key* takes
   you to the home page.
 - **Thunder Battle** — a battle royale across a whole world of islands, played as YOUR avatar (your uploaded
-  model, skin or box avatar) in third person, against 23 bots. A lobby with your avatar and a big
-  PLAY button; the **Thunder Bus** flies over the island — jump, skydive, and your glider opens
+  model, skin or box avatar) in third person, against 23 bots (the lobby is described below);
+  the **Thunder Bus** flies over the island — jump, skydive, and your glider opens
   by itself. Land in Thunder Town, Pixel Pines, Brickton, Scrap Yard, Sunny Shores, Bolt Peak or
   Lucky Ranch, open glowing chests and grab floor loot: Assault Rifle, SMG, Pistol, Pump Shotgun,
   Sniper Rifle and Rocket Launcher in Common / Uncommon / Rare / Epic / Legendary, ammo, Bandages,
@@ -36,7 +36,7 @@
     **Adding a country** is one entry in `COUNTRIES` in `public/rbx/tb-world.js`: where it is and
     how big, its coastline, the shape of its land, its colours, its places, what's built there and
     what grows there — every World Update can add more.
-  - **Thunder Battle ULTIMATE** (the switch in the lobby, remembered on your device) — no bus:
+  - **Thunder Battle ULTIMATE** (the switch in the lobby's mode pop-up or the Ultimate news card, remembered on your device) — no bus:
     everyone falls to the island inside a glowing **purple meteor** you steer (WASD / the stick,
     hold Space / ⤒ to fall faster) that bursts open about 46 m up and your glider takes over;
     bots come down the same way. The island is ultra-realistic: a sky with a sun and soft clouds
@@ -77,13 +77,33 @@
     Hunting Rifle (no scope), Marksman Rifle and Sniper Rifle (scoped), Rocket Launcher and
     Grenade Launcher (grenades fly in an arc, bounce, and go off after 1.6 s or when they hit
     someone). Each comes in its own rarities, and the bots know which one suits the distance.
-  - **Online** (the Solo / 🌐 Online switch in the lobby) — play with real people. Matchmaking
+  - **Online** (in the lobby's mode card) — play with real people. Matchmaking
     puts everyone who presses *Play Online* into the same match; it starts after 30 seconds, when
     it's full (24), or when the host taps *Start now*. Pick **No bots** for real players only (the
     default online — it waits until at least two people are in), or fill the rest of the 24 with
     bots. Everyone sees each other move, shoot, build, open chests and get eliminated; the server
     decides who gets an item when two grab it at once, and if the host leaves, someone else takes
     over the bots. Auto aim (Thunder+) only works on bots online, never on real players.
+  - **The lobby** — you stand on a glowing pad in a clearing at dusk (forest, hills, houses,
+    fireflies, a storm orb crackling with lightning in the sky; Ultimate: a purple night and the
+    meteor). Drag to turn yourself round. Tabs along the top (**Q / E** to switch):
+    **PLAY** (a news card that changes every few seconds, your name and level over your head, the
+    mode card — *Battle Royale*, the mode/bots/Ultimate/graphics pop-up, and PLAY — your level
+    ring and today's quests, a clock in the sky to the next quests), **SHOP** (Thunder+),
+    **LOCKER** (your lobby emote — Wave, Dance, Cheer or Spin on **B** — and the Neoblox locker
+    for your outfit), **PASSES** (Thunder+ and your Ultimate Royale passes), **QUESTS** and
+    **CAREER** (stats, World Update, controls). **Enter** plays, **P** opens the party, **Esc** goes
+    back.
+  - **Parties** — the **+** pads next to you (or 👥, or **P**) open your Neoblox party: create
+    one and share its code, join with a code, or invite players nearby. Party members stand on
+    the pads beside you; when the party leader presses *Play Online*, everyone in the party who's
+    in the Thunder Battle lobby is taken into the same match (the server puts party members
+    together).
+  - **XP, levels and daily quests** — every match gives XP (for playing it, eliminations, damage
+    and how high you place; +300 for a win), 1,000 XP a level. Four daily quests (eliminations,
+    chests, builds, damage, top 10, an Ultimate or online match…) give 300–900 XP each, the same
+    four for everyone, new at midnight. Kept on your device (`public/rbx/tb-lobby.js`) — it's just
+    for show and never changes a match.
   - **Bot intensity** — 😴 Easy, 🙂 Normal, 😤 Hard or 💀 Insane (how well bots aim, how fast they
     react, how far away they pick fights and how often they build), for Solo and Online.
   - **Thunder+** — bought once in the Thunder Battle lobby for **100,000 tokens** (the server
@@ -92,7 +112,7 @@
     2% of the time and Mythic 1%; with Thunder+ the chests you open give Mythic about a third of
     the time and floor loot is better too. **Auto aim** turns you
     onto the closest enemy you can actually see (not through walls or hills) and **auto shoot**
-    fires whenever your crosshair is on one — both can be switched off in the lobby card or the
+    fires whenever your crosshair is on one — both can be switched off in the Shop or the
     pause menu. Every win pays **+20,000 tokens**: the server gives each match a ticket when it
     starts and pays it once, only after the match has lasted at least 3 minutes, up to 20 wins a
     day (the numbers are at the top of the Thunder+ section in `accounts.js`).
@@ -658,7 +678,7 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
   run by `tbmatch.js` on the server), the island
   (`tb-world.js`), the Ultimate island's realistic look and the meteors (`tb-real.js`), the
   winner's cutscene (`tb-cine.js`), building + physics (`tb-build.js`), weapons and loot (`tb-items.js`) and the
-  bots (`tb-bots.js`) — the start screen (`start.js/css`) and VR for the Meta Quest browser
+  bots (`tb-bots.js`), the lobby and your XP/quests (`tb-lobby.js`) — the start screen (`start.js/css`) and VR for the Meta Quest browser
   (`vr.js`).
 - `public/race/cars/` — the NeoNitro cars (`.glb`, compressed with meshopt; the decoder is
   `public/vendor/meshopt_decoder.js`) and `public/race/thumb.jpg`.

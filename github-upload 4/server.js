@@ -565,7 +565,9 @@ function broadcastAll(msg, exceptId){
 const nc = require('./neoconnect')({ players, accounts, send, DATA_DIR });
 // ---- online Thunder Battle matches (tbmatch.js) ----
 // (its anti-cheat reports what it catches: logged, and after a few, a report for admins to review)
-const tbm = require('./tbmatch')({ players, send, onCheat: (p, what, detail) => {
+const tbm = require('./tbmatch')({ players, send,
+  partyOf: (p) => { const party = p.partyCode && parties.get(p.partyCode); return party ? { leader: party.leader, mates: [...party.members].filter(id => id !== p.id).map(id => players.get(id)).filter(Boolean) } : null; },
+  onCheat: (p, what, detail) => {
   sec.event('cheat', { player: p.name, user: p.userId || null, what, detail: String(detail || '').slice(0, 120) });
   p.cheats = (p.cheats || 0) + 1;
   if(p.cheats === 25 || p.cheats === 200){
@@ -1126,6 +1128,7 @@ wss.on('connection', (ws, req) => {
       }
       case 'party_leave': {
         leavePartyInternal(id);
+        send(ws, { t:'party_update', code:null, leader:null, members:[] });   // (you're out: say so, so your screen stops showing it)
         break;
       }
       case 'party_invite': {
