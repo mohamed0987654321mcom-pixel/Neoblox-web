@@ -104,8 +104,8 @@
     Thunder Isle as meteors strike all round you; they gather and circle the island; the ground
     cracks — and the island splits: the four lands pressed up against it drift out across the sea,
     growing into Emirates, Japan, Egypt and Norway, the bridges build themselves, and you **drop
-    in** to an Ultimate match on the new world (Space skips, Esc leaves). **Stay**: watch it split
-    out at sea. Afterwards the new world stays: the lobby shows it, and a news card lets anyone
+    in** to an Ultimate match on the new world (Space skips, Esc leaves). **Stay**: the camera
+    rises up over the sea and you watch the island crack and split apart, then it comes back down. Afterwards the new world stays: the lobby shows it, and a news card lets anyone
     watch the in-game part again. (`public/rbx/tb-event.js`; the server keeps it in
     `data/tb_event.json`.)
   - **Parties** — the **+** pads next to you (or 👥, or **P**) open your Neoblox party: create

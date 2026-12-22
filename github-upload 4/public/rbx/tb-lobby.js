@@ -13,6 +13,7 @@
   const TB = window.NeoTB = window.NeoTB || {};
   const V3 = THREE.Vector3;
   const clamp = (v, a, b)=> v < a ? a : v > b ? b : v;
+  const lerp = (a, b, t)=> a + (b - a) * t;
   function rng(seed){ let s = seed >>> 0; return ()=>{ s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   function cv(w, h, draw){ const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c; }
 
@@ -318,7 +319,7 @@
     L.setUlt(false);
 
     // ---- each frame: camera, idle animation, the sky; where things are on screen
-    const camPos = new V3(0, 1.25, 5.8), camLook = new V3(0, 1.32, 0), _p = new V3(), _q = new V3();
+    const _w = new V3(), camPos = new V3(0, 1.25, 5.8), camLook = new V3(0, 1.32, 0), _p = new V3(), _q = new V3();
     let spin = 0, spinV = 0;
     L.spin = (dx)=>{ spinV += dx * 0.012; };
     function screen(v, w, h){ _q.copy(v).project(cam); return { x: (_q.x + 1) / 2 * w, y: (1 - _q.y) / 2 * h, on: _q.z < 1 && _q.x > -1.15 && _q.x < 1.15 && _q.y > -1.2 && _q.y < 1.2 }; }
@@ -328,8 +329,18 @@
       // (a low camera looking a touch up: you stand tall against the sky)
       const d = clamp(2.9 / (0.287 * asp), 5.8, 11);
       const tp = o.view === 'locker' ? _p.set(-1.5, 1.3, 5.2) : _p.set(0, 1.25 + (d - 5.8) * 0.1, d);
-      const k = 1 - Math.exp(-dt * 6);
-      camPos.lerp(tp, o.snap ? 1 : k); camLook.lerp(_q.set(o.view === 'locker' ? -1.5 : 0, 1.32, 0), o.snap ? 1 : k);
+      const tl = _w.set(o.view === 'locker' ? -1.5 : 0, 1.32, 0);
+      // watching the island split (Ultimate Royale's start): up over the sea, looking down at it
+      const wk = o.watch ? o.watch * o.watch * (3 - 2 * o.watch) : 0;
+      if(wk > 0 && L.world){
+        // (up first, then out over the sea; far enough back to see all five lands once they've split)
+        const C = L.world.group.position, up = Math.min(1, wk * 1.6), out = wk * wk;
+        tp.set(lerp(tp.x, C.x - 110, out), lerp(tp.y, C.y + 330, up), lerp(tp.z, C.z + 640, out));
+        tl.lerp(_q.set(C.x, C.y, C.z - 40), Math.min(1, wk * 4));
+      }
+      sc.fog.far = 1500 + wk * 1800;
+      const k = 1 - Math.exp(-dt * (wk > 0 ? 3 : 6));
+      camPos.lerp(tp, o.snap ? 1 : k); camLook.lerp(tl, o.snap ? 1 : k);
       cam.position.copy(camPos); cam.lookAt(camLook);
       const shk = show ? show.F.shake * 0.12 : 0; if(shk) cam.position.add(_q.set((Math.random() - 0.5) * shk, (Math.random() - 0.5) * shk, 0));
       sun.castShadow = !!(api.shadows && api.shadows());

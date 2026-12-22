@@ -238,6 +238,8 @@
   //   Each frame: show.frame(T, dt) with T = seconds since the event started (the same for everyone);
   //   jumping in late shows how things are by then (without the bangs you missed).
   E.LOBBY = { burst: 4, lobbyHit: 25, choose: 25.8, split0: 30, split1: 45, end: 90 };
+  // (how much the lobby camera is up over the sea watching the split: 0 → 1 → 0)
+  E.watchK = (T)=> smooth(26.5, 30, T) * (1 - smooth(47, 51, T));
   E.lobbyShow = function(L, cb){
     const T0 = E.LOBBY, sc = L.scene, F = E.fx(sc, { k: 0.2 }), mw = L.world, r = W.rng(2026);
     const sh = { F, fired: new Set(), ring: [], last: -1 };
@@ -250,6 +252,7 @@
     const skyNear = (side, hi)=>{ const c = center(); return new V3(c.x + side * (120 + r() * 160), c.y + 150 * hi + 60, c.z + (r() - 0.5) * 140); };
     const ringPos = (i, T, out)=>{ const c = center(), a = i / 6 * Math.PI * 2 + T * 0.45, R = 170 * (1 + 0.5 * smooth(T0.split0, T0.split1, T)); return out.set(c.x + Math.cos(a) * R, c.y + 40 + Math.sin(T * 1.3 + i) * 4, c.z + Math.sin(a) * R * 0.55); };
     const fires = [];
+    const cracks = crackLines(W.rng(5)).map(l=>{ const m = ribbon(l.pts, l.w * 1.8, 0xe2a8ff); m.renderOrder = 3; m.position.y = 2.5; mw.G.home.inner.add(m); return m; });
     function cue(key, at, T, fn){ if(sh.fired.has(key) || T < at) return; sh.fired.add(key); if(T - at < 1.5) fn(); }
     sh.frame = function(T, dt0){
       // (everything runs on the event's clock, the same for everyone however fast their screen draws)
@@ -296,20 +299,22 @@
       L.crater.visible = T >= T0.lobbyHit;
       cue('choose', T0.choose, T, ()=>{ if(cb.choose) cb.choose(); });
       if(T >= T0.choose && !sh.fired.has('chose')){ sh.fired.add('chose'); if(T - T0.choose >= 1.5 && T < T0.end && cb.choose) cb.choose(); }
-      // the split, far away
+      // the split, far away: the island cracks, then breaks apart
+      const glow = smooth(T0.split0 - 4, T0.split0, T) * (1 - smooth(T0.split0 + 4, T0.split0 + 10, T)) + (T > T0.split0 ? Math.max(0, 1 - (T - T0.split0) * 1.2) * 0.8 : 0);
+      cracks.forEach(m=> m.material.opacity = clamp(glow, 0, 1));
       mw.setSplit(smooth(T0.split0, T0.split1, T));
-      cue('split', T0.split0, T, ()=>{ if(cb.sound) cb.sound('rumble', 0.6); });
+      cue('split', T0.split0, T, ()=>{ if(cb.sound) cb.sound('rumble', 0.6); if(cb.say) cb.say('☄️ The island is splitting apart!'); F.impact(center().add(new V3(0, 4, 0)), 60, null, { smokeFor: 0.1, light: 6 }); });
       F.update(dt);
       sh.last = T;
     };
-    sh.dispose = function(){ sh.ring.forEach(g=>{ if(g.state !== 'gone') F.drop(g.m); }); fires.forEach(f=>{ sc.remove(f); f.material.dispose(); }); F.dispose(); };
+    sh.dispose = function(){ sh.ring.forEach(g=>{ if(g.state !== 'gone') F.drop(g.m); }); fires.forEach(f=>{ sc.remove(f); f.material.dispose(); }); cracks.forEach(m=>{ m.parent && m.parent.remove(m); m.geometry.dispose(); m.material.dispose(); }); F.dispose(); };
     return sh;
   };
 
   // ================================================================== the event in the game
   // api: { renderer, el, post() → the picture pass or null, envTex, gfx, makeRig(), animate(rig, t, o),
   //        audio: { burst(pos, mine), rumble(k), ui() }, onEnd(choice: 'drop' | 'lobby') }
-  E.T = { strike: 2.2, close: 8.6, crane: 9.6, ring: 10, aerial: 14, crack: 20.5, split0: 21, split1: 33, bridges: 33.2, title: 34.5, end: 39.5, auto: 52 };
+  E.T = { strike: 2.2, close: 8.6, crane: 9.6, ring: 10, aerial: 14, crack: 20.5, split0: 21, split1: 33, bridges: 33.2, title: 36, end: 40.5, auto: 53 };
   E.create = function(api){
     const T0 = E.T, ev = { t: 0, done: false, p: 0 }, rng = W.rng(777);
     const sc = new THREE.Scene(); ev.scene = sc;
@@ -440,9 +445,9 @@
         }
       });
       // the lands' names, as they get there
-      labels.forEach((l, n)=>{ if(!l.on && t >= T0.split1 - 1.5 + n * 0.5 && t < T0.title + 2){ l.on = true; l.d.classList.add('in'); if(api.audio && api.audio.ui) api.audio.ui(); } });
-      at('labelsOff', T0.title + 2, ()=> labels.forEach(l=>{ l.on = false; l.d.classList.remove('in'); l.d.style.visibility = 'hidden'; }));
-      at('bridges', T0.bridges, ()=>{ if(bridgeSys) bridges.forEach(p=> bridgeSys.add(Object.assign({ house: true }, p), true)); say('The bridges are building themselves…', 3); });
+      labels.forEach((l, n)=>{ if(!l.on && t >= T0.split1 - 1.5 + n * 0.5 && t < T0.title - 0.4){ l.on = true; l.d.classList.add('in'); if(api.audio && api.audio.ui) api.audio.ui(); } });
+      at('labelsOff', T0.title - 0.4, ()=> labels.forEach(l=>{ l.on = false; l.d.classList.remove('in'); l.d.style.visibility = 'hidden'; }));
+      at('bridges', T0.bridges, ()=>{ if(bridgeSys) bridges.forEach(p=> bridgeSys.add(Object.assign({ house: true }, p), true)); say('The bridges are building themselves…', 2.3); });
       at('title', T0.title, ()=>{ q('.tbe-title').classList.add('in'); if(api.audio && api.audio.burst) api.audio.burst(null, false); });
       at('end', T0.end, ()=> showEnd());
       if(fired.has('end') && !ev.done){ const left = Math.ceil(T0.auto - t); const b = q('.tbe-end small b'); if(b) b.textContent = Math.max(0, left); if(t >= T0.auto) ev.finish('drop'); }

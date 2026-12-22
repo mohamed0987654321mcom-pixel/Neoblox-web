@@ -694,3 +694,7 @@ body.tb-outfit #lockerOverlay{ position:fixed; z-index:9000; }
 .tbe-end small{ width:100%; text-align:center; font-weight:800; color:#eadcff; text-shadow:0 2px 4px #000; }
 .tbe-skip{ position:absolute; right:22px; bottom:calc(7vh + 16px); border:none; border-radius:999px; padding:8px 16px; font-weight:900; font-size:14px; color:#fff; background:rgba(0,0,0,.45); border:1px solid rgba(255,255,255,.3); opacity:0; transition:opacity .4s; }
 .tbe-skip.in{ opacity:1; pointer-events:auto; }
+/* (the lobby camera up over the sea, watching the island split: the menu steps aside) */
+.tl-play, .tl-hints{ transition:opacity .6s; }
+.tb.tl-watch .tl-play, .tb.tl-watch .tl-hints{ opacity:0; pointer-events:none !important; }
+.tb.tl-watch .tl-play *{ pointer-events:none !important; }

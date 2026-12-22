@@ -429,7 +429,7 @@
     $('#tbOutfit', el).addEventListener('click', ()=> openOutfit());
     $('#tbAdminTag', el).addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); openPop('admin'); });
     $$('#tbRoyaleBox [data-ry]', el).forEach(b=> b.addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); $('#tbRoyaleBox', S.el).hidden = true; if(b.dataset.ry === 'join') startEvent(); else toast('☄️ Watch the island out at sea…'); }));
-    S.royaleCb = { hit: ()=> lobbyHit(), choose: ()=> royaleChoice(), sound: (k, v)=> royaleSound(k, v) };
+    S.royaleCb = { hit: ()=> lobbyHit(), choose: ()=> royaleChoice(), sound: (k, v)=> royaleSound(k, v), say: (t)=>{ if($('#tbRoyaleBox', S.el).hidden) toast(esc(t)); } };
     $('#tbSlots', el).addEventListener('click', (e)=>{ if(e.target.closest('[data-slot]')){ Audio.resume(); Audio.ui(); openPop('party'); } });
     $$('#tbHints [data-h]', el).forEach(b=> b.addEventListener('click', ()=> hint(b.dataset.h)));
     // drag your character round (on the scene, not on the menu)
@@ -933,11 +933,14 @@
   function lobbyFrame(dt, draw){
     const lb = S.lobby, w = innerWidth, h = innerHeight;
     if(S.emote && lb.t - S.emote.startedAt > (S.emote.type === 'dance' ? 8 : 3.2)) S.emote = null;
-    lb.frame(dt, { view: S.tab === 'locker' ? 'locker' : 'play', emote: S.emote, w, h, snap: S.lobbySnap });
-    S.lobbySnap = false;
-    // Ultimate Royale's start (the live event): its part in the lobby
+    // Ultimate Royale's start (the live event): its part in the lobby (the camera goes up to watch the
+    // island split — unless you're still choosing whether to join)
     if(S.royaleLocal){ S.royaleLocal.t += dt; if(S.royaleLocal.t > TB.Event.LOBBY.end + 1){ S.royaleLocal = null; toast('Preview over'); refreshLobby(); } }
     const R = royaleNow();
+    const watch = R.state === 'live' && TB.Event && $('#tbRoyaleBox', S.el).hidden && S.tab !== 'locker' ? TB.Event.watchK(R.T) : 0;
+    S.el.classList.toggle('tl-watch', watch > 0.05);
+    lb.frame(dt, { view: S.tab === 'locker' ? 'locker' : 'play', emote: S.emote, w, h, snap: S.lobbySnap, watch });
+    S.lobbySnap = false;
     if(lb.royale) lb.royale(R.state, R.T, dt, S.royaleCb);
     const shw = lb.show && lb.show();
     $('#tbFlash', S.el).style.opacity = shw ? Math.min(1, shw.F.flash).toFixed(3) : '0';
