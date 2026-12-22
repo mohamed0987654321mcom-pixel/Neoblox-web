@@ -70,7 +70,7 @@
     } else {
       body = `<div class="power"><div><b>✈️ Fly</b><div class="sm">Fly anywhere in Neoblox games and the lobby (through walls too). Space up · Shift down · or type /fly</div></div><button class="sw${A.fly ? ' on' : ''}" data-fly="1"><i></i></button></div>
         <div class="power"><div><b>🛑 Kick · 🔨 Ban from the player list</b><div class="sm">In a game, press Esc → Players: every player has Kick and Ban buttons for you.</div></div></div>
-        <div class="power"><div><b>⌨️ Chat commands</b><div class="sm">/kick name · /ban name [days] [why] · /unban name · /bans · /reports · /fly</div></div></div>`;
+        <div class="power"><div><b>⌨️ Chat commands</b><div class="sm">/kick name · /ban name [days] [why] · /unban name · /bans · /reports · /fly · /ultimate (start [seconds] · skip · reset)</div></div></div>`;
     }
     S.el.innerHTML = `<div class="nb-apanel" role="dialog" aria-label="Admin">
       <div class="hd"><b>🛡️ ADMIN</b><button class="x" data-x="1">✕</button></div>

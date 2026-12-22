@@ -7026,6 +7026,8 @@ function handleChatCommand(text){
     netSend({ t:'admin_auth', pass: arg });
     return true;
   }
+  // /ultimate (/ultamite, /ult… any spelling) — Thunder Battle's Ultimate Royale cutscene (rbx/tb.js)
+  if(/^\/ult[a-z]*(\s|$)/.test(t)){ if(window.NeoTB && NeoTB.command) return NeoTB.command(raw); showToast('Thunder Battle is still loading — try again in a moment'); return true; }
   // /event — the Storm (admin: /event 10 · start · skip · reset · preview); anyone: when is it?
   if(t==='/event' || t.indexOf('/event ')===0){ if(window.NeoUltimate) return NeoUltimate.command(raw); return false; }
   // admins: fly, ban / unban accounts, review reports (rbx/admin.js); anyone: /report a player

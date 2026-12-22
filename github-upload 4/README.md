@@ -100,17 +100,16 @@
     tomorrow — or *preview* it just for yourself, *skip* to after, *reset*); everyone's told in
     chat and the lobby's sky counts down. Then: the storm orb bursts, meteors rain down on the
     island out at sea and circle it, and one comes straight at the lobby and hits it (it stays
-    there, glowing) — **ULTIMATE ROYALE** — *Join the event* or *Stay here*. **Join**: no cutscene —
-    you **play** it. You're on your feet on Thunder Isle with your own controls while meteors
-    strike all round you (the close ones knock you back); they gather and circle the island; the
-    ground cracks — and a shockwave throws you up into the sky. You skydive while the island
-    splits below you: the four lands pressed up against it drift out across the sea, growing into
-    Emirates, Japan, Egypt and Norway, and the bridges build themselves. Then ULTIMATE ROYALE HAS
-    BEGUN: the bots drop in, the map and storm start, and you glide down and land anywhere
-    (Enter skips to the sky over the new world). The match waits for it: no bots, loot or storm
-    until then. **Stay**: the camera rises up over the sea and you watch the island crack and
-    split apart, then it comes back down. Afterwards the new world stays: the lobby shows it, and
-    a news card lets anyone play the in-game part again. (`public/rbx/tb-event.js`; the server keeps it in
+    there, glowing) — **ULTIMATE ROYALE** — *Join the event* or *Stay here*. **Join**: you're on
+    Thunder Isle as meteors strike all round you; they gather and circle the island; the ground
+    cracks — and the island splits: the four lands pressed up against it drift out across the sea,
+    growing into Emirates, Japan, Egypt and Norway, the bridges build themselves, and you **drop
+    in** to an Ultimate match on the new world (Space skips, Esc leaves). **Stay**: the camera
+    rises up over the sea and you watch the island crack and split apart, then it comes back down. Afterwards the new world stays: the lobby shows it, and a news card lets anyone
+    watch the in-game part again. **/ultimate** in the Neoblox chat (any spelling, /ultamite works too) plays the
+    cutscene any time: it opens Thunder Battle and runs the whole thing (`/ultimate game` = just the
+    island splitting; admins: `/ultimate start [seconds]`, `skip`, `reset` for everyone). Admins can
+    play it whenever; other players can once the live event has happened. (`public/rbx/tb-event.js`; the server keeps it in
     `data/tb_event.json`.)
   - **Parties** — the **+** pads next to you (or 👥, or **P**) open your Neoblox party: create
     one and share its code, join with a code, or invite players nearby. Party members stand on

@@ -255,6 +255,47 @@
     S.raf = requestAnimationFrame(loop);
     if(opts.quick) startMatch(opts.quick);
   };
+  // ---- /ultimate in the Neoblox chat (also /ultamite, /ult… — any spelling that starts with "ult"):
+  // ULTIMATE ROYALE's cutscene whenever you want it.
+  //   /ultimate        → opens Thunder Battle and plays it: the orb bursts, meteors, one hits the lobby,
+  //                      then JOIN (the island splits in the game) or STAY
+  //   /ultimate game   → straight to the in-game part (the island splitting)
+  //   /ultimate start [seconds] · /ultimate skip · /ultimate reset → (admin) the live event for everyone
+  // Admins can play it any time; everyone else can once the live event has happened (before that it
+  // tells them when it starts, so the surprise isn't spoiled).
+  TB.command = function(raw){
+    const words = String(raw || '').trim().split(/\s+/).slice(1).map(w=> w.toLowerCase());
+    const a = words[0] || '', admin = isAdmin(), R = royaleNow();
+    const say = (txt)=>{ if(S) toast(txt); else if(typeof showToast === 'function') showToast(txt); };
+    const online = typeof Net !== 'undefined' && Net.connected;
+    if(a === 'help' || a === '?'){ say('☄️ /ultimate — play the Ultimate Royale cutscene · /ultimate game — just the island splitting' + (admin ? ' · /ultimate start [seconds] · skip · reset — for everyone' : '')); return true; }
+    // admin: the live event for everyone
+    if(a === 'start' || a === 'skip' || a === 'reset' || /^\d+$/.test(a)){
+      if(!admin){ say('🔒 Only admins can start Ultimate Royale for everyone'); return true; }
+      if(!online){ say('⚠️ Not connected to the server — /ultimate on its own still plays it just for you'); return true; }
+      if(a === 'skip' || a === 'reset'){ netSend({ t: 'royale_admin', action: a }); say(a === 'skip' ? 'Skipped to after' : 'Reset: the old island is back'); return true; }
+      const secs = Math.max(5, Math.min(7 * 86400, +(a === 'start' ? (words[1] || 15) : a) || 15));
+      netSend({ t: 'royale_admin', action: 'schedule', seconds: secs });
+      if(!S) TB.open({ from: 'lobby' });
+      say('☄️ Ultimate Royale starts for everyone in ' + fmtLeft(secs));
+      return true;
+    }
+    // you: play it now
+    const game = a === 'game' || a === 'join' || a === 'split';
+    if(!admin && R.state !== 'done' && R.state !== 'live'){
+      say(R.state === 'countdown' ? '☄️ Ultimate Royale starts in ' + fmtLeft(R.left) + ' — be in the Thunder Battle lobby!' : "☄️ Ultimate Royale hasn't happened yet — watch the Thunder Battle lobby!");
+      return true;
+    }
+    if(!TB.Event){ say("Couldn't load the Ultimate Royale cutscene"); return true; }
+    if(!S) TB.open({ from: 'lobby' });
+    if(S.mode !== 'lobby'){ toast('Leave your match first, then type /ultimate'); return true; }
+    if(R.state === 'live' && !S.royaleLocal){ toast('☄️ Ultimate Royale is happening right now — watch!'); return true; }
+    if(game || (!admin && R.state === 'done')){ startEvent(); return true; }
+    // the whole thing, just for you (the same as the admin panel's preview)
+    S.royaleLocal = { t: -3 }; S.royaleChose = null; closePop(); setTab('play');
+    toast('☄️ ULTIMATE ROYALE — look at the sky!');
+    return true;
+  };
   TB.close = function(){
     if(!S) return;
     cancelAnimationFrame(S.raf);
@@ -264,6 +305,7 @@
     window.removeEventListener('pointermove', S.onDrag); window.removeEventListener('pointerup', S.onDragEnd);
     document.body.classList.remove('tb-outfit'); clearTimeout(S.toastT);
     Audio.stop();
+    if(S.ev){ S.ev.dispose(); S.ev = null; }
     disposeMatch(); disposeLobby();
     if(S.post) S.post.dispose();
     if(S.envTex) S.envTex.dispose();
@@ -280,7 +322,7 @@
     const w = window.innerWidth, h = window.innerHeight;
     S.renderer.setSize(w, h, false);
     S.canvas.style.width = w + 'px'; S.canvas.style.height = h + 'px';
-    [S.camera, S.lobby && S.lobby.camera].forEach(c=>{ if(c){ c.aspect = w / h; c.updateProjectionMatrix(); } });
+    [S.camera, S.lobby && S.lobby.camera, S.ev && S.ev.camera].forEach(c=>{ if(c){ c.aspect = w / h; c.updateProjectionMatrix(); } });
     if(S.post){ const pr = S.renderer.getPixelRatio(); S.post.setSize(w * pr, h * pr); }
   }
   function disposeTree(o){ o.traverse(n=>{ if(n.geometry) n.geometry.dispose(); if(n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach(m=> m.dispose()); }); }
@@ -576,7 +618,7 @@
     const a = [], qs = PG().quests(), R = royaleNow();
     if(R.state === 'countdown') a.push({ k: 'event', t: 'ULTIMATE ROYALE', s: 'Live event · starts in ' + fmtLeft(R.left) + ' — be here!', ic: '☄️' });
     if(R.state === 'live') a.push({ k: 'event', t: 'ULTIMATE ROYALE', s: 'Live now — watch the island!', ic: '☄️' });
-    if(R.state === 'done') a.push({ k: 'split', t: 'ULTIMATE ROYALE', s: 'Play the island splitting again', ic: '☄️' });
+    if(R.state === 'done') a.push({ k: 'split', t: 'ULTIMATE ROYALE', s: 'Watch the island split again', ic: '☄️' });
     if(royalePasses().length) a.push({ k: 'royale', t: 'ULTIMATE ROYALE READY', s: 'Crash into a match in progress with your loot', ic: '👑' });
     a.push({ k: 'world', t: 'WORLD UPDATE ' + W.UPDATE, s: W.COUNTRIES.map(c=> c.flag).join(' ') + ' · ' + W.COUNTRIES.length + ' islands', ic: '' });
     a.push({ k: 'ult', t: S.ult ? 'ULTIMATE IS ON' : 'TRY ULTIMATE', s: S.ult ? 'Meteor drop · ultra-realistic island' : 'Tap to drop in by purple meteor', ic: '☄️' });
@@ -681,7 +723,7 @@
   }
   // (in a match when it's on: a note in the feed, once)
   function royaleMatchNote(force){
-    if(!S || S.mode !== 'match' || !S.M || S.M.event) return;
+    if(!S || S.mode !== 'match' || !S.M) return;
     const R = royaleNow(), key = R.state + ':' + (Net.royale ? Net.royale.at : 0);
     if((R.state !== 'live' && R.state !== 'countdown') || (S.royaleNoted === key && !force)) return;
     if(R.state === 'countdown' && R.left > 3600) return;
@@ -715,8 +757,9 @@
       <div class="tl-code"><span>NOW</span><b style="font-size:14px;letter-spacing:0">${now}</b></div>
       <div class="tl-sec">START IT FOR EVERYONE</div>
       <div class="tl-admrow"><button class="tb-btn" data-ra="15">In 15 seconds</button><button class="tb-btn" data-ra="300">In 5 minutes</button><button class="tb-btn" data-ra="3600">In 1 hour</button><button class="tb-btn" data-ra="86400">Tomorrow</button></div>
-      <div class="tl-admrow"><button class="tb-btn" data-ra="preview">👁️ Preview (just me)</button><button class="tb-btn" data-ra="game">🎮 Play the in-game part</button></div>
+      <div class="tl-admrow"><button class="tb-btn" data-ra="preview">👁️ Preview (just me)</button><button class="tb-btn" data-ra="game">🎬 Play the in-game part</button></div>
       <div class="tl-admrow"><button class="tb-btn ghost" data-ra="skip">Skip to after</button><button class="tb-btn ghost" data-ra="reset">Reset (old island again)</button></div>
+      <p class="tl-note">Or type <b>/ultimate</b> in the Neoblox chat to play it any time (<b>/ultimate game</b> for just the island splitting, <b>/ultimate start 60</b> for everyone).</p>
       ${typeof Net !== 'undefined' && Net.connected ? '' : '<p class="tl-note">⚠️ Not connected to the server — only the preview works.</p>'}`;
     $$('[data-ra]', box).forEach(b=> b.addEventListener('click', ()=>{
       Audio.ui(); const a = b.dataset.ra;
@@ -727,12 +770,38 @@
       toast(a === 'skip' ? 'Skipped to after' : a === 'reset' ? 'Reset: the old island is back' : '☄️ Scheduled — everyone sees the countdown');
     }));
   }
-  // JOIN (or play it again): an Ultimate match that starts with the event, played on Thunder Isle
+  // JOIN: the event in the game — then into an Ultimate match on the new world (or back to the lobby)
   function startEvent(){
-    if(!S || !TB.Event || S.mode !== 'lobby') return;
+    if(!S || !TB.Event || (S.mode !== 'lobby')) return;
     closePop(); $('#tbRoyaleBox', S.el).hidden = true;
     Audio.resume(); Audio.meteor(false);
-    startMatch({ ult: true, event: true });
+    S.mode = 'loading';
+    $('#tbLobby', S.el).hidden = true; $('#tbLoading', S.el).hidden = false; $('#tbLoadingText', S.el).textContent = '☄️ Going to the island…';
+    setTimeout(()=>{
+      if(!S || S.mode !== 'loading') return;
+      try{
+        const RL = TB.Real;
+        disposeLobby();
+        if(S.gfx === 'high' && !S.post) S.post = RL.post(S.renderer);
+        if(!S.envTex) S.envTex = RL.envMap(S.renderer);
+        S.ev = TB.Event.create({ renderer: S.renderer, el: S.el, post: ()=> S.gfx === 'high' ? S.post : null, envTex: S.envTex, gfx: ()=> S.gfx,
+          makeRig: ()=> makeRig(false), animate: animateAvatar,
+          audio: { burst: (pos, mine)=> Audio.meteorBurst(pos, mine), rumble: (k, d)=> Audio.rumble(k, d), ui: ()=> Audio.ui() },
+          onEnd: (c)=> setTimeout(()=> endEvent(c), 0) });
+        S.camera = S.ev.camera; S.mode = 'event';
+        $('#tbLoading', S.el).hidden = true;
+        resize();
+      }catch(e){ console.warn('Ultimate Royale event', e); if(S.ev){ S.ev.dispose(); S.ev = null; } S.camera = null; enterLobby(); toast("Couldn't start the event"); }
+    }, 60);
+  }
+  function endEvent(choice){
+    if(!S) return;
+    const ev = S.ev; S.ev = null; S.camera = null;
+    if(ev) ev.dispose();
+    if(choice === 'drop'){
+      S.ult = true; ls.set('tb_ult', '1');
+      if(S.online){ enterLobby(); goOnline(); } else startMatch({ ult: true });
+    } else enterLobby();
   }
 
   // ---- tabs
@@ -945,7 +1014,6 @@
   function disposeMatch(){
     if(S && S.arrive){ S.arrive.el.remove(); S.arrive = null; }
     if(!S || !S.scene) return;
-    if(S.M && S.M.event){ S.M.event.dispose(); S.M.event = null; }
     disposeTree(S.scene);
     S.scene = null; S.M = null; S.camera = null;
     $('#tbHud', S.el).hidden = true;
@@ -1093,8 +1161,7 @@
     // the picture pass (bloom, colour grade, vignette) for the realistic island
     if(real && S.gfx === 'high' && !S.post) S.post = RL.post(S.renderer);
     S.flash = 0; S.stormK = 0; S.shake = 0;
-    if(opts.event && TB.Event) setupEvent(M);
-    else if(ult && !opts.royale) banner('THUNDER BATTLE ULTIMATE', 'Your meteor launches in a moment — steer it with ' + (S.touch ? 'the stick' : 'WASD'), 2.6);
+    if(ult && !opts.royale) banner('THUNDER BATTLE ULTIMATE', 'Your meteor launches in a moment — steer it with ' + (S.touch ? 'the stick' : 'WASD'), 2.6);
     else if(!ult) banner('THE THUNDER BUS IS LEAVING', 'Press SPACE to jump out' + (S.touch ? ' (⤒)' : ''), 2.6);
     resize();
     if(!ult) Audio.bus(true);
@@ -2280,11 +2347,11 @@
   }
   function tick(dt, draw){
     S.t += dt;
+    if(S.mode === 'event'){ if(S.ev) S.ev.frame(dt, draw); return; }
     if(S.mode === 'lobby'){ lobbyFrame(dt, draw); return; }
     if(S.mode === 'match' && (S.royChk = (S.royChk || 0) - dt) <= 0){ S.royChk = 1; royaleMatchNote(); }
     if(S.mode !== 'match' && S.mode !== 'over') return;
     const M = S.M;
-    if(M.event && !M.event.done){ eventTick(dt, draw); return; }
     M.t += dt;
     // things that happen a moment later (in game time, so pausing waits too)
     for(let n = M.later.length - 1; n >= 0; n--) if(M.t >= M.later[n].at){ const f = M.later[n].fn; M.later.splice(n, 1); f(); }
@@ -2341,12 +2408,6 @@
     if(!draw) return;
     cullFar(dt);
     countrySign(dt);
-    if(M.event) M.event.draw(innerWidth, innerHeight);   // (the lands' names, still showing a moment after the event)
-    drawMatch(dt);
-  }
-  // the picture: poses, HUD, the sun and sky round you, and the frame itself
-  function drawMatch(dt){
-    const M = S.M;
     poseAll(dt);
     updateHud(dt);
     // keep the shadows around where you are
@@ -2361,45 +2422,6 @@
     }
     if(S.post && M.real && S.gfx === 'high') S.post.render(S.scene, S.camera, { bloom: 0.28, threshold: 0.97, time: S.t, storm: S.stormK || 0, flash: S.flash });
     else { S.renderer.setRenderTarget(null); S.renderer.render(S.scene, S.camera); }
-  }
-
-  // ULTIMATE ROYALE's start, played (tb-event.js): you on Thunder Isle with your own controls while it
-  // happens; the match's clock waits (no bots, no storm, no loot yet) until you're up in the sky over
-  // the new world
-  function eventTick(dt, draw){
-    const M = S.M, ev = M.event;
-    if(M.me.alive && !S.paused && !ev.launching()) playerControl(dt);
-    ev.frame(dt);
-    if(ev.done) return;
-    M.sys.update(dt); M.objs.update(dt);
-    M.fx.update(dt); updateTracers(dt);
-    Audio.update(dt);
-    updateCamera(dt);
-    const dark = ev.afterCamera();
-    S.stormK = Math.max(S.stormK || 0, dark);
-    if(S.msgT > 0){ S.msgT -= dt; if(S.msgT <= 0) $('#tbMsg', S.el).classList.remove('on'); }
-    S.flash = Math.max(0, (S.flash || 0) - dt * 1.6);
-    if(!draw) return;
-    ev.draw(innerWidth, innerHeight);
-    drawMatch(dt);
-  }
-  // building a match that starts with the event
-  function setupEvent(M){
-    M.event = TB.Event.inMatch({ scene: S.scene, M, B, me: M.me, el: S.el, touch: S.touch, camera: ()=> S.camera,
-      audio: { burst: (pos, mine)=> Audio.meteorBurst(pos, mine), rumble: (k, d)=> Audio.rumble(k, d), ui: ()=> Audio.ui() },
-      banner: (a, b, t)=> banner(a, b, t), shake: (k)=>{ S.shake = Math.max(S.shake || 0, k); }, flash: (k)=>{ S.flash = Math.max(S.flash || 0, k); },
-      launch: ()=>{ const me = M.me; me.state = 'sky'; me.onGround = false; me.glider.visible = false; me.rig.group.visible = true; S.pitch = -1.1; Audio.sky(true); },
-      onEnd: ()=>{
-        S.el.classList.remove('tb-evm');
-        // the match begins: the bots drop in by meteor, and you're already up in the sky
-        M.chars.forEach(ch=>{ if(ch.isBot) ch.meteorAt = M.t + 0.4 + M.r() * 9; });
-        banner('ULTIMATE ROYALE HAS BEGUN', 'The new world is here — land anywhere and be the last one standing', 4);
-      } });
-    const me = M.me;
-    M.chars.forEach(ch=>{ ch.meteorAt = Infinity; });
-    dropNow(me, M.event.spot); me.meteorAt = 1e9;
-    S.yaw = M.event.face; S.pitch = 0.12;
-    S.el.classList.add('tb-evm');
   }
 
   // landing in (or swimming to) another country: its name and flag
@@ -2556,11 +2578,9 @@
       S.camTarget = c;
     } else if(target && (mode === 'sky' || mode === 'glide')){
       const c = target.pos.clone().add(new V3(0, 1.5, 0));
-      // (thrown up by Ultimate Royale's start: further back, to see the island split below you)
-      const evSky = mode === 'sky' && M.event && !M.event.done;
-      want = c.clone().addScaledVector(f, -(evSky ? 26 : mode === 'sky' ? 8 : 6.5)).add(new V3(0, evSky ? 7 : 1.8, 0));
-      cam.position.lerp(want, 1 - Math.exp(-dt * (evSky ? (M.event.launching() ? 14 : 5) : 10))); cam.lookAt(c.clone().addScaledVector(f, 12));
-      fov = evSky ? 92 : mode === 'sky' ? 84 : 80;
+      want = c.clone().addScaledVector(f, -(mode === 'sky' ? 8 : 6.5)).add(new V3(0, 1.8, 0));
+      cam.position.lerp(want, 1 - Math.exp(-dt * 10)); cam.lookAt(c.clone().addScaledVector(f, 12));
+      fov = mode === 'sky' ? 84 : 80;
       S.camTarget = target.pos;
     } else if(target && target.alive){
       const it = curWeapon(target), def = it && I.WEAPONS[it.w];
@@ -2828,9 +2848,9 @@
     if(!down || e.repeat) return;
     Audio.resume();
     if(S.cine && S.cine.stage === 2){ if(e.code === 'Enter' || e.code === 'Space') S.cine.skip(); else if(e.code === 'Escape') S.cine.end(); return; }
+    if(S.mode === 'event'){ if(S.ev) S.ev.key(e.code); return; }
     if(S.mode !== 'match' || S.presim) { if(S.mode === 'lobby') lobbyKey(e); return; }
     if(S.adminOn){ if(e.code === 'Escape' || e.code === 'KeyP') toggleAdmin(false); return; }
-    if(e.code === 'Enter' && S.M && S.M.event && !S.M.event.done && !S.paused){ S.M.event.skip(); return; }
     if(e.code === 'KeyP' && isAdmin() && !S.paused){ toggleAdmin(true); return; }
     if(e.code === 'Escape'){ if(S.mapOn) toggleMap(false); else setPaused(!S.paused); return; }
     if(S.paused) return;
@@ -3549,7 +3569,7 @@
   TB._admin = (d)=>{ if(d) adminAction(d); else toggleAdmin(!S.adminOn); };
   TB._s = TB._s || (()=> S);
   TB._royaleLocal = (t)=>{ if(S){ S.royaleLocal = t == null ? null : { t }; S.royaleChose = null; } };
-  TB._ev = ()=> S && S.M && S.M.event;
+  TB._ev = ()=> S && S.ev;
   TB._event = ()=> startEvent();
   TB._royaleNow = ()=> S ? royaleNow() : null;
   TB._addRoyale = (pass)=>{ const a = royalePasses(); a.push(pass); saveRoyale(a); if(S && S.mode === 'lobby') refreshLobby(); };

@@ -666,12 +666,34 @@ body.tb-outfit #lockerOverlay{ position:fixed; z-index:9000; }
 .tl-royale .tb-btn{ font-size:16px; padding:12px 22px; }
 .tl-admrow{ display:flex; flex-wrap:wrap; gap:8px; }
 .tl-admrow .tb-btn{ font-size:13px; padding:9px 12px; }
-/* the event in the game (played): the lands' names as they arrive; no map or storm timer until the match begins */
-.tbe{ position:absolute; inset:0; pointer-events:none; z-index:3; }
+/* the event in the game */
+.tbe{ position:absolute; inset:0; pointer-events:none; z-index:7; }
+.tbe > *{ pointer-events:none; }
+.tbe-bars i{ position:absolute; left:0; right:0; height:7vh; background:#000; }
+.tbe-bars i:first-child{ top:0; } .tbe-bars i:last-child{ bottom:0; }
+.tbe-flash{ position:absolute; inset:0; background:#fff; opacity:0; }
+.tbe-cap{ position:absolute; left:50%; top:calc(7vh + 14px); transform:translate(-50%, -8px); opacity:0; transition:opacity .6s, transform .6s; font-weight:900; font-style:italic; font-size:15px; letter-spacing:.14em; color:#f0d8ff; text-shadow:0 0 14px rgba(190,90,255,.9), 0 2px 4px #000; white-space:nowrap; }
+.tbe-cap b{ color:#fff; }
+.tbe-cap.in{ opacity:1; transform:translate(-50%, 0); }
+.tbe-say{ position:absolute; left:50%; top:62%; transform:translate(-50%, 10px) scale(.96); opacity:0; transition:opacity .35s, transform .35s; font-weight:900; font-style:italic; font-size:clamp(22px, 4.2vw, 40px); letter-spacing:.04em; color:#fff; text-shadow:0 0 22px rgba(200,100,255,.95), 0 3px 0 rgba(40,6,80,.9); white-space:nowrap; }
+.tbe-say.in{ opacity:1; transform:translate(-50%, 0) scale(1); }
 .tbe-label{ position:absolute; left:0; top:0; visibility:hidden; }
 .tbe-label b{ display:block; transform:translate(-50%, -50%) scale(.6); opacity:0; transition:opacity .5s, transform .5s cubic-bezier(.2,1.6,.4,1); font-weight:900; font-style:italic; font-size:clamp(13px, 1.7vw, 20px); letter-spacing:.06em; color:#fff; padding:5px 12px; border-radius:999px; background:rgba(30,10,60,.6); border:1px solid rgba(220,170,255,.6); box-shadow:0 0 18px rgba(180,80,255,.5); white-space:nowrap; }
 .tbe-label.in b{ opacity:1; transform:translate(-50%, -50%) scale(1); }
-.tb.tb-evm .tb-tr, .tb.tb-evm .tb-stormmsg, .tb.tb-evm .tb-bus{ display:none !important; }
+.tbe-title{ position:absolute; left:50%; top:24%; transform:translate(-50%, 0); text-align:center; opacity:0; transition:opacity .8s; }
+.tbe-title.in{ opacity:1; }
+.tbe-title small{ display:block; font-weight:900; font-size:clamp(12px, 1.6vw, 16px); letter-spacing:.34em; color:#f0d8ff; text-shadow:0 0 12px rgba(190,90,255,.9); }
+.tbe-title b{ display:block; font-weight:900; font-style:italic; font-size:clamp(40px, 8.5vw, 104px); line-height:1; letter-spacing:.02em; margin:6px 0;
+  background:linear-gradient(180deg,#ffffff,#f0c8ff 40%,#b450ff 75%,#7a22d8); -webkit-background-clip:text; background-clip:text; color:transparent; filter:drop-shadow(0 6px 0 rgba(40,6,80,.85)) drop-shadow(0 0 34px rgba(190,90,255,.7)); }
+.tbe-title.in b{ animation:tlRoyalIn 1s cubic-bezier(.2,1.6,.4,1); }
+.tbe-title span{ display:block; font-weight:800; font-size:clamp(12px, 1.6vw, 16px); color:#fff; text-shadow:0 2px 6px #000; }
+.tbe-end{ position:absolute; left:50%; bottom:calc(7vh + 26px); transform:translate(-50%, 20px); opacity:0; transition:opacity .5s, transform .5s; display:flex; align-items:center; gap:12px; flex-wrap:wrap; justify-content:center; }
+.tbe-end.in{ opacity:1; transform:translate(-50%, 0); pointer-events:auto; }
+.tbe-end.in > *{ pointer-events:auto; }
+.tbe-end .tb-play{ font-size:28px; padding:12px 34px; transform:none; background:linear-gradient(180deg,#f3d2ff,#c45cff 55%,#9a35f0); color:#1a0530; box-shadow:0 6px 0 #4e1590, 0 0 30px rgba(190,90,255,.6); }
+.tbe-end small{ width:100%; text-align:center; font-weight:800; color:#eadcff; text-shadow:0 2px 4px #000; }
+.tbe-skip{ position:absolute; right:22px; bottom:calc(7vh + 16px); border:none; border-radius:999px; padding:8px 16px; font-weight:900; font-size:14px; color:#fff; background:rgba(0,0,0,.45); border:1px solid rgba(255,255,255,.3); opacity:0; transition:opacity .4s; }
+.tbe-skip.in{ opacity:1; pointer-events:auto; }
 /* (the lobby camera up over the sea, watching the island split: the menu steps aside) */
 .tl-play, .tl-hints{ transition:opacity .6s; }
 .tb.tl-watch .tl-play, .tb.tl-watch .tl-hints{ opacity:0; pointer-events:none !important; }
