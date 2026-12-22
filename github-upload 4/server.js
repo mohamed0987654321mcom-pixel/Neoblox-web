@@ -189,7 +189,7 @@ app.post('/api/auth/register', (req, res) => {
 app.post('/api/auth/login', (req, res) => {
   const { username, password } = req.body || {};
   const result = accounts.login(username, password);
-  if(result.error) return res.status(400).json({ error: result.error });
+  if(result.error) return res.status(result.banned ? 403 : 400).json({ error: result.error, banned: result.banned || undefined });
   accounts.noteLogin(result.user);
   const token = accounts.createSession(result.user.id);
   res.json({ token, user: accounts.publicUser(result.user) });
@@ -422,6 +422,8 @@ require('./market')(app, {
 
 // ---- UGC: avatar items players make and sell in the Avatar Shop — ugc.js ----
 const ugc = require('./ugc')(app, { accounts, requireAuth, optionalUser, DATA_DIR, isAdminPassword });
+// player reports, for admins to review (moderation.js); bans live on the accounts (accounts.js)
+const moderation = require('./moderation')({ DATA_DIR });
 
 // ---- the Storm: a live lobby event, the same moment for everyone (public/rbx/ultimate.js) ----
 // An admin schedules it; at that moment every lobby sees the storm, and the zap turns Lobby Avenue
@@ -710,7 +712,7 @@ wss.on('connection', (ws) => {
   // world starts as null (not 'lobby') — the player is still on the name-entry screen until
   // their first real 'presence' message says otherwise, so they don't briefly appear to be
   // standing in the lobby (with a not-yet-final name) to everyone already there.
-  const player = { ws, id, name:'Player', avatar:null, x:0,y:1,z:0, ry:0, anim:'idle', world:null, partyCode:null, alive:true, isAdmin:false, userId:null };
+  const player = { ws, id, name:'Player', avatar:null, x:0,y:1,z:0, ry:0, anim:'idle', world:null, partyCode:null, alive:true, isAdmin:false, userId:null, chatLog:[] };
   players.set(id, player);
 
   ws.on('pong', () => { player.alive = true; });
@@ -759,7 +761,7 @@ wss.on('connection', (ws) => {
         // an admin account (ADMIN_USERS, see accounts.js) is admin as soon as it's logged in
         if(authedUser && accounts.isAdminAccount(authedUser)){
           if(!player.isAdmin){ player.isAdmin = true; player.adminBy = 'account'; broadcastAll({ t:'admin_status', id, name:player.name, isAdmin:true }, id); }
-          send(ws, { t:'admin_ok', auto:true });
+          send(ws, { t:'admin_ok', auto:true, reports: moderation.openCount() });
         } else if(player.adminBy === 'account'){
           player.isAdmin = false; player.adminBy = null;
           send(ws, { t:'admin_off' });
@@ -805,7 +807,7 @@ wss.on('connection', (ws) => {
         player.adminTries = (player.adminTries || 0) + 1;
         if(player.adminTries <= 5 && isAdminPassword(String(msg.pass || ''))){
           player.isAdmin = true;
-          send(ws, { t:'admin_ok' });
+          send(ws, { t:'admin_ok', reports: moderation.openCount() });
           broadcastAll({ t:'admin_status', id, name:player.name, isAdmin:true }, id);
         } else {
           send(ws, { t:'admin_fail' });
@@ -831,6 +833,77 @@ wss.on('connection', (ws) => {
         broadcastAll(lobbyEventMsg());
         break;
       }
+      case 'report': {
+        // anyone can report someone they're playing with; admins review it
+        const now = Date.now();
+        if(player.reportAt && now - player.reportAt < 20000){ send(ws, { t:'report_err', text:'Wait a few seconds before sending another report.' }); break; }
+        const target = msg.targetId ? players.get(String(msg.targetId)) : [...players.values()].find(p => p.name.toLowerCase() === String(msg.targetName || '').trim().toLowerCase());
+        if(!target || target.id === id){ send(ws, { t:'report_err', text: target ? "You can't report yourself." : "That player isn't here right now." }); break; }
+        player.reportAt = now;
+        const tu = target.userId ? accounts.getUser(target.userId) : null;
+        const r = moderation.add({
+          reporter: { name: player.name, userId: player.userId }, reporterKey: player.userId ? 'u' + player.userId : 'g' + id,
+          target: { name: target.name, userId: target.userId, username: tu ? tu.username : null },
+          reason: String(msg.reason || ''), details: msg.details, world: player.world || '', evidence: target.chatLog,
+        });
+        if(r.error){ send(ws, { t:'report_err', text: r.error }); break; }
+        send(ws, { t:'report_ok', name: target.name });
+        const open = moderation.openCount();
+        for(const a of players.values()) if(a.isAdmin) send(a.ws, { t:'admin_report_new', name: r.target.name, by: r.reporter.name, reason: moderation.REASONS[r.reason], open });
+        break;
+      }
+      case 'admin_reports': {
+        if(!player.isAdmin) break;
+        const which = msg.which === 'done' ? 'done' : 'open';
+        // (who's online right now, so a report can be acted on: kick needs them here)
+        const list = moderation.list(which).map(r => {
+          const on = [...players.values()].find(p => (r.target.userId && p.userId === r.target.userId) || (!r.target.userId && p.name === r.target.name));
+          return Object.assign(r, { onlineId: on ? on.id : null, banned: r.target.userId ? !!accounts.banOf(accounts.getUser(r.target.userId)) : false });
+        });
+        send(ws, { t:'admin_reports', which, list, open: moderation.openCount() });
+        break;
+      }
+      case 'admin_report_close': {
+        if(!player.isAdmin) break;
+        const res = moderation.close(msg.id, { by: player.name, status: msg.status, action: msg.action, note: msg.note });
+        send(ws, { t:'admin_result', ok: !res.error, text: res.error || (msg.status === 'dismissed' ? 'Report dismissed.' : 'Report closed.'), refresh: 'reports' });
+        break;
+      }
+      case 'admin_ban': {
+        // a ban is announced to everyone, like a kick — never silent
+        if(!player.isAdmin) break;
+        let u = null, report = null;
+        if(msg.reportId){ report = moderation.get(msg.reportId); if(report && report.target.userId) u = accounts.getUser(report.target.userId); }
+        else if(msg.targetId){ const t = players.get(String(msg.targetId)); if(t && t.userId) u = accounts.getUser(t.userId); else if(t){ send(ws, { t:'admin_result', ok:false, text: t.name + " is playing as a guest (no account) — kick them instead." }); break; } }
+        else u = accounts.findUser(msg.username);
+        if(!u){ send(ws, { t:'admin_result', ok:false, text: report ? report.target.name + ' was playing as a guest (no account to ban) — kick them if they\'re here.' : 'No account called "' + String(msg.username || '').slice(0, 24) + '".' }); break; }
+        if(u.id === player.userId){ send(ws, { t:'admin_result', ok:false, text: "You can't ban yourself." }); break; }
+        const res = accounts.banUser(u, player.name, msg.reason, msg.days);
+        if(res.error){ send(ws, { t:'admin_result', ok:false, text: res.error }); break; }
+        const end = res.ban.until ? 'for ' + Math.round((res.ban.until - Date.now()) / 86400000) + ' day' + (Math.round((res.ban.until - Date.now()) / 86400000) === 1 ? '' : 's') : 'for good';
+        broadcastAll({ t:'chat', scope:'global', from:id, name:player.name, text: '🔨 ' + player.name + ' banned ' + u.username + ' ' + end + '.', ts: Date.now() });
+        // everyone playing on that account is out, right now
+        for(const p of players.values()) if(p.userId === u.id){
+          send(p.ws, Object.assign({ t:'banned', text: accounts.banText(u.ban) }, res.ban));
+          const w = p.ws; setTimeout(() => { try{ w.close(); }catch(e){} }, 200);
+        }
+        if(report) moderation.close(report.id, { by: player.name, status: 'resolved', action: 'banned', note: msg.reason });
+        else moderation.closeAbout({ userId: u.id, name: u.username }, player.name, 'banned');
+        send(ws, { t:'admin_result', ok:true, text: u.username + ' is banned ' + end + '.', refresh: 'all' });
+        break;
+      }
+      case 'admin_unban': {
+        if(!player.isAdmin) break;
+        const u = accounts.findUser(msg.username);
+        const res = accounts.unbanUser(u);
+        send(ws, { t:'admin_result', ok: !res.error, text: res.error || u.username + ' can log in again.', refresh: 'bans' });
+        break;
+      }
+      case 'admin_bans': {
+        if(!player.isAdmin) break;
+        send(ws, { t:'admin_bans', list: accounts.listBans() });
+        break;
+      }
       case 'admin_kick': {
         // Visible, announced moderation — never a silent removal. Everyone in the game sees
         // who did it and who it happened to, same as any other chat message.
@@ -840,7 +913,8 @@ wss.on('connection', (ws) => {
           broadcastAll({ t:'chat', scope:'global', from:id, name:player.name, text: '🛑 '+player.name+' kicked '+target.name+' from the game.', ts: Date.now() });
           send(target.ws, { t:'kicked', by: player.name });
           setTimeout(() => { try{ target.ws.close(); }catch(e){} }, 150);
-        }
+          if(msg.reportId){ moderation.close(msg.reportId, { by: player.name, status: 'resolved', action: 'kicked' }); send(ws, { t:'admin_result', ok:true, text: target.name + ' was kicked.', refresh: 'reports' }); }
+        } else if(msg.reportId) send(ws, { t:'admin_result', ok:false, text: "They're not in the game right now." });
         break;
       }
       case 'pstate': {
@@ -895,6 +969,8 @@ wss.on('connection', (ws) => {
         }
         const scope = msg.scope === 'party' ? 'party' : msg.scope === 'game' ? 'game' : 'global';
         const out = { t:'chat', scope, from:id, name:player.name, text, ts: Date.now() };
+        // (the last few things each player said, in case someone reports them)
+        player.chatLog.push({ at: out.ts, text: text.slice(0, 300), scope }); if(player.chatLog.length > 15) player.chatLog.shift();
         if(scope === 'party'){
           const party = partyOf(id);
           if(party) for(const mid of party.members) sendTo(mid, out);

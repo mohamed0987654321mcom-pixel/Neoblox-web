@@ -1,0 +1,59 @@
+/* rbx/admin.css — the admin panel, the report form, the banned screen */
+.nb-admin, .nb-report, .nb-banned{ position:fixed; inset:0; z-index:9800; background:rgba(6,8,20,.72); display:flex; align-items:center; justify-content:center; font-family:"Nunito Sans", system-ui, sans-serif; color:#fff; }
+.nb-apanel{ width:min(760px, 95vw); max-height:90vh; display:flex; flex-direction:column; background:#141830; border:1px solid rgba(255,90,140,.35); border-radius:18px; box-shadow:0 20px 60px rgba(0,0,0,.5); overflow:hidden; }
+.nb-apanel .hd{ display:flex; align-items:center; justify-content:space-between; padding:14px 16px 6px; }
+.nb-apanel .hd b{ font-size:20px; font-weight:900; font-style:italic; letter-spacing:.05em; }
+.nb-apanel .x{ border:none; background:rgba(255,255,255,.1); color:#fff; width:34px; height:34px; border-radius:10px; font-size:16px; cursor:pointer; }
+.nb-apanel .tabs{ display:flex; gap:6px; padding:6px 16px 10px; flex-wrap:wrap; }
+.nb-apanel .tabs button{ border:none; border-radius:999px; padding:7px 14px; font-weight:900; font-size:13px; background:rgba(255,255,255,.08); color:#d8dcf0; cursor:pointer; }
+.nb-apanel .tabs button.on{ background:linear-gradient(135deg,#ff4f7a,#a33bff); color:#fff; }
+.nb-apanel .tabs i{ font-style:normal; background:#ffd23f; color:#241400; border-radius:999px; padding:0 7px; margin-left:4px; }
+.nb-apanel .msg{ margin:0 16px 8px; padding:8px 12px; border-radius:10px; font-weight:800; font-size:13px; }
+.nb-apanel .msg.ok{ background:rgba(63,210,122,.15); color:#9ff0c0; } .nb-apanel .msg.bad{ background:rgba(255,120,80,.15); color:#ffc0a0; }
+.nb-apanel .body{ overflow:auto; padding:0 16px 16px; display:flex; flex-direction:column; gap:10px; }
+.nb-apanel .empty{ padding:30px 10px; text-align:center; color:#9aa3c7; font-weight:800; }
+.nb-apanel .sm{ font-size:12px; color:#9aa3c7; font-weight:700; }
+.nb-apanel .rep{ background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.08); border-radius:14px; padding:12px; display:flex; flex-direction:column; gap:6px; }
+.nb-apanel .rep.done{ opacity:.75; }
+.nb-apanel .rep .top{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:16px; }
+.nb-apanel .rep .right{ margin-left:auto; }
+.nb-apanel .tag{ font-size:11px; font-weight:900; padding:1px 7px; border-radius:999px; background:rgba(255,255,255,.12); color:#cfd5f0; }
+.nb-apanel .tag.on{ background:rgba(63,210,122,.2); color:#8ff0b5; } .nb-apanel .tag.ban{ background:rgba(255,80,80,.25); color:#ffb0b0; }
+.nb-apanel .reason{ font-size:12px; font-weight:900; padding:2px 9px; border-radius:6px; background:#ffd23f; color:#241400; }
+.nb-apanel .det{ font-style:italic; color:#e8ebff; }
+.nb-apanel details{ background:rgba(0,0,0,.2); border-radius:10px; padding:6px 10px; }
+.nb-apanel summary{ cursor:pointer; font-weight:800; font-size:13px; color:#cfd5f0; }
+.nb-apanel .chat{ font-size:13px; padding:3px 0; border-top:1px solid rgba(255,255,255,.05); word-break:break-word; }
+.nb-apanel .acts, .nb-apanel .banform{ display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+.nb-apanel button{ font-family:inherit; }
+.nb-apanel .acts button, .nb-apanel .banform button, .nb-apanel .ban button{ border:none; border-radius:9px; padding:8px 12px; font-weight:900; font-size:13px; background:rgba(255,255,255,.12); color:#fff; cursor:pointer; }
+.nb-apanel .acts button.ban, .nb-apanel .banform button{ background:linear-gradient(135deg,#ff4f5e,#c0213a); }
+.nb-apanel .acts button.ghost{ background:transparent; color:#9aa3c7; }
+.nb-apanel select, .nb-apanel input{ font-family:inherit; font-weight:700; font-size:13px; background:#0c0f22; color:#fff; border:1px solid rgba(255,255,255,.16); border-radius:9px; padding:7px 9px; }
+.nb-apanel .acts input{ flex:1; min-width:140px; }
+.nb-apanel .banform{ background:rgba(255,80,100,.08); border-radius:14px; padding:10px; }
+.nb-apanel .banform b{ width:100%; }
+.nb-apanel .banform input[name=r]{ flex:1; min-width:160px; }
+.nb-apanel .ban{ display:flex; align-items:center; justify-content:space-between; gap:10px; background:rgba(255,255,255,.05); border-radius:12px; padding:10px 12px; }
+.nb-apanel .power{ display:flex; align-items:center; justify-content:space-between; gap:12px; background:rgba(255,255,255,.05); border-radius:12px; padding:12px; }
+.nb-apanel .sw{ flex:none; width:48px; height:28px; border:none; border-radius:999px; background:rgba(255,255,255,.18); position:relative; cursor:pointer; }
+.nb-apanel .sw i{ position:absolute; left:3px; top:3px; width:22px; height:22px; border-radius:50%; background:#fff; transition:left .15s; }
+.nb-apanel .sw.on{ background:#3fd27a; } .nb-apanel .sw.on i{ left:23px; }
+/* report form */
+.nb-rpanel{ width:min(420px, 92vw); background:#161a2e; border:1px solid rgba(255,255,255,.14); border-radius:16px; padding:18px; display:flex; flex-direction:column; gap:8px; }
+.nb-rpanel b{ font-size:18px; font-weight:900; }
+.nb-rpanel p{ margin:0 0 4px; color:#c9cede; font-weight:700; font-size:13px; }
+.nb-rpanel label{ display:flex; gap:8px; align-items:center; font-weight:800; font-size:14px; padding:6px 8px; border-radius:9px; background:rgba(255,255,255,.05); cursor:pointer; }
+.nb-rpanel textarea{ font-family:inherit; min-height:70px; resize:vertical; background:#0c0f22; color:#fff; border:1px solid rgba(255,255,255,.16); border-radius:10px; padding:8px; font-size:14px; }
+.nb-rpanel .row{ display:flex; gap:8px; }
+.nb-rpanel button{ font-family:inherit; border:none; border-radius:10px; padding:11px 14px; font-weight:900; font-size:14px; cursor:pointer; }
+.nb-rpanel .send{ flex:1; background:#ff4f5e; color:#fff; } .nb-rpanel .ghost{ background:rgba(255,255,255,.1); color:#fff; }
+/* banned */
+.nb-banned{ z-index:9900; background:rgba(10,4,8,.88); }
+.nb-bpanel{ width:min(420px, 92vw); text-align:center; background:#1c1220; border:1px solid rgba(255,80,100,.4); border-radius:18px; padding:24px; }
+.nb-bpanel .ic{ font-size:44px; } .nb-bpanel h2{ margin:8px 0; font-weight:900; }
+.nb-bpanel p{ color:#e8d8e0; font-weight:700; } .nb-bpanel .sm{ color:#b9a8b0; font-size:13px; }
+.nb-bpanel button{ border:none; border-radius:10px; padding:11px 30px; font-weight:900; font-size:15px; background:#fff; color:#1c1220; cursor:pointer; }
+/* the player list's report / admin buttons */
+.rbx-small-btn.rep{ background:rgba(255,80,100,.18); }
+.rbx-small-btn.adm{ background:rgba(163,59,255,.25); }

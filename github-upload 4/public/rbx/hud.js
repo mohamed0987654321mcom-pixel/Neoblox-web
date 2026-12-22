@@ -32,6 +32,7 @@
     chat:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3.5h14a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-7.2L7 21.2V17.5H5a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3z"/></svg>',
     players:'<svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6z"/><circle cx="17" cy="9" r="2.6"/><path d="M15.6 13.2c3.3-.4 6 1.6 6 5.8h-4.4c0-2.3-.6-4.3-1.6-5.8z"/></svg>',
     settings:'<svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L14.9 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.4 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.9h4l.4-2.9c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM12.9 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>',
+    admin:'<svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/></svg>',
     help:'<svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 16h-2v-2h2zm2.1-7.7-.9.9c-.7.7-1.2 1.3-1.2 2.8h-2v-.5c0-1.1.5-2.1 1.2-2.8l1.2-1.3a2 2 0 1 0-3.4-1.4H8a4 4 0 1 1 7.1 2.3z"/></svg>',
   };
 
@@ -376,7 +377,9 @@
       menuEl.querySelector('#rbxNoLeave').addEventListener('click', ()=>{ S.confirmLeave = false; renderMenu(); });
       return;
     }
-    const tabs = [['players','Players',ICON.players],['settings','Settings',ICON.settings],['help','Help',ICON.help]];
+    const admin = typeof Admin !== 'undefined' && Admin.isAdmin && window.NeoAdmin;
+    if(!admin && S.menuTab === 'admin') S.menuTab = 'players';
+    const tabs = [['players','Players',ICON.players],['settings','Settings',ICON.settings],['help','Help',ICON.help]].concat(admin ? [['admin','Admin',ICON.admin]] : []);
     menuEl.innerHTML = `<div class="rbx-menu-card">
       <div class="rbx-menu-tabs">${tabs.map(t=>`<button class="rbx-menu-tab${S.menuTab===t[0]?' on':''}" data-tab="${t[0]}">${t[2]}${t[1]}</button>`).join('')}</div>
       <div class="rbx-menu-body" id="rbxMenuBody"></div>
@@ -391,19 +394,40 @@
     menuEl.querySelector('#rbxResumeBtn').addEventListener('click', ()=> H.closeMenu());
     const body = menuEl.querySelector('#rbxMenuBody');
     if(S.menuTab==='players') renderPlayersTab(body);
+    else if(S.menuTab==='admin') renderAdminTab(body);
     else if(S.menuTab==='settings') renderSettingsTab(body);
     else renderHelpTab(body);
   }
   function renderPlayersTab(body){
     const list = [{ id:null, name: myName(), color: Profile.shirt, me:true }];
     Object.entries(App.remoteAvatars||{}).forEach(([id, av])=> list.push({ id, name: av._name || 'Player', color: av.rig && av.rig.group.userData.shirtColor || '#888' }));
+    const adm = typeof Admin !== 'undefined' && Admin.isAdmin;
     body.innerHTML = list.map(p=>`<div class="rbx-plist-row"><span class="av" style="background:${esc(p.color)}"></span>
       <span class="nm">${esc(p.name)}${p.me?' <span class="sm">(you)</span>':''}</span>
-      ${!p.me && Net.connected ? `<button class="rbx-small-btn" data-invite="${esc(p.id)}">Invite to party</button>` : ''}</div>`).join('') +
+      ${!p.me && Net.connected ? `<button class="rbx-small-btn" data-invite="${esc(p.id)}">Invite to party</button><button class="rbx-small-btn rep" data-report="${esc(p.id)}" data-name="${esc(p.name)}" title="Report">🚩 Report</button>` : ''}
+      ${!p.me && Net.connected && adm ? `<button class="rbx-small-btn adm" data-kick="${esc(p.id)}">🛑 Kick</button><button class="rbx-small-btn adm" data-ban="${esc(p.id)}" data-name="${esc(p.name)}">🔨 Ban</button>` : ''}</div>`).join('') +
       (list.length===1 ? '<div class="sm" style="padding:14px 6px;color:#bdbebe;font-weight:700;">No one else is here yet — invite friends with a party code from the 💬 party button.</div>' : '');
     body.querySelectorAll('[data-invite]').forEach(b=> b.addEventListener('click', ()=>{
       netSend({ t:'party_invite', targetId: b.dataset.invite }); b.textContent = 'Invited!'; b.disabled = true;
     }));
+    body.querySelectorAll('[data-report]').forEach(b=> b.addEventListener('click', ()=>{ H.closeMenu(); if(window.NeoAdmin) NeoAdmin.report(b.dataset.report, b.dataset.name); }));
+    body.querySelectorAll('[data-kick]').forEach(b=> b.addEventListener('click', ()=>{ netSend({ t:'admin_kick', targetId: b.dataset.kick }); b.textContent = 'Kicked'; b.disabled = true; }));
+    // (a ban needs a second click, so it can't happen by accident)
+    body.querySelectorAll('[data-ban]').forEach(b=> b.addEventListener('click', ()=>{
+      if(!b.dataset.sure){ b.dataset.sure = '1'; b.textContent = 'Ban 1 day? Click again'; return; }
+      netSend({ t:'admin_ban', targetId: b.dataset.ban, days: 1, reason: 'Banned from the player list' }); b.textContent = 'Banned'; b.disabled = true;
+    }));
+  }
+  // admins: flying, and the reports / bans panel (rbx/admin.js)
+  function renderAdminTab(body){
+    const A = window.NeoAdmin;
+    body.innerHTML = `
+      <div class="rbx-set-row"><div><div class="lab">✈️ Fly</div><div class="sub">Space to go up, Shift to go down — through walls too</div></div><button class="rbx-switch${A.fly?' on':''}" id="rbxFly"></button></div>
+      <div class="rbx-set-row"><div><div class="lab">📣 Reports</div><div class="sub">What players have reported — ban, kick or dismiss</div></div><button class="rbx-small-btn" id="rbxReports">Review reports</button></div>
+      <div class="rbx-set-row"><div><div class="lab">🔨 Bans</div><div class="sub">Who's banned, for how long — and unban</div></div><button class="rbx-small-btn" id="rbxBans">Bans</button></div>`;
+    body.querySelector('#rbxFly').addEventListener('click', (e)=>{ A.setFly(!A.fly); e.currentTarget.classList.toggle('on', A.fly); });
+    body.querySelector('#rbxReports').addEventListener('click', ()=>{ H.closeMenu(); A.open('open'); });
+    body.querySelector('#rbxBans').addEventListener('click', ()=>{ H.closeMenu(); A.open('bans'); });
   }
   function renderSettingsTab(body){
     const st = App.settings;

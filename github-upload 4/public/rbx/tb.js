@@ -1728,7 +1728,14 @@
     me.ads = (S.mouse.r || tin.aim) && !S.build.on && !!curWeapon(me) && !me.reload;
     S.ads = me.ads;
     const speed = me.using ? USE_SPEED : me.ads || k.ShiftLeft || k.ShiftRight ? WALK : RUN;
-    moveGround(me, dt, wx, wz, speed, S.jumpPressed || k.Space);
+    if(S.fly && adminOK()){
+      // (admin: flying — no gravity, Space up, Shift down, fast)
+      const fs = RUN * 2.4, up = ((k.Space || tin.jump) ? 1 : 0) - ((k.ShiftLeft || k.ShiftRight) ? 1 : 0);
+      me.pos.x += wx * fs * dt; me.pos.z += wz * fs * dt;
+      me.pos.y = Math.min(400, Math.max(groundY(me.pos.x, me.pos.z, me.pos.y + 0.5), me.pos.y + up * fs * dt));
+      me.vel.set(wx * fs, up * fs, wz * fs); me.onGround = false; me.fallTop = me.pos.y; me.airT = 0;
+      me.speed = Math.hypot(wx, wz) * fs;
+    } else moveGround(me, dt, wx, wz, speed, S.jumpPressed || k.Space);
     S.jumpPressed = false;
     me.yaw = S.yaw; me.pitch = S.pitch;
     // build mode
@@ -2819,7 +2826,7 @@
       ${solo ? '' : '<div class="off">Admin tools only work in <b>Solo</b> matches, so online matches stay fair for everyone.</div>'}
       <div class="sec"><span>WEAPONS</span><div class="rar">${I.RAR.map((x, n)=> `<button data-r="${n}" class="${n === r ? 'on' : ''}" style="--c:${x.color}">${x.name}</button>`).join('')}</div><div class="guns">${guns}</div></div>
       <div class="sec"><span>ITEMS</span><div class="row"><button data-ad="heal">✚ Full health + shield</button><button data-ad="items">💊 Med kits + shields</button><button data-ad="mats">🧱 999 materials</button><button data-ad="ammo">🎒 Max ammo</button></div></div>
-      <div class="sec"><span>POWERS</span><div class="row"><button data-ad="god" class="${S.god ? 'on' : ''}">🛡️ God mode <i>${S.god ? 'ON' : 'OFF'}</i></button><button data-ad="inf" class="${S.infAmmo ? 'on' : ''}">♾️ Infinite ammo <i>${S.infAmmo ? 'ON' : 'OFF'}</i></button><button data-ad="storm">🌀 Skip storm phase</button><button data-ad="royale">👑 Get Ultimate Royale pass</button><button data-ad="win" class="win">🏆 Win now</button></div></div>
+      <div class="sec"><span>POWERS</span><div class="row"><button data-ad="fly" class="${S.fly ? 'on' : ''}">✈️ Fly <i>${S.fly ? 'ON' : 'OFF'}</i></button><button data-ad="god" class="${S.god ? 'on' : ''}">🛡️ God mode <i>${S.god ? 'ON' : 'OFF'}</i></button><button data-ad="inf" class="${S.infAmmo ? 'on' : ''}">♾️ Infinite ammo <i>${S.infAmmo ? 'ON' : 'OFF'}</i></button><button data-ad="storm">🌀 Skip storm phase</button><button data-ad="royale">👑 Get Ultimate Royale pass</button><button data-ad="win" class="win">🏆 Win now</button></div></div>
       <div class="sec"><span>TELEPORT</span><div class="row">${W.COUNTRIES.map(c=> `<button data-tp="${c.id}">${c.flag} ${esc(c.name)}</button>`).join('')}</div></div>
       <div class="ft">${note ? esc(note) : 'P or Esc to close · admin matches don\'t pay Thunder+ tokens'}</div></div>`;
     el.classList.toggle('locked', !solo);
@@ -2845,6 +2852,7 @@
     else if(d.ad === 'mats'){ Object.keys(me.mats).forEach(k=> me.mats[k] = MAT_MAX); note = '999 wood, brick and metal'; }
     else if(d.ad === 'ammo'){ Object.keys(me.ammo).forEach(k=> me.ammo[k] = I.AMMO[k].max); note = 'All ammo full'; }
     else if(d.ad === 'god'){ S.god = !S.god; note = 'God mode ' + (S.god ? 'on' : 'off'); }
+    else if(d.ad === 'fly'){ S.fly = !S.fly; note = S.fly ? 'Flying: Space up · Shift down' : 'Flying off'; if(!S.fly) me.vel.set(0, 0, 0); }
     else if(d.ad === 'inf'){ S.infAmmo = !S.infAmmo; note = 'Infinite ammo ' + (S.infAmmo ? 'on' : 'off'); }
     else if(d.ad === 'storm'){ note = skipStorm(); }
     else if(d.ad === 'royale'){ const a = royalePasses(); a.push({ slots: me.slots.map(it=> it ? Object.assign({}, it) : null), ammo: Object.assign({}, me.ammo), mats: Object.assign({}, me.mats), sh: Math.round(me.sh), kills: 0, at: Date.now() }); saveRoyale(a); note = 'Ultimate Royale pass added (with what you have now)'; }
@@ -3050,7 +3058,7 @@
   TB._keys = (k)=>{ if(S) Object.assign(S.keys, k); };
   TB._mouse = (m)=>{ if(S) Object.assign(S.mouse, m); };
   TB._look = (yaw, pitch)=>{ if(S){ if(yaw != null) S.yaw = yaw; if(pitch != null) S.pitch = pitch; } };
-  TB._go = (opts)=>{ if(!S) TB.open({}); startMatch(Object.assign({ instant: true }, opts || {})); };
+  TB._go = (opts)=>{ if(!S) TB.open({}); if(S.cine){ S.cine.dispose(); S.cine = null; } S.cineNext = null; if(S.arrive){ S.arrive.el.remove(); S.arrive = null; } disposeMatch(); startMatch(Object.assign({ instant: true }, opts || {})); };
   TB._give = (it)=>{ if(S && S.M) { give(S.M.me, it); hotbarDirty(); } };
   TB._select = (n)=>{ if(S && S.M) select(S.M.me, n); };
   TB._build = (on, piece)=> setBuild(on, piece);

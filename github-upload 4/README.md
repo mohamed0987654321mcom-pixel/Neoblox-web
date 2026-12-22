@@ -560,6 +560,22 @@ kicking people, taking down pictures and UGC, running the Storm event — only e
 characters) as an environment variable on your host (Railway → your service → Variables).
 Without it, nobody can become admin. Change it any time you think it may have leaked.
 
+**Moderation (admins):**
+- **Fly** — `/fly` (or Esc → Admin → Fly in a game): fly anywhere in games and the lobby, through
+  walls too — Space up, Shift down. In Thunder Battle it's in the admin tools (P), Solo matches only.
+- **Reports** — anyone can report a player: Esc → Players → 🚩 Report in a game, or `/report name`
+  anywhere. They pick what for (cheating, bullying, bad language, an inappropriate name or avatar,
+  scamming, something else) and add a few words; the report keeps the last things that player
+  said in chat, so admins can see for themselves. Admins get a 📣 notice for each new report and
+  review them in the admin panel (`/reports`, or Esc → Admin): ban (1 day to for good), kick if
+  they're here, mark handled, or dismiss. Reports are kept in `data/reports.json` (`moderation.js`).
+  One report per player per 20 seconds, and no piling up reports on the same person.
+- **Bans** — `/ban name [days | forever] [why]`, the Ban button on a report, or Esc → Players → 🔨
+  Ban (asks twice). A banned account is logged out on the spot (it sees why, who did it and when it
+  ends), can't log in until the ban ends, and every session it had stops working. Bans are
+  announced in chat, like kicks. `/bans` lists them, `/unban name` lifts one. Admin accounts can't
+  be banned. Guests have no account to ban — kick them.
+
 **Admin accounts:** set **`ADMIN_USERS`** to a comma-separated list of usernames (Railway →
 Variables) and logging in to one of those accounts makes you admin straight away — no password.
 If `ADMIN_USERS` isn't set, the `UNLIMITED_TOKENS` accounts are the admins. In Thunder Battle an

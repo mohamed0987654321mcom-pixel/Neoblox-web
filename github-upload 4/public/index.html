@@ -547,6 +547,7 @@
 <link rel="stylesheet" href="rbx/ultimate.css">
 <link rel="stylesheet" href="rbx/meteor.css">
 <link rel="stylesheet" href="rbx/connect.css">
+<link rel="stylesheet" href="rbx/admin.css">
 <link rel="stylesheet" href="rbx/race.css">
 <link rel="stylesheet" href="rbx/start.css">
 <link rel="stylesheet" href="rbx/tb.css">
@@ -1582,6 +1583,8 @@ function netHandleMessage(msg){
   if(typeof msg.t === 'string' && msg.t.slice(0, 3) === 'nc_'){ netEmit('nc', msg); return; }
   // online Thunder Battle matches — handled in rbx/tb.js
   if(typeof msg.t === 'string' && msg.t.slice(0, 3) === 'tb_'){ netEmit('tb', msg); return; }
+  // reports, bans and the admin panel — handled in rbx/admin.js
+  if(window.NeoAdmin && /^(admin_reports|admin_bans|admin_result|admin_report_new|report_ok|report_err|banned)$/.test(msg.t)){ NeoAdmin.onMsg(msg); return; }
   switch(msg.t){
     case 'player_join':
       Net.peers[msg.id] = { id:msg.id, ck:msg.ck||null, name:msg.name, avatar:msg.avatar, world:msg.world||null, x:0,y:1,z:0, ry:0, anim:'idle', isAdmin:!!msg.isAdmin };
@@ -1635,6 +1638,7 @@ function netHandleMessage(msg){
     case 'admin_ok': {
       const wasAdmin = Admin.isAdmin;
       Admin.isAdmin = true;
+      if(!wasAdmin && window.NeoAdmin) NeoAdmin.onAdmin(msg.reports);
       if(msg.auto){
         // an admin account (set on the server): no password involved
         if(!wasAdmin) showToast('🛡️ Signed in as admin');
@@ -1652,7 +1656,7 @@ function netHandleMessage(msg){
     }
     case 'admin_off': {
       // logged out of the admin account
-      if(!loadLocal('nb_admin_pass', null)) Admin.isAdmin = false;
+      if(!loadLocal('nb_admin_pass', null)){ Admin.isAdmin = false; if(window.NeoAdmin) NeoAdmin.fly = false; }
       break;
     }
     case 'admin_fail': {
@@ -4219,6 +4223,17 @@ function updateAvatarController(dt){
     if(Math.abs(k.x) + Math.abs(k.z) < 0.05) h.knock = null;
   }
 
+  // admins can fly (rbx/admin.js): no gravity, through walls, Space up · Shift down
+  const flying = !!(window.NeoAdmin && NeoAdmin.fly && Admin.isAdmin && App.mode !== 'battle');
+  if(flying){
+    const fs = MOVE_SPEED * 2.6;
+    p.pos.x += mv.x*fs*dt; p.pos.z += mv.z*fs*dt;
+    p.vel.y = ((App.input.jump ? 1 : 0) - (App.input.down ? 1 : 0)) * fs;
+    p.pos.y = Math.min(600, p.pos.y + p.vel.y*dt);
+    const floor = App.mode==='lobby' ? (App.lobbyUltimate ? NeoUltimate.feet(p) : 0) : -15;
+    if(p.pos.y < floor) p.pos.y = floor;
+    p.grounded = false; p.groundMesh = null;
+  } else {
   const tryX = p.pos.x + mv.x*speed*dt;
   if(canEnterColumn(tryX, p.pos.z, p.pos.y)) p.pos.x = tryX;
   const tryZ = p.pos.z + mv.z*speed*dt;
@@ -4244,6 +4259,7 @@ function updateAvatarController(dt){
     p.grounded = false;
   }
   if(App.input.jump && p.grounded){ p.vel.y = JUMP_SPEED * (h && h.jumpMul !== undefined ? h.jumpMul : 1); p.grounded = false; SFX.jump(); }
+  }
 
   if(App.mode==='battle' && p.pos.y < -8){
     const sp = battlePickSpawn();
@@ -4260,7 +4276,7 @@ function updateAvatarController(dt){
     animateLocalAvatar(p, moving);
     if(vrOn()) NeoVR.follow(dt, p, false); else RbxCam.update(dt, p, false);
     sendPresence();
-    humCheckTouches(p);
+    if(!flying) humCheckTouches(p);
     if(App.mode==='play') checkGoal(p.pos);
     if(window.NeoScript) NeoScript.touches(p);
     return;
@@ -7001,6 +7017,33 @@ function handleChatCommand(text){
   }
   // /event — the Storm (admin: /event 10 · start · skip · reset · preview); anyone: when is it?
   if(t==='/event' || t.indexOf('/event ')===0){ if(window.NeoUltimate) return NeoUltimate.command(raw); return false; }
+  // admins: fly, ban / unban accounts, review reports (rbx/admin.js); anyone: /report a player
+  if(t==='/fly'){ if(!Admin.isAdmin){ showToast('🔒 /fly is admin-only'); return true; } NeoAdmin.setFly(!NeoAdmin.fly); return true; }
+  if(t==='/reports' || t==='/admin panel'){ NeoAdmin.open('open'); return true; }
+  if(t==='/bans'){ NeoAdmin.open('bans'); return true; }
+  if(t==='/ban' || t.indexOf('/ban ')===0){
+    if(!Admin.isAdmin){ showToast('🔒 /ban is admin-only'); return true; }
+    // /ban name [days|forever] [why]
+    const parts = raw.slice(4).trim().split(/\s+/), name = parts.shift() || '';
+    let days = 0; if(parts.length && /^(\d+|forever|perm)$/i.test(parts[0])){ const d = parts.shift(); days = /^\d+$/.test(d) ? +d : 0; }
+    if(!name){ showToast('Usage: /ban <username> [days | forever] [why]'); return true; }
+    netSend({ t:'admin_ban', username: name, days, reason: parts.join(' ') });
+    return true;
+  }
+  if(t==='/unban' || t.indexOf('/unban ')===0){
+    if(!Admin.isAdmin){ showToast('🔒 /unban is admin-only'); return true; }
+    const name = raw.slice(6).trim(); if(!name){ showToast('Usage: /unban <username>'); return true; }
+    netSend({ t:'admin_unban', username: name });
+    return true;
+  }
+  if(t==='/report' || t.indexOf('/report ')===0){
+    const name = raw.slice(7).trim();
+    if(!name){ showToast('Usage: /report <player name> — or Esc → Players → Report'); return true; }
+    const target = Object.values(Net.peers).find(p=>(p.name||'').toLowerCase()===name.toLowerCase());
+    if(!target){ showToast('No player named "'+name+'" here'); return true; }
+    NeoAdmin.report(target.id, target.name);
+    return true;
+  }
   if(t==='/kick' || t.indexOf('/kick ')===0){
     const name = raw.slice(5).trim();
     if(!Admin.isAdmin){ showToast('🔒 /kick is admin-only — use /admin <password> first'); return true; }
@@ -7289,6 +7332,7 @@ document.addEventListener('DOMContentLoaded', async ()=>{
 <script src="rbx/market.js"></script>
 <script src="rbx/home.js"></script>
 <script src="rbx/connect.js"></script>
+<script src="rbx/admin.js"></script>
 <script src="rbx/race-world.js"></script>
 <script src="rbx/race.js"></script>
 <script src="rbx/tb-world.js"></script>

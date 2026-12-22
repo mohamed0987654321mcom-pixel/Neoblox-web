@@ -244,8 +244,41 @@ function register(username, password){
 function login(username, password){
   const u = byUsernameLower.get(String(username||'').trim().toLowerCase());
   if(!u || !verifyPassword(password, u.passwordHash)) return { error:'Wrong username or password.' };
+  const b = banOf(u);
+  if(b) return { error: banText(b), banned: banPublic(b) };
   return { user: u };
 }
+
+// ---- bans: an admin can ban an account (for a while, or for good). A banned account can't log in,
+// and every session it already had stops working at once (see userForToken). Admin accounts
+// can't be banned. ----
+function banOf(u){
+  const b = u && u.ban;
+  if(!b) return null;
+  if(b.until && Date.now() >= b.until){ delete u.ban; markDirty(); return null; }
+  return b;
+}
+function banPublic(b){ return { reason: b.reason || '', by: b.by || '', at: b.at, until: b.until || null }; }
+function banText(b){
+  const end = b.until ? 'until ' + new Date(b.until).toUTCString().replace(/:\d\d GMT$/, ' GMT') : 'for good';
+  return 'This account is banned ' + end + (b.reason ? ' — ' + b.reason : '') + '.';
+}
+function banUser(u, by, reason, days){
+  if(!u) return { error:'No such account.' };
+  if(isAdminAccount(u)) return { error:"Admin accounts can't be banned." };
+  const d = Number(days);
+  u.ban = { by: String(by || '').slice(0, 24), reason: String(reason || '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 200), at: Date.now(), until: d > 0 ? Date.now() + Math.min(d, 3650) * 86400000 : null };
+  for(const [t, uid] of sessions) if(uid === u.id) sessions.delete(t);
+  markDirty(); saveNow();
+  return { ok: true, ban: banPublic(u.ban) };
+}
+function unbanUser(u){
+  if(!u) return { error:'No such account.' };
+  if(!u.ban) return { error: u.username + " isn't banned." };
+  delete u.ban; markDirty(); saveNow();
+  return { ok: true };
+}
+function listBans(){ return users.filter(u => banOf(u)).map(u => Object.assign({ username: u.username }, banPublic(u.ban))).sort((a, b)=> b.at - a.at); }
 function getUser(id){ return byId.get(id) || null; }
 function findUser(username){ return byUsernameLower.get(String(username||'').trim().toLowerCase()) || null; }
 
@@ -261,7 +294,9 @@ function createSession(userId){
 }
 function userForToken(token){
   const uid = sessions.get(token);
-  return uid ? (byId.get(uid) || null) : null;
+  const u = uid ? (byId.get(uid) || null) : null;
+  if(u && banOf(u)){ sessions.delete(token); return null; }   // (banned: that session is over)
+  return u;
 }
 
 function noteLogin(u){
@@ -369,5 +404,6 @@ module.exports = {
   claimQuest, saveNow, markDirty,
   SHOP_ITEMS, buyItem, ownedCosmetics, noteWorldPublish,
   payForGameItem, hasUnlimitedTokens, isAdminAccount, CREATOR_SHARE,
+  banOf, banPublic, banText, banUser, unbanUser, listBans,
   TB_PLUS_PRICE, TB_WIN_REWARD, hasThunderPlus, buyThunderPlus, startTbMatch, claimTbWin,
 };
