@@ -1597,6 +1597,11 @@ function netHandleMessage(msg){
       break;
     case 'welcome':
       if(msg.lobbyEvent && window.NeoUltimate) NeoUltimate.onEvent(msg.lobbyEvent);
+      if(msg.royaleEvent){ Net.royale = Object.assign({ off: msg.royaleEvent.now - Date.now() }, msg.royaleEvent); netEmit('royale', Net.royale); }
+      break;
+    case 'royale_event':
+      // Thunder Battle's Ultimate Royale event (rbx/tb.js + tb-event.js); off = the server's clock - ours
+      Net.royale = Object.assign({ off: msg.now - Date.now() }, msg); netEmit('royale', Net.royale);
       break;
     case 'lobby_event':
       if(window.NeoUltimate) NeoUltimate.onEvent(msg);
@@ -7347,6 +7352,7 @@ document.addEventListener('DOMContentLoaded', async ()=>{
 <script src="rbx/tb-build.js"></script>
 <script src="rbx/tb-items.js"></script>
 <script src="rbx/tb-bots.js"></script>
+<script src="rbx/tb-event.js"></script>
 <script src="rbx/tb-lobby.js"></script>
 <script src="rbx/tb.js"></script>
 <script src="rbx/flagday.js"></script>

@@ -498,6 +498,21 @@ function lobbyEventMsg(){
 }
 app.get('/api/lobby-event', (req, res) => { const m = lobbyEventMsg(); res.json({ phase: m.phase, at: m.at, now: m.now }); });
 
+// ---- ULTIMATE ROYALE: Thunder Battle's live event, the same moment for everyone (public/rbx/tb-event.js) ----
+// An admin schedules it (the ADMIN button in the Thunder Battle lobby). At that moment every Thunder
+// Battle lobby sees the storm orb burst, meteors strike the island and circle it, and one hit the
+// lobby — then each player chooses: JOIN the event in the game (the island splits into the new
+// world) or stay. After the show the new world just is (phase 'done'). Kept in data/tb_event.json.
+const ROYALE_EVENT_FILE = path.join(DATA_DIR, 'tb_event.json');
+const ROYALE_SHOW_MS = 90 * 1000;   // (the lobby part of the show; the in-game part can be joined any time after)
+let royaleEvent = (()=>{ try{ const e = JSON.parse(fs.readFileSync(ROYALE_EVENT_FILE, 'utf8')); return e && typeof e.phase === 'string' ? e : null; }catch(e){ return null; } })() || { phase:'idle', at:0 };
+function saveRoyaleEvent(){ try{ fs.mkdirSync(DATA_DIR, { recursive:true }); fs.writeFileSync(ROYALE_EVENT_FILE, JSON.stringify(royaleEvent)); }catch(e){ console.error('failed to save tb_event.json', e); } }
+function royaleEventMsg(){
+  if(royaleEvent.phase === 'scheduled' && Date.now() > royaleEvent.at + ROYALE_SHOW_MS){ royaleEvent = { phase:'done', at: royaleEvent.at }; saveRoyaleEvent(); }
+  return { t:'royale_event', phase: royaleEvent.phase, at: royaleEvent.at, now: Date.now() };
+}
+app.get('/api/royale-event', (req, res) => { const m = royaleEventMsg(); res.json({ phase: m.phase, at: m.at, now: m.now }); });
+
 // WebRTC ICE servers for NeoConnect calls (and voice chat): public STUN always; a TURN relay too
 // when TURN_URL / TURN_USERNAME / TURN_CREDENTIAL are set, for people behind strict networks.
 app.get('/api/ice', (req, res) => {
@@ -813,6 +828,7 @@ wss.on('connection', (ws, req) => {
     players: [...players.values()].filter(p=>p.id!==id).map(p=>({ id:p.id, ck:nc.keyOf(p), name:p.name, avatar:p.avatar, x:p.x,y:p.y,z:p.z, ry:p.ry, anim:p.anim, world:p.world, isAdmin:p.isAdmin })),
     gvoiceMembers: globalVoiceRoster(),
     lobbyEvent: lobbyEventMsg(),
+    royaleEvent: royaleEventMsg(),
   });
 
   ws.on('message', (raw) => {
@@ -933,6 +949,26 @@ wss.on('connection', (ws, req) => {
         } else break;
         saveLobbyEvent();
         broadcastAll(lobbyEventMsg());
+        break;
+      }
+      case 'royale_admin': {
+        // only a verified admin can schedule, skip or reset Ultimate Royale's start; everyone hears about it
+        if(!player.isAdmin) break;
+        const now = Date.now();
+        if(msg.action === 'schedule'){
+          const secs = Math.round(Number(msg.seconds));
+          if(!Number.isFinite(secs) || secs < 5 || secs > 7 * 24 * 3600) break;
+          royaleEvent = { phase:'scheduled', at: now + secs * 1000 };
+          const when = secs < 90 ? secs + ' seconds' : secs < 5400 ? Math.round(secs / 60) + ' minutes' : Math.round(secs / 3600) + ' hours';
+          broadcastAll({ t:'chat', scope:'global', from:id, name:'Neoblox', text: '☄️ ULTIMATE ROYALE starts in ' + when + '! Be in the Thunder Battle lobby to see it.', ts: now });
+        } else if(msg.action === 'skip'){
+          royaleEvent = { phase:'done', at: now - ROYALE_SHOW_MS };
+        } else if(msg.action === 'reset'){
+          royaleEvent = { phase:'idle', at: 0 };
+        } else break;
+        sec.event('admin_event', { by: player.name, what: 'Ultimate Royale event: ' + msg.action });
+        saveRoyaleEvent();
+        broadcastAll(royaleEventMsg());
         break;
       }
       case 'report': {

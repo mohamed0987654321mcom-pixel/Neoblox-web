@@ -17,7 +17,7 @@
     login_failures: ['🔑', 'Wrong passwords for an account'], admin_password_wrong: ['🛡️', 'Wrong admin password'], admin_login: ['🛡️', 'Admin logged in with the password'],
     rate_limit: ['⏱️', 'Too many requests (slowed down)'], ws_flood: ['🌊', 'Message flood (disconnected)'], ws_too_many: ['🔌', 'Too many connections from one place'],
     ws_bad_origin: ['🚫', 'Connection from another website (blocked)'], chat_flood: ['🔇', 'Chat spam (muted 30 s)'], cheat: ['🚨', 'Anti-cheat blocked something impossible'],
-    admin_ban: ['🔨', 'Ban'], admin_unban: ['✅', 'Unban'], admin_kick: ['🛑', 'Kick'],
+    admin_ban: ['🔨', 'Ban'], admin_unban: ['✅', 'Unban'], admin_kick: ['🛑', 'Kick'], admin_event: ['☄️', 'Live event'],
   };
 
   // ------------------------------------------------------------------ flying (admins)

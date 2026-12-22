@@ -939,6 +939,8 @@
     return out;
   }
   W.mergeGeoms = mergeGeoms;
+  // (for the Ultimate Royale event: the ground's colour anywhere)
+  W.colorAt = (x, z, h, real, out)=> colorAt(x, z, h, !!real, out);
 
 
   // ------------------------------------------------------------------ the map picture (minimap + big map)

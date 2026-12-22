@@ -88,6 +88,8 @@
   B.create = function(scene, opts){
     opts = opts || {};
     const sys = { pieces: new Map(), cols: new Map(), growing: new Set(), onDestroy: opts.onDestroy || null };
+    // (how many of each piece there's room for: plenty in a match; opts.caps for just a few, e.g. one country's houses)
+    const cap = {}; TYPES.forEach(t=> cap[t] = opts.caps ? Math.max(1, opts.caps[t] | 0) : CAP[t]);
     // one instanced mesh per kind of piece per material
     const meshes = {};
     TYPES.forEach(type=> Object.keys(MATS).forEach(mat=>{
@@ -99,9 +101,9 @@
         if(type === 'ramp'){ map = tex.clone(); map.needsUpdate = true; map.wrapS = map.wrapT = THREE.RepeatWrapping; }
         material = new THREE.MeshLambertMaterial({ map });
       }
-      const m = new THREE.InstancedMesh(geoFor(type), material, CAP[type]);
+      const m = new THREE.InstancedMesh(geoFor(type), material, cap[type]);
       // (colours first: setColorAt sizes its buffer from .count)
-      const white = new THREE.Color(1, 1, 1); for(let n = 0; n < CAP[type]; n++) m.setColorAt(n, white);
+      const white = new THREE.Color(1, 1, 1); for(let n = 0; n < cap[type]; n++) m.setColorAt(n, white);
       m.count = 0; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       scene.add(m);
@@ -159,7 +161,7 @@
       if(sys.pieces.has(p.key)) return null;
       const slot = meshes[p.t + ':' + p.mat];
       if(!slot) return null;
-      p.slot = slot.free.length ? slot.free.pop() : (slot.top < CAP[p.t] ? slot.top++ : -1);
+      p.slot = slot.free.length ? slot.free.pop() : (slot.top < cap[p.t] ? slot.top++ : -1);
       if(p.slot < 0) return null;
       slot.mesh.count = Math.max(slot.mesh.count, p.slot + 1);
       p.maxHp = MATS[p.mat].hp * (p.house ? 1 : 1);

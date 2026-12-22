@@ -1,9 +1,11 @@
 // rbx/tb-lobby.js — the Thunder Battle lobby (NeoTB.Lobby) and your progress (NeoTB.Progress).
-//  - Lobby: a stone plaza in a forest clearing at dusk. You stand on a glowing pad; three more pads
-//    are for your party (party members stand on them). Trees, rocks, hills and a few houses behind,
-//    clouds, fireflies, and a storm orb crackling with lightning in the sky (Ultimate: a purple
-//    night and the meteor). Each frame it says where things are on screen, so the menu can put
-//    the name tag, the + buttons and the clock right on them.
+//  - Lobby: a stone plaza on a headland at dusk. You stand on a glowing pad; three more pads are for
+//    your party (party members stand on them). Woods on both sides; behind you the meadow runs down
+//    to the sea, and out across it is the island (small and far away — before Ultimate Royale's
+//    start, the one old island; after it, the new world), with a storm orb crackling with lightning
+//    in the sky above it (Ultimate: a purple night and the meteor). Clouds, fireflies. Each frame it
+//    says where things are on screen, so the menu can put the name tag, the + buttons and the clock
+//    right on them. The Ultimate Royale live event plays here too (L.royale → tb-event.js).
 //  - Progress: XP and levels, four daily quests (new ones every midnight, the same for everyone),
 //    and career stats. Kept on this device: it's just for show and never changes a match.
 'use strict';
@@ -94,8 +96,8 @@
   // api: { myRig(), remoteRig(member), animate(rig, t, opts), shadows() }
   TB.Lobby = function(api){
     const sc = new THREE.Scene(), texs = [], tex = (c, rep)=>{ const t = new THREE.CanvasTexture(c); if(rep){ t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); } texs.push(t); return t; };
-    const cam = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 400);
-    const L = { scene: sc, camera: cam, t: 0, ult: null, party: [], anchors: { me: null, pads: [], heads: [], orb: null } };
+    const cam = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 4000);
+    const L = { scene: sc, camera: cam, t: 0, ult: null, party: [], royaleState: 'idle', anchors: { me: null, pads: [], heads: [], orb: null } };
     const r = rng(7);
     const lam = (c, o)=> new THREE.MeshLambertMaterial(Object.assign({ color: c }, o || {}));
 
@@ -124,7 +126,7 @@
     starG.setAttribute('position', new THREE.BufferAttribute(sp, 3));
     const stars = new THREE.Points(starG, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85, depthWrite: false }));
     stars.renderOrder = -8; sc.add(stars);
-    sc.fog = new THREE.Fog(0xb791d8, 30, 190);
+    sc.fog = new THREE.Fog(0xb791d8, 60, 1500);
 
     // ---- light
     const hemi = new THREE.HemisphereLight(0xd8c8ff, 0x3a2a4a, 0.8); sc.add(hemi);
@@ -136,7 +138,11 @@
 
     // ---- ground: grass, a stone plaza, the pads
     const grassT = tex(cv(128, 128, (x)=>{ x.fillStyle = '#4c8a3c'; x.fillRect(0, 0, 128, 128); for(let n = 0; n < 900; n++){ x.fillStyle = r() < 0.5 ? 'rgba(30,70,30,0.35)' : 'rgba(140,200,90,0.25)'; x.fillRect(r() * 128, r() * 128, 2, 2 + r() * 3); } }), 60);
-    const grass = new THREE.Mesh(new THREE.CircleGeometry(220, 48), lam(0xffffff, { map: grassT })); grass.rotation.x = -Math.PI / 2; grass.position.y = -0.32; grass.receiveShadow = true; sc.add(grass);
+    const LAND = 112;
+    const grass = new THREE.Mesh(new THREE.CircleGeometry(LAND, 64), lam(0xffffff, { map: grassT })); grass.rotation.x = -Math.PI / 2; grass.position.y = -0.32; grass.receiveShadow = true; sc.add(grass);
+    const beach = new THREE.Mesh(new THREE.RingGeometry(LAND - 0.5, LAND + 16, 64), lam(0xcdb79a)); beach.rotation.x = -Math.PI / 2; beach.position.y = -0.55; sc.add(beach);
+    const seaM = new THREE.MeshPhongMaterial({ color: 0x2c3570, specular: 0xffc0e6, shininess: 70 });
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000).rotateX(-Math.PI / 2), seaM); sea.position.y = -0.8; sc.add(sea);
     const stoneT = tex(cv(256, 256, (x)=>{
       x.fillStyle = '#c3c0cc'; x.fillRect(0, 0, 256, 256);
       for(let i = 0; i < 4; i++) for(let j = 0; j < 4; j++){ const v = 180 + r() * 30 | 0; x.fillStyle = `rgb(${v},${v - 3},${v + 8})`; x.fillRect(i * 64 + 2, j * 64 + 2, 60, 60); }
@@ -165,14 +171,14 @@
     const trunkG = new THREE.CylinderGeometry(0.32, 0.46, 3.2, 7); trunkG.translate(0, 1.6, 0);
     const spots = [];
     const spot = (x, z, sMin, sMax)=>{ if(spots.some(s=> Math.hypot(s.x - x, s.z - z) < 5.5)) return; spots.push({ x, z, s: sMin + r() * (sMax - sMin), a: r() * 6.3, pine: r() < 0.55 }); };
-    // a forest on the far side of the field…
-    for(let tries = 0; spots.length < 110 && tries < 4000; tries++){
-      const a = (r() - 0.5) * 3.0, d = 58 + r() * 90, x = Math.sin(a) * d, z = -Math.cos(a) * d - 2;
-      if(x > 16 && x < 40 && z < -50 && z > -82) continue;      // (the houses)
+    // woods on both sides (behind you, the meadow runs down to the sea)…
+    for(let tries = 0; spots.length < 90 && tries < 4000; tries++){
+      const side = r() < 0.5 ? -1 : 1, a = side * (0.62 + r() * 1.0), d = 30 + r() * 72, x = Math.sin(a) * d, z = -Math.cos(a) * d - 2;
+      if(x > 38 && x < 76 && z < -36 && z > -78) continue;      // (the houses)
       spot(x, z, 0.85, 1.35);
     }
     // … and a few nearer, out to the sides (framing you)
-    for(let tries = 0, n = 0; n < 14 && tries < 400; tries++){ const x = (r() < 0.5 ? -1 : 1) * (15 + r() * 14), z = -16 - r() * 26; const k = spots.length; spot(x, z, 0.7, 1.05); if(spots.length > k) n++; }
+    for(let tries = 0, n = 0; n < 14 && tries < 400; tries++){ const x = (r() < 0.5 ? -1 : 1) * (18 + r() * 12), z = -8 - r() * 14; const k = spots.length; spot(x, z, 0.7, 1.05); if(spots.length > k) n++; }
     const inst = (geo, mat, list)=>{
       const m = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length)), o = new THREE.Object3D();
       list.forEach((s, i)=>{ o.position.set(s.x, -0.3, s.z); o.rotation.set(0, s.a, 0); o.scale.setScalar(s.s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
@@ -183,11 +189,11 @@
     inst(roundG, lam(0x4f9440), spots.filter(s=> !s.pine));
     const rockG = new THREE.DodecahedronGeometry(1.4, 0); rockG.scale(1.2, 0.8, 1);
     const rockM = new THREE.MeshStandardMaterial({ color: 0x6c6878, roughness: 0.95, flatShading: true });
-    [[-10.5, -15, 3.4, 0.4], [-13.5, -19, 2.2, 1.2], [9.8, -17, 1.6, 2], [-5.5, -20, 1, 0.5], [13, -14, 0.9, 1]].forEach(([x, z, s, a])=>{ const m = new THREE.Mesh(rockG, rockM); m.position.set(x, s * 0.5 - 0.3, z); m.scale.setScalar(s); m.rotation.y = a; m.castShadow = true; sc.add(m); });
+    [[-10.5, -15, 3.4, 0.4], [-13.5, -19, 2.2, 1.2], [15.5, -19, 1.6, 2], [-5.5, -20, 1, 0.5], [17, -15, 0.9, 1]].forEach(([x, z, s, a])=>{ const m = new THREE.Mesh(rockG, rockM); m.position.set(x, s * 0.5 - 0.3, z); m.scale.setScalar(s); m.rotation.y = a; m.castShadow = true; sc.add(m); });
     const hillM = lam(0x3f6d48);
-    [[-60, -120, 55, 18, 40], [10, -150, 70, 24, 40], [75, -115, 45, 15, 35], [-110, -90, 50, 14, 40], [120, -150, 60, 20, 40]].forEach(([x, z, sx, sy, sz])=>{ const m = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), hillM); m.position.set(x, -2, z); m.scale.set(sx, sy, sz); sc.add(m); });
+    [[-420, -330, 120, 26, 70], [-300, -520, 90, 18, 60], [560, -380, 130, 30, 70], [420, -260, 70, 16, 50], [-620, -120, 110, 22, 80]].forEach(([x, z, sx, sy, sz])=>{ const m = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), hillM); m.position.set(x, -2, z); m.scale.set(sx, sy, sz); sc.add(m); });
     const wallM = lam(0xeadfcd), roofM = lam(0xa54c3c), winM = new THREE.MeshBasicMaterial({ color: 0xffd98a }), doorM = lam(0x6b4a33);
-    [[24, -60, 0.4], [33, -70, -0.3], [19, -76, 0.9]].forEach(([x, z, a])=>{
+    [[52, -46, 0.4], [63, -57, -0.3], [46, -67, 0.9]].forEach(([x, z, a])=>{
       const g = new THREE.Group();
       const w = new THREE.Mesh(new THREE.BoxGeometry(5, 3.4, 5), wallM); w.position.y = 1.4; g.add(w);
       const rf = new THREE.Mesh(new THREE.ConeGeometry(4.3, 2.4, 4), roofM); rf.position.y = 4.3; rf.rotation.y = Math.PI / 4; g.add(rf);
@@ -217,6 +223,48 @@
       a.needsUpdate = true; l.visible = true; l.userData.t = 0.07 + Math.random() * 0.12;
     }
     let met = null;
+
+    // ---- the island, far out across the sea (under the orb); Ultimate Royale's start splits it
+    L.world = TB.Event && TB.World.colorAt && !window.__noMini ? TB.Event.miniWorld(0.3, 3.6) : null;
+    if(L.world){ L.world.group.position.set(130, -0.85, -520); L.world.group.rotation.y = Math.PI / 4; sc.add(L.world.group); }
+    // ---- where the meteor hits the lobby (it stays there after, glowing)
+    L.hitSpot = new V3(-3.8, -0.3, -10.5);
+    L.crater = new THREE.Group(); L.crater.position.copy(L.hitSpot); L.crater.visible = false; sc.add(L.crater);
+    L.craterParent = sc;
+    {
+      const crT = tex(cv(256, 256, (x)=>{ const g = x.createRadialGradient(128, 128, 0, 128, 128, 128); g.addColorStop(0, 'rgba(255,215,255,1)'); g.addColorStop(0.18, 'rgba(180,80,255,0.95)'); g.addColorStop(0.36, 'rgba(36,14,46,0.95)'); g.addColorStop(0.72, 'rgba(40,28,36,0.5)'); g.addColorStop(1, 'rgba(40,28,36,0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256); }));
+      const dec = new THREE.Mesh(new THREE.PlaneGeometry(7, 7).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: crT, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+      dec.position.y = 0.04; L.crater.add(dec);
+      // the meteor, stuck in the ground and still glowing (its own simple rock: a lumpy ball with glowing cracks)
+      const rg = new THREE.IcosahedronGeometry(0.85, 1), rp = rg.attributes.position;
+      for(let n = 0; n < rp.count; n++){ const k = 0.8 + ((n * 7919) % 97) / 97 * 0.4; rp.setXYZ(n, rp.getX(n) * k, rp.getY(n) * k, rp.getZ(n) * k); }
+      rg.computeVertexNormals();
+      const rock = new THREE.Mesh(rg, new THREE.MeshStandardMaterial({ color: 0x2b1d38, roughness: 0.85, metalness: 0.1, emissive: 0xffffff, emissiveMap: crackT, emissiveIntensity: 1.6, flatShading: true }));
+      rock.position.y = 0.36; rock.rotation.set(0.5, 0.8, 0.3); L.crater.add(rock);
+      const rglow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TB.Items && TB.Items.glowTex ? TB.Items.glowTex() : null, color: 0xb04dff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
+      rglow.scale.set(4.5, 4.5, 1); rglow.position.y = 0.6; L.crater.add(rglow);
+      L.craterRock = { rock, glow: rglow };
+    }
+    L.orb = orb;
+    L.orbFury = 0;
+    let show = null;
+    // state: 'idle' (no event yet) · 'countdown' · 'live' (T = seconds since it started) · 'done'
+    L.royale = function(state, T, dt, cb){
+      L.royaleState = state;
+      if(state === 'live' && TB.Event && L.world){
+        if(!show) show = TB.Event.lobbyShow(L, cb || {});
+        show.frame(T, dt);
+      } else {
+        if(show){ show.dispose(); show = null; }
+        const done = state === 'done';
+        L.orbFury = 0;
+        orb.visible = !done && !L.ult;
+        if(L.world) L.world.setSplit(done ? 1 : 0);
+        L.crater.visible = done;
+      }
+      if(L.craterRock && L.crater.visible){ const u = L.craterRock; u.rock.rotation.y += dt * 0.2; u.glow.material.opacity = 0.7 + Math.sin(L.t * 3) * 0.15; u.rock.material.emissiveIntensity = 1.4 + Math.sin(L.t * 2.2) * 0.3; }
+    };
+    L.show = ()=> show;
 
     // ---- fireflies
     const ffG = new THREE.BufferGeometry(), ffP = new Float32Array(90 * 3);
@@ -261,8 +309,9 @@
       padLight.color.set(on ? 0xd27dff : 0x5cf0ff);
       ring.material.color.set(on ? 0xd99bff : 0x7ff3ff); padGlow.material.color.set(on ? 0xe2a0ff : 0xffffff);
       grass.material.color.set(on ? 0x8a7aa8 : 0xa9a4c4);
+      seaM.color.set(on ? 0x1a1040 : 0x2c3570); seaM.specular.set(on ? 0xd090ff : 0xffc0e6);
       clouds.forEach(c=> c.material.color.set(on ? 0x8d5fd0 : c.userData.c));
-      orb.visible = !on;
+      orb.visible = !on && L.royaleState !== 'done' && !(L.royaleState === 'live' && !(show && show.last < TB.Event.LOBBY.burst));
       if(on && !met && TB.Real && TB.Real.meteor){ met = TB.Real.meteor(); met.scale.setScalar(1.9); met.position.copy(orb.position); sc.add(met); }
       if(met) met.visible = on;
     };
@@ -282,6 +331,7 @@
       const k = 1 - Math.exp(-dt * 6);
       camPos.lerp(tp, o.snap ? 1 : k); camLook.lerp(_q.set(o.view === 'locker' ? -1.5 : 0, 1.32, 0), o.snap ? 1 : k);
       cam.position.copy(camPos); cam.lookAt(camLook);
+      const shk = show ? show.F.shake * 0.12 : 0; if(shk) cam.position.add(_q.set((Math.random() - 0.5) * shk, (Math.random() - 0.5) * shk, 0));
       sun.castShadow = !!(api.shadows && api.shadows());
       // you: a gentle sway (or an emote); drag to turn yourself round
       spin += spinV; spinV *= Math.pow(0.02, dt); if(Math.abs(spinV) < 1e-4) spinV = 0;
@@ -295,10 +345,11 @@
       clouds.forEach(c=>{ c.position.x += c.userData.v * dt; if(c.position.x > 260) c.position.x = -260; });
       if(orb.visible){
         ball.rotation.y += dt * 0.15; ball.rotation.x = Math.sin(t * 0.2) * 0.2;
-        orb.position.y = 8.2 + Math.sin(t * 0.6) * 0.35;
+        orb.position.set(11.5, 8.2 + Math.sin(t * 0.6) * 0.35, -34);
         ball.material.emissiveIntensity = 1 + Math.sin(t * 3.1) * 0.15 + (Math.random() < 0.04 ? 0.8 : 0);
         rings[0].rotation.z += dt * 0.25; rings[1].rotation.z -= dt * 0.18;
-        bolts.forEach(b=>{ if(b.visible){ b.userData.t -= dt; if(b.userData.t <= 0) b.visible = false; } else if(Math.random() < dt * 0.7) zap(b); });
+        bolts.forEach(b=>{ if(b.visible){ b.userData.t -= dt; if(b.userData.t <= 0) b.visible = false; } else if(Math.random() < dt * (0.7 + L.orbFury * 12)) zap(b); });
+        if(L.orbFury){ ball.material.emissiveIntensity += L.orbFury * 1.6; halo.scale.setScalar(26 + L.orbFury * 14); rings[0].rotation.z += dt * L.orbFury * 3; }
       } else bolts.forEach(b=> b.visible = false);
       if(met && met.visible){
         const u = met.userData; met.position.set(orb.position.x + Math.sin(t * 0.5) * 0.6, 8.2 + Math.sin(t * 0.9) * 0.5, orb.position.z);
@@ -320,6 +371,8 @@
       A.orb = screen(met && met.visible ? met.position : orb.position, w, h);
     };
     L.dispose = function(){
+      if(show){ show.dispose(); show = null; }
+      if(L.world) L.world.dispose();
       sc.traverse(n=>{ if(n.geometry) n.geometry.dispose(); if(n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach(m=> m.dispose()); });
       texs.forEach(t=> t.dispose());
     };

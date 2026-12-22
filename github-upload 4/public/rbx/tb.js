@@ -3,6 +3,7 @@
 //
 //  - Lobby (the scene is in tb-lobby.js): tabs PLAY · SHOP · LOCKER · PASSES · QUESTS · CAREER, the
 //    mode card + PLAY, your party on the pads beside you, XP, levels and daily quests
+//  - ULTIMATE ROYALE's start: a live event in the lobby and then in the game (tb-event.js)
 //  - The Thunder Bus flies over the island: jump, skydive, the glider opens by itself
 //  - Land, open chests, pick up floor loot: Assault Rifle, SMG, Pistol, Pump Shotgun, Sniper,
 //    Rocket Launcher in Common / Uncommon / Rare / Epic / Legendary, ammo, Bandages, Med Kits,
@@ -74,7 +75,7 @@
           <kbd class="tl-key">E</kbd>
           <span class="tl-coins" id="tbCoins"></span>
           <span class="tl-grow"></span>
-          <span class="tb-admintag" id="tbAdminTag" hidden>🛡️ ADMIN</span>
+          <button class="tb-admintag" id="tbAdminTag" hidden title="Admin: live events">🛡️ ADMIN</button>
           <button class="tl-partybtn" id="tbPartyBtn" title="Party">👥<b id="tbPartyN"></b></button>
           <button class="tl-me" id="tbMeChip" title="Locker"><i id="tbMeAv"></i><span class="on"></span></button>
         </div>
@@ -135,6 +136,13 @@
         </div></div>
         <div class="tl-hints" id="tbHints"><button data-h="play"><kbd>Enter</kbd>Play</button><button data-h="emote"><kbd>B</kbd>Emote</button><button data-h="party"><kbd>P</kbd>Party</button><button data-h="back"><kbd>Esc</kbd>Back</button></div>
         <div class="tl-toast" id="tbToast" hidden></div>
+        <div class="tl-flash" id="tbFlash"></div>
+        <div class="tl-royale" id="tbRoyaleBox" hidden><div class="in">
+          <small>☄️ LIVE EVENT</small><h2>ULTIMATE ROYALE</h2>
+          <p>A meteor just hit the lobby — and out at sea, the island is splitting apart. Be there for it!</p>
+          <div class="row"><button class="tb-play" data-ry="join">☄️ JOIN THE EVENT</button><button class="tb-btn ghost" data-ry="stay">Stay here</button></div>
+        </div></div>
+        <div class="tl-pop" id="tbAdminPop" hidden><div class="tl-popin" id="tbAdminIn"></div></div>
         <div class="tl-pop" id="tbModePop" hidden><div class="tl-popin">
           <div class="hd"><b>CHOOSE A MODE</b><button class="x" data-x aria-label="Close">✕</button></div>
           <div class="tb-seg tb-mode tl-modes" id="tbModeSel"><button data-m="solo"><i>👤</i><b>SOLO</b><small>You + 23 bots</small></button><button data-m="online"><i>🌐</i><b>ONLINE</b><small>Real players (+ bots if you like)</small></button></div>
@@ -256,6 +264,7 @@
     window.removeEventListener('pointermove', S.onDrag); window.removeEventListener('pointerup', S.onDragEnd);
     document.body.classList.remove('tb-outfit'); clearTimeout(S.toastT);
     Audio.stop();
+    if(S.ev){ S.ev.dispose(); S.ev = null; }
     disposeMatch(); disposeLobby();
     if(S.post) S.post.dispose();
     if(S.envTex) S.envTex.dispose();
@@ -272,7 +281,7 @@
     const w = window.innerWidth, h = window.innerHeight;
     S.renderer.setSize(w, h, false);
     S.canvas.style.width = w + 'px'; S.canvas.style.height = h + 'px';
-    [S.camera, S.lobby && S.lobby.camera].forEach(c=>{ if(c){ c.aspect = w / h; c.updateProjectionMatrix(); } });
+    [S.camera, S.lobby && S.lobby.camera, S.ev && S.ev.camera].forEach(c=>{ if(c){ c.aspect = w / h; c.updateProjectionMatrix(); } });
     if(S.post){ const pr = S.renderer.getPixelRatio(); S.post.setSize(w * pr, h * pr); }
   }
   function disposeTree(o){ o.traverse(n=>{ if(n.geometry) n.geometry.dispose(); if(n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach(m=> m.dispose()); }); }
@@ -418,6 +427,9 @@
     $('#tbQCard', el).addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); setTab('quests'); });
     $('#tbNews', el).addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); newsAction(); });
     $('#tbOutfit', el).addEventListener('click', ()=> openOutfit());
+    $('#tbAdminTag', el).addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); openPop('admin'); });
+    $$('#tbRoyaleBox [data-ry]', el).forEach(b=> b.addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); $('#tbRoyaleBox', S.el).hidden = true; if(b.dataset.ry === 'join') startEvent(); else toast('☄️ Watch the island out at sea…'); }));
+    S.royaleCb = { hit: ()=> lobbyHit(), choose: ()=> royaleChoice(), sound: (k, v)=> royaleSound(k, v) };
     $('#tbSlots', el).addEventListener('click', (e)=>{ if(e.target.closest('[data-slot]')){ Audio.resume(); Audio.ui(); openPop('party'); } });
     $$('#tbHints [data-h]', el).forEach(b=> b.addEventListener('click', ()=> hint(b.dataset.h)));
     // drag your character round (on the scene, not on the menu)
@@ -437,6 +449,7 @@
       TB._partyHooked = true;
       netOn('party', ()=>{ if(S && S.mode === 'lobby'){ refreshLobby(); if(S.pop === 'party') renderPartyPop(); } });
       netOn('party_error', (reason, code)=>{ if(S) toast(reason === 'not_found' ? 'No party found for ' + (code || 'that code') : 'Party error'); });
+      netOn('royale', ()=> onRoyale());
       netOn('party_invited', (msg)=>{ if(S) toast(`<b>${esc(msg.name || 'Someone')}</b> invited you to their party`, { label: 'JOIN', fn: ()=> netSend({ t: 'party_join', code: msg.code }) }); });
     }
   }
@@ -470,9 +483,10 @@
   }
   function openPop(which){
     closePop();
-    const p = $(which === 'party' ? '#tbPartyPop' : '#tbModePop', S.el);
+    const p = $(which === 'party' ? '#tbPartyPop' : which === 'admin' ? '#tbAdminPop' : '#tbModePop', S.el);
     p.hidden = false; S.pop = which;
     if(which === 'party') renderPartyPop();
+    if(which === 'admin') renderAdminPop();
   }
   function closePop(){ if(!S) return; $$('.tl-pop', S.el).forEach(p=> p.hidden = true); S.pop = null; }
   function hint(h){
@@ -486,6 +500,8 @@
   // the lobby's own keys: Q / E switch tabs, Enter plays, B emotes, P party, Esc goes back
   function lobbyKey(e){
     if(S.outfit) return;
+    const rb = $('#tbRoyaleBox', S.el);
+    if(!rb.hidden){ if(e.code === 'Escape') $('[data-ry=stay]', rb).click(); else if(e.code === 'Enter') $('[data-ry=join]', rb).click(); return; }
     if(e.code === 'Escape'){ back(); return; }
     if(S.pop){ if(e.code === 'Enter' && S.pop === 'mode') closePop(); return; }
     const i = TABS.indexOf(S.tab);
@@ -558,7 +574,10 @@
   }
   // ---- the news card (top left): a few things, one after another
   function newsSlides(){
-    const a = [], qs = PG().quests();
+    const a = [], qs = PG().quests(), R = royaleNow();
+    if(R.state === 'countdown') a.push({ k: 'event', t: 'ULTIMATE ROYALE', s: 'Live event · starts in ' + fmtLeft(R.left) + ' — be here!', ic: '☄️' });
+    if(R.state === 'live') a.push({ k: 'event', t: 'ULTIMATE ROYALE', s: 'Live now — watch the island!', ic: '☄️' });
+    if(R.state === 'done') a.push({ k: 'split', t: 'ULTIMATE ROYALE', s: 'Watch the island split again', ic: '☄️' });
     if(royalePasses().length) a.push({ k: 'royale', t: 'ULTIMATE ROYALE READY', s: 'Crash into a match in progress with your loot', ic: '👑' });
     a.push({ k: 'world', t: 'WORLD UPDATE ' + W.UPDATE, s: W.COUNTRIES.map(c=> c.flag).join(' ') + ' · ' + W.COUNTRIES.length + ' islands', ic: '' });
     a.push({ k: 'ult', t: S.ult ? 'ULTIMATE IS ON' : 'TRY ULTIMATE', s: S.ult ? 'Meteor drop · ultra-realistic island' : 'Tap to drop in by purple meteor', ic: '☄️' });
@@ -580,6 +599,8 @@
   function newsAction(){
     const k = $('#tbNews', S.el).dataset.k;
     if(k === 'royale') continueRun();
+    else if(k === 'split') startEvent();
+    else if(k === 'event'){ const R = royaleNow(); toast(R.state === 'live' ? '☄️ Look out across the sea!' : '☄️ Ultimate Royale starts in ' + fmtLeft(R.left) + ' — stay in the lobby to see it'); }
     else if(k === 'world') setTab('career');
     else if(k === 'ult') setUlt(!S.ult);
     else if(k === 'plus') setTab('shop');
@@ -638,6 +659,109 @@
     toast(`Joining <b>${esc(msg.by || 'your party leader')}</b>'s match…`);
     goOnline();
   }
+  // ---- ULTIMATE ROYALE's start: the live event (tb-event.js). The server says when (the same moment for
+  // everyone); an admin can also preview it just for themselves.
+  function royaleNow(){
+    const END = TB.Event ? TB.Event.LOBBY.end : 90;
+    if(S && S.royaleLocal){ const t = S.royaleLocal.t; return t < 0 ? { state: 'countdown', T: t, left: -t } : t < END ? { state: 'live', T: t } : { state: 'done', T: t }; }
+    const r = typeof Net !== 'undefined' && Net.royale;
+    if(!r || r.phase === 'idle' || !TB.Event) return { state: 'idle', T: 0 };
+    if(r.phase === 'done') return { state: 'done', T: 999 };
+    const T = (Date.now() + (r.off || 0) - r.at) / 1000;
+    if(T < 0) return { state: 'countdown', T, left: -T };
+    return T < END ? { state: 'live', T } : { state: 'done', T };
+  }
+  function fmtLeft(s){ s = Math.max(0, Math.ceil(s)); const d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60, x = s % 60; return d ? d + 'd ' + h + 'h' : h ? h + 'h ' + String(m).padStart(2, '0') + 'm' : m + ':' + String(x).padStart(2, '0'); }
+  function onRoyale(){
+    if(!S) return;
+    const r = Net.royale || {};
+    if(r.at !== S.royaleAt){ S.royaleAt = r.at; S.royaleChose = null; }
+    if(S.pop === 'admin') renderAdminPop();
+    if(S.mode === 'lobby') refreshLobby();
+    else royaleMatchNote(true);
+  }
+  // (in a match when it's on: a note in the feed, once)
+  function royaleMatchNote(force){
+    if(!S || S.mode !== 'match' || !S.M) return;
+    const R = royaleNow(), key = R.state + ':' + (Net.royale ? Net.royale.at : 0);
+    if((R.state !== 'live' && R.state !== 'countdown') || (S.royaleNoted === key && !force)) return;
+    if(R.state === 'countdown' && R.left > 3600) return;
+    S.royaleNoted = key;
+    pushFeed(R.state === 'live' ? '☄️ <b>ULTIMATE ROYALE</b> is happening now — head to the lobby!' : '☄️ <b>ULTIMATE ROYALE</b> starts in ' + esc(fmtLeft(R.left)) + ' — be in the lobby!', true);
+  }
+  function lobbyHit(){
+    Audio.meteor(false); Audio.meteorBurst(null, true); Audio.rumble(1, 3);
+    S.emote = { type: 'cheer', startedAt: S.lobby ? S.lobby.t : 0 };
+    S.royaleHitAt = royaleNow().T;
+  }
+  function royaleSound(k, v){
+    if(k === 'burst') Audio.meteorBurst(null, true);
+    else if(k === 'far') Audio.rumble((v || 0.4) * 0.7, 2.6);
+    else if(k === 'rumble') Audio.rumble(v || 0.6, 5);
+    else if(k === 'incoming') Audio.meteor(true);
+  }
+  function royaleChoice(){
+    if(!S || S.mode !== 'lobby') return;
+    const key = S.royaleLocal ? 'local' : (Net.royale ? Net.royale.at : 0);
+    if(S.royaleChose === key) return;
+    S.royaleChose = key;
+    closePop();
+    $('#tbRoyaleBox', S.el).hidden = false;
+  }
+  function renderAdminPop(){
+    const box = $('#tbAdminIn', S.el), R = royaleNow(), r = (typeof Net !== 'undefined' && Net.royale) || { phase: 'idle' };
+    const now = S.royaleLocal ? 'Previewing it (just you)' : r.phase === 'idle' ? 'Not scheduled — the old island is still in one piece' : R.state === 'countdown' ? 'Starts in <b>' + esc(fmtLeft(R.left)) + '</b> for everyone' : R.state === 'live' ? '<b>Live now</b> for everyone' : 'Done — the new world is here';
+    box.innerHTML = `<div class="hd"><b>☄️ ULTIMATE ROYALE · LIVE EVENT</b><button class="x" data-x aria-label="Close">✕</button></div>
+      <p class="tl-note">Everyone in the Thunder Battle lobby sees it at the same moment: the orb bursts, meteors hit the island and circle it, one hits the lobby, then each player chooses to join the event (the island splits into the new world) or stay. Afterwards the new world stays.</p>
+      <div class="tl-code"><span>NOW</span><b style="font-size:14px;letter-spacing:0">${now}</b></div>
+      <div class="tl-sec">START IT FOR EVERYONE</div>
+      <div class="tl-admrow"><button class="tb-btn" data-ra="15">In 15 seconds</button><button class="tb-btn" data-ra="300">In 5 minutes</button><button class="tb-btn" data-ra="3600">In 1 hour</button><button class="tb-btn" data-ra="86400">Tomorrow</button></div>
+      <div class="tl-admrow"><button class="tb-btn" data-ra="preview">👁️ Preview (just me)</button><button class="tb-btn" data-ra="game">🎬 Play the in-game part</button></div>
+      <div class="tl-admrow"><button class="tb-btn ghost" data-ra="skip">Skip to after</button><button class="tb-btn ghost" data-ra="reset">Reset (old island again)</button></div>
+      ${typeof Net !== 'undefined' && Net.connected ? '' : '<p class="tl-note">⚠️ Not connected to the server — only the preview works.</p>'}`;
+    $$('[data-ra]', box).forEach(b=> b.addEventListener('click', ()=>{
+      Audio.ui(); const a = b.dataset.ra;
+      if(a === 'preview'){ S.royaleLocal = { t: -3 }; S.royaleChose = null; closePop(); refreshLobby(); return; }
+      if(a === 'game'){ closePop(); startEvent(); return; }
+      if(a === 'skip' || a === 'reset') netSend({ t: 'royale_admin', action: a });
+      else netSend({ t: 'royale_admin', action: 'schedule', seconds: +a });
+      toast(a === 'skip' ? 'Skipped to after' : a === 'reset' ? 'Reset: the old island is back' : '☄️ Scheduled — everyone sees the countdown');
+    }));
+  }
+  // JOIN: the event in the game — then into an Ultimate match on the new world (or back to the lobby)
+  function startEvent(){
+    if(!S || !TB.Event || (S.mode !== 'lobby')) return;
+    closePop(); $('#tbRoyaleBox', S.el).hidden = true;
+    Audio.resume(); Audio.meteor(false);
+    S.mode = 'loading';
+    $('#tbLobby', S.el).hidden = true; $('#tbLoading', S.el).hidden = false; $('#tbLoadingText', S.el).textContent = '☄️ Going to the island…';
+    setTimeout(()=>{
+      if(!S || S.mode !== 'loading') return;
+      try{
+        const RL = TB.Real;
+        disposeLobby();
+        if(S.gfx === 'high' && !S.post) S.post = RL.post(S.renderer);
+        if(!S.envTex) S.envTex = RL.envMap(S.renderer);
+        S.ev = TB.Event.create({ renderer: S.renderer, el: S.el, post: ()=> S.gfx === 'high' ? S.post : null, envTex: S.envTex, gfx: ()=> S.gfx,
+          makeRig: ()=> makeRig(false), animate: animateAvatar,
+          audio: { burst: (pos, mine)=> Audio.meteorBurst(pos, mine), rumble: (k, d)=> Audio.rumble(k, d), ui: ()=> Audio.ui() },
+          onEnd: (c)=> setTimeout(()=> endEvent(c), 0) });
+        S.camera = S.ev.camera; S.mode = 'event';
+        $('#tbLoading', S.el).hidden = true;
+        resize();
+      }catch(e){ console.warn('Ultimate Royale event', e); if(S.ev){ S.ev.dispose(); S.ev = null; } S.camera = null; enterLobby(); toast("Couldn't start the event"); }
+    }, 60);
+  }
+  function endEvent(choice){
+    if(!S) return;
+    const ev = S.ev; S.ev = null; S.camera = null;
+    if(ev) ev.dispose();
+    if(choice === 'drop'){
+      S.ult = true; ls.set('tb_ult', '1');
+      if(S.online){ enterLobby(); goOnline(); } else startMatch({ ult: true });
+    } else enterLobby();
+  }
+
   // ---- tabs
   function renderLocker(){
     const box = $('#tbEmotes', S.el);
@@ -677,6 +801,14 @@
   function renderClockText(){
     const left = PG().resetIn(), s = Math.floor(left / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = s % 60, two = (v)=> String(v).padStart(2, '0');
     const q = $('#tbQReset', S.el); if(q) q.innerHTML = `New quests in <b>${h}h ${two(m)}m ${two(sec)}s</b> — the same ones for everyone today.`;
+    const R = royaleNow();
+    if(R.state === 'countdown'){
+      const L2 = Math.ceil(R.left), d = Math.floor(L2 / 86400), hh = Math.floor(L2 / 3600) % 24, mm = Math.floor(L2 / 60) % 60, ss = L2 % 60;
+      $('#tbClock', S.el).innerHTML = `<small>☄️ ULTIMATE ROYALE IN</small><div class="dg">${d ? `<span><b>${two(d)}</b><i>DAY</i></span><em>:</em>` : ''}<span><b>${two(hh)}</b><i>HRS</i></span><em>:</em><span><b>${two(mm)}</b><i>MIN</i></span><em>:</em><span><b>${two(ss)}</b><i>SEC</i></span></div>`;
+      $('#tbClock', S.el).classList.add('ev');
+      return;
+    }
+    $('#tbClock', S.el).classList.remove('ev');
     $('#tbClock', S.el).innerHTML = `<small>NEW QUESTS IN</small><div class="dg"><span><b>${two(h)}</b><i>HRS</i></span><em>:</em><span><b>${two(m)}</b><i>MIN</i></span><em>:</em><span><b>${two(sec)}</b><i>SEC</i></span></div>`;
   }
   function renderCareer(){
@@ -796,13 +928,20 @@
     setTab(S.tab || 'play');   // (refreshes everything)
     resize();
   }
-  function disposeLobby(){ if(S && S.lobby){ S.lobby.dispose(); S.lobby = null; } }
+  function disposeLobby(){ if(S && S.lobby){ S.lobby.dispose(); S.lobby = null; S.partyKey = null; } }
   // each frame in the lobby: the scene, then the menu bits that sit on it (name tag, + buttons, clock)
   function lobbyFrame(dt, draw){
     const lb = S.lobby, w = innerWidth, h = innerHeight;
     if(S.emote && lb.t - S.emote.startedAt > (S.emote.type === 'dance' ? 8 : 3.2)) S.emote = null;
     lb.frame(dt, { view: S.tab === 'locker' ? 'locker' : 'play', emote: S.emote, w, h, snap: S.lobbySnap });
     S.lobbySnap = false;
+    // Ultimate Royale's start (the live event): its part in the lobby
+    if(S.royaleLocal){ S.royaleLocal.t += dt; if(S.royaleLocal.t > TB.Event.LOBBY.end + 1){ S.royaleLocal = null; toast('Preview over'); refreshLobby(); } }
+    const R = royaleNow();
+    if(lb.royale) lb.royale(R.state, R.T, dt, S.royaleCb);
+    const shw = lb.show && lb.show();
+    $('#tbFlash', S.el).style.opacity = shw ? Math.min(1, shw.F.flash).toFixed(3) : '0';
+    if(R.state !== S.royaleWas){ S.royaleWas = R.state; refreshLobby(); }
     if(draw) S.renderer.render(lb.scene, lb.camera);
     // (every second: the clock; every 6 s: the next news card)
     const sec = Math.floor(Date.now() / 1000);
@@ -811,7 +950,7 @@
     if(!draw || S.tab !== 'play') return;
     const A = lb.anchors, put = (el, a, dy)=>{ if(!el) return; el.style.visibility = a && a.on ? '' : 'hidden'; if(a) el.style.transform = `translate(${a.x.toFixed(1)}px, ${(a.y + (dy || 0)).toFixed(1)}px)`; };
     put($('#tbNameTag', S.el), A.me, -6);
-    if(A.orb) put($('#tbClock', S.el), { x: clamp(A.orb.x, 170, w - 170), y: clamp(A.orb.y, 120, h * 0.42), on: A.orb.on && w > 560 }, 0);
+    if(A.orb) put($('#tbClock', S.el), { x: clamp(A.orb.x, 170, w - 170), y: clamp(A.orb.y, 120, h * 0.42), on: A.orb.on && w > 560 && R.state !== 'live' }, 0);
     $$('#tbSlots [data-i]', S.el).forEach(e=>{ const i = +e.dataset.i; put(e, e.classList.contains('tl-mate') ? A.heads[i] : A.pads[i], 0); });
   }
 
@@ -835,6 +974,7 @@
     $('#tbHud', S.el).hidden = true;
   }
   function buildMatch(opts){
+    disposeLobby();   // (the lobby's scene isn't needed in a match: made again when you're back)
     // ULTIMATE (or an Ultimate Royale join): meteors instead of the bus, and the ultra-realistic island
     const ult = !!(opts.royale || (opts.ult != null ? opts.ult : S.ult)), real = ult;
     const RL = TB.Real;
@@ -2162,7 +2302,9 @@
   }
   function tick(dt, draw){
     S.t += dt;
+    if(S.mode === 'event'){ if(S.ev) S.ev.frame(dt, draw); return; }
     if(S.mode === 'lobby'){ lobbyFrame(dt, draw); return; }
+    if(S.mode === 'match' && (S.royChk = (S.royChk || 0) - dt) <= 0){ S.royChk = 1; royaleMatchNote(); }
     if(S.mode !== 'match' && S.mode !== 'over') return;
     const M = S.M;
     M.t += dt;
@@ -2661,6 +2803,7 @@
     if(!down || e.repeat) return;
     Audio.resume();
     if(S.cine && S.cine.stage === 2){ if(e.code === 'Enter' || e.code === 'Space') S.cine.skip(); else if(e.code === 'Escape') S.cine.end(); return; }
+    if(S.mode === 'event'){ if(S.ev) S.ev.key(e.code); return; }
     if(S.mode !== 'match' || S.presim) { if(S.mode === 'lobby') lobbyKey(e); return; }
     if(S.adminOn){ if(e.code === 'Escape' || e.code === 'KeyP') toggleAdmin(false); return; }
     if(e.code === 'KeyP' && isAdmin() && !S.paused){ toggleAdmin(true); return; }
@@ -3323,6 +3466,8 @@
       if(on && !metN){ metN = loop((f)=>{ f.type = 'lowpass'; f.frequency.value = 420; f.Q.value = 1.4; }); metN.o = ac.createOscillator(); metN.o.type = 'sawtooth'; metN.o.frequency.value = 38; const og = ac.createGain(); og.gain.value = 0.12; metN.o.connect(og); og.connect(metN.g); metN.o.start(); metN.g.gain.setTargetAtTime(0.7, ac.currentTime, 0.3); }
       if(!on && metN){ const n = metN; metN = null; n.g.gain.setTargetAtTime(0, ac.currentTime, 0.15); setTimeout(()=>{ try{ n.s.stop(); n.o.stop(); }catch(e){} }, 900); }
     };
+    // a deep rumble (the ground shaking, something huge far away): k = how loud
+    A.rumble = (k, dur)=>{ if(!ok() || !(k > 0.01)) return; const t = ac.currentTime, d = out(Math.min(1.2, k)); dur = dur || 2.2; noise(t, dur, 'lowpass', 260, 0.6, 1, d, 0.08); tone(t, 52, 26, dur, 'sine', 0.9, d); };
     A.meteorBurst = (pos, mine)=>{
       if(!ok()) return; const v = mine ? 1.2 : near(pos) * 0.9; if(v < 0.02) return;
       const t = ac.currentTime, d = out(v, mine ? null : pos);
@@ -3378,5 +3523,9 @@
   TB._cine = ()=> S && S.cine;
   TB._admin = (d)=>{ if(d) adminAction(d); else toggleAdmin(!S.adminOn); };
   TB._s = TB._s || (()=> S);
+  TB._royaleLocal = (t)=>{ if(S){ S.royaleLocal = t == null ? null : { t }; S.royaleChose = null; } };
+  TB._ev = ()=> S && S.ev;
+  TB._event = ()=> startEvent();
+  TB._royaleNow = ()=> S ? royaleNow() : null;
   TB._addRoyale = (pass)=>{ const a = royalePasses(); a.push(pass); saveRoyale(a); if(S && S.mode === 'lobby') refreshLobby(); };
 })();

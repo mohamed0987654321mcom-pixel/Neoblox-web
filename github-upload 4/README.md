@@ -84,9 +84,10 @@
     bots. Everyone sees each other move, shoot, build, open chests and get eliminated; the server
     decides who gets an item when two grab it at once, and if the host leaves, someone else takes
     over the bots. Auto aim (Thunder+) only works on bots online, never on real players.
-  - **The lobby** — you stand on a glowing pad in a clearing at dusk (forest, hills, houses,
-    fireflies, a storm orb crackling with lightning in the sky; Ultimate: a purple night and the
-    meteor). Drag to turn yourself round. Tabs along the top (**Q / E** to switch):
+  - **The lobby** — you stand on a glowing pad on a headland at dusk: woods on both sides, and
+    behind you the meadow runs down to the sea, with the island out across it and a storm orb
+    crackling with lightning in the sky above it (Ultimate: a purple night and the meteor);
+    fireflies. Drag to turn yourself round. Tabs along the top (**Q / E** to switch):
     **PLAY** (a news card that changes every few seconds, your name and level over your head, the
     mode card — *Battle Royale*, the mode/bots/Ultimate/graphics pop-up, and PLAY — your level
     ring and today's quests, a clock in the sky to the next quests), **SHOP** (Thunder+),
@@ -94,6 +95,19 @@
     for your outfit), **PASSES** (Thunder+ and your Ultimate Royale passes), **QUESTS** and
     **CAREER** (stats, World Update, controls). **Enter** plays, **P** opens the party, **Esc** goes
     back.
+  - **ULTIMATE ROYALE's start — a live event**, the same moment for everyone. An admin schedules
+    it with the 🛡️ ADMIN button in the Thunder Battle lobby (in 15 seconds, 5 minutes, 1 hour or
+    tomorrow — or *preview* it just for yourself, *skip* to after, *reset*); everyone's told in
+    chat and the lobby's sky counts down. Then: the storm orb bursts, meteors rain down on the
+    island out at sea and circle it, and one comes straight at the lobby and hits it (it stays
+    there, glowing) — **ULTIMATE ROYALE** — *Join the event* or *Stay here*. **Join**: you're on
+    Thunder Isle as meteors strike all round you; they gather and circle the island; the ground
+    cracks — and the island splits: the four lands pressed up against it drift out across the sea,
+    growing into Emirates, Japan, Egypt and Norway, the bridges build themselves, and you **drop
+    in** to an Ultimate match on the new world (Space skips, Esc leaves). **Stay**: watch it split
+    out at sea. Afterwards the new world stays: the lobby shows it, and a news card lets anyone
+    watch the in-game part again. (`public/rbx/tb-event.js`; the server keeps it in
+    `data/tb_event.json`.)
   - **Parties** — the **+** pads next to you (or 👥, or **P**) open your Neoblox party: create
     one and share its code, join with a code, or invite players nearby. Party members stand on
     the pads beside you; when the party leader presses *Play Online*, everyone in the party who's
@@ -652,7 +666,7 @@ Everything the server keeps lives in `data/` (created automatically): published 
 uploaded avatars (`avatars/`), uploaded pictures (`images/` + `images.json`), players' game
 saves (`saves/`), paid items with who owns what (`market.json`), UGC items (`ugc.json` +
 `ugc/`), NeoConnect chats between accounts and who blocked whom (`neoconnect.json`), the
-Storm event (`lobby_event.json`) and game stats — visits and
+Storm event (`lobby_event.json`), Thunder Battle's Ultimate Royale event (`tb_event.json`) and game stats — visits and
 thumbs up/down (`gamestats.json`). Put `data/`
 on a persistent volume (a Railway Volume) or it resets on every redeploy.
 
@@ -678,7 +692,7 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
   run by `tbmatch.js` on the server), the island
   (`tb-world.js`), the Ultimate island's realistic look and the meteors (`tb-real.js`), the
   winner's cutscene (`tb-cine.js`), building + physics (`tb-build.js`), weapons and loot (`tb-items.js`) and the
-  bots (`tb-bots.js`), the lobby and your XP/quests (`tb-lobby.js`) — the start screen (`start.js/css`) and VR for the Meta Quest browser
+  bots (`tb-bots.js`), the lobby and your XP/quests (`tb-lobby.js`), the Ultimate Royale live event (`tb-event.js`) — the start screen (`start.js/css`) and VR for the Meta Quest browser
   (`vr.js`).
 - `public/race/cars/` — the NeoNitro cars (`.glb`, compressed with meshopt; the decoder is
   `public/vendor/meshopt_decoder.js`) and `public/race/thumb.jpg`.
