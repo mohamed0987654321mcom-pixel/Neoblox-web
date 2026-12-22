@@ -1290,7 +1290,10 @@ function setSession(token, user){
   // right away instead of waiting for the next natural reconnect.
   syncProfileToNet();
 }
+try{ if(localStorage.getItem('nb_admin_pass')) localStorage.removeItem('nb_admin_pass'); }catch(e){}
 function clearSession(){
+  // (the server forgets this login too, so the old token can't be used again)
+  try{ if(Session.token) fetch(netHttpBase() + '/api/auth/logout', { method:'POST', headers:{ Authorization:'Bearer ' + Session.token }, keepalive:true }).catch(()=>{}); }catch(e){}
   Session.token = null; Session.user = null;
   saveLocal('nb_session_token', null);
   refreshAccountUI();
@@ -1528,11 +1531,10 @@ function initNet(){
     ws.addEventListener('open', ()=>{
       Net.ws = ws;
       netSend({ t:'hello', name:Profile.name, session:Session.token||null, avatar:myAvatarNet() });
-      // Remembered admin login — saved locally the first time /admin succeeds (see 'admin_ok'
-      // below), so you don't have to retype the password every time you open the game. Still a
-      // real server-side check every time, just automatic instead of manual.
-      const savedPass = loadLocal('nb_admin_pass', null);
-      if(savedPass){ LastAdminPassAttempt = savedPass; LastAdminAuthWasAutomatic = true; netSend({ t:'admin_auth', pass: savedPass }); }
+      // The admin password is never saved on the device (anyone with the device, or a bad
+      // script, could read it there). It's kept in memory for this visit only, and sent again if
+      // the connection drops. Admin accounts (ADMIN_USERS on the server) need no password at all.
+      if(Admin.pass){ LastAdminPassAttempt = Admin.pass; LastAdminAuthWasAutomatic = true; netSend({ t:'admin_auth', pass: Admin.pass }); }
     });
     ws.addEventListener('message', (ev)=>{
       let msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
@@ -1584,7 +1586,7 @@ function netHandleMessage(msg){
   // online Thunder Battle matches — handled in rbx/tb.js
   if(typeof msg.t === 'string' && msg.t.slice(0, 3) === 'tb_'){ netEmit('tb', msg); return; }
   // reports, bans and the admin panel — handled in rbx/admin.js
-  if(window.NeoAdmin && /^(admin_reports|admin_bans|admin_result|admin_report_new|report_ok|report_err|banned)$/.test(msg.t)){ NeoAdmin.onMsg(msg); return; }
+  if(window.NeoAdmin && /^(admin_reports|admin_bans|admin_security|admin_result|admin_report_new|report_ok|report_err|banned)$/.test(msg.t)){ NeoAdmin.onMsg(msg); return; }
   switch(msg.t){
     case 'player_join':
       Net.peers[msg.id] = { id:msg.id, ck:msg.ck||null, name:msg.name, avatar:msg.avatar, world:msg.world||null, x:0,y:1,z:0, ry:0, anim:'idle', isAdmin:!!msg.isAdmin };
@@ -1645,7 +1647,7 @@ function netHandleMessage(msg){
       } else {
         // Remember it locally on THIS device so future sessions log back in automatically —
         // "saving your admin account" — instead of needing /admin <password> every time.
-        if(LastAdminPassAttempt){ saveLocal('nb_admin_pass', LastAdminPassAttempt); }
+        if(LastAdminPassAttempt) Admin.pass = LastAdminPassAttempt;   // (in memory only)
         if(!LastAdminAuthWasAutomatic) showToast('⚡ Admin verified — /kick is now available');
       }
       // Only auto-wear the admin skin if you haven't already picked a personal skin of your
@@ -1656,16 +1658,15 @@ function netHandleMessage(msg){
     }
     case 'admin_off': {
       // logged out of the admin account
-      if(!loadLocal('nb_admin_pass', null)){ Admin.isAdmin = false; if(window.NeoAdmin) NeoAdmin.fly = false; }
+      if(!Admin.pass){ Admin.isAdmin = false; if(window.NeoAdmin) NeoAdmin.fly = false; }
       break;
     }
     case 'admin_fail': {
       if(LastAdminAuthWasAutomatic){
-        // The saved password no longer works (probably rotated by the host) — forget it
-        // quietly instead of greeting you with an error every time you open the game.
-        saveLocal('nb_admin_pass', null);
+        // the password changed on the server while you were here: forget it quietly
+        Admin.pass = null;
       } else {
-        showToast('❌ Wrong admin password');
+        showToast(msg.locked ? '🔒 Too many wrong admin passwords from here — try again in an hour' : '❌ Wrong admin password');
       }
       break;
     }
@@ -1763,15 +1764,20 @@ function makeNetWorldsCol(){
       doc(id){
         return {
           update: async (payload) => {
-            const res = await fetch(netHttpBase()+'/api/worlds/'+encodeURIComponent(id), { method:'PUT', headers:worldsHeaders(), body:JSON.stringify(payload) });
+            const h = worldsHeaders(), keys = loadLocal('nb_world_keys', {}) || {};
+            if(keys[id]) h['X-Edit-Key'] = keys[id];
+            const res = await fetch(netHttpBase()+'/api/worlds/'+encodeURIComponent(id), { method:'PUT', headers:h, body:JSON.stringify(payload) });
             if(!res.ok){ let msg = 'update failed'; try{ msg = (await res.json()).error || msg; }catch(e){} throw new Error(msg); }
           },
         };
       },
       async add(payload){
         const res = await fetch(netHttpBase()+'/api/worlds', { method:'POST', headers:worldsHeaders(), body:JSON.stringify(payload) });
-        if(!res.ok) throw new Error('publish failed');
-        return await res.json();
+        if(!res.ok){ let m = 'publish failed'; try{ m = (await res.json()).error || m; }catch(e){} throw new Error(m); }
+        const out = await res.json();
+        // (the key that lets this device — and only this device — update the game later)
+        if(out && out.editKey){ const keys = loadLocal('nb_world_keys', {}) || {}; keys[out.id] = out.editKey; saveLocal('nb_world_keys', keys); }
+        return out;
       },
     };
   }
@@ -6997,7 +7003,7 @@ function handleChatCommand(text){
   if(t==='/admin' || t.indexOf('/admin ')===0){
     const arg = raw.slice(6).trim();
     if(arg.toLowerCase()==='logout'){
-      Admin.isAdmin = false;
+      Admin.isAdmin = false; Admin.pass = null;
       saveLocal('nb_admin_pass', null);
       // The admin skin is exclusive to real admins — drop it (and forget it as your saved
       // pick) the moment you're not one anymore, instead of leaving it on a no-longer-verified

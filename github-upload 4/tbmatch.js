@@ -12,12 +12,80 @@
 'use strict';
 const crypto = require('crypto');
 
-module.exports = function({ players, send }){
+module.exports = function({ players, send, onCheat }){
   const MAX_PLAYERS = 24, WAIT_MS = 30000, ROOM_TTL_MS = 25 * 60 * 1000;
   // invading: one invader per match, only after the drop is over and not in the last few minutes,
   // and only while enough people are still in it
   const INV_MIN_MS = (+process.env.TB_INVADE_MIN_S || 40) * 1000, INV_MAX_MS = 400 * 1000, INV_MIN_ALIVE = 4;
   const LOGGED = new Set(['ch', 'bx', 'pk', 'el', 'bd', 'pd', 'od']), LOG_MAX = 9000, LOG_BYTES = 1500000;
+
+  // ---- anti-cheat: each screen runs its own character, so the server checks everything a screen
+  // says before passing it on — you can only move yourself, only report your own elimination,
+  // only hit as yourself (the host: as its bots), with damage a real weapon could do, at a rate a
+  // real weapon could fire, and only drop real items. Anything else is dropped (and noted).
+  const KNOWN = new Set(['hit', 'el', 'pk', 'ch', 'bx', 'bd', 'pd', 'od', 'sh', 'rk', 'iv']);
+  const WEAPON_KEYS = new Set(['ar', 'smg', 'pistol', 'pump', 'sniper', 'rocket', 'burst', 'lmg', 'minigun', 'tac', 'hunting', 'dmr', 'revolver', 'grenade']);
+  const CONS_KEYS = new Set(['bandage', 'medkit', 'small', 'big']), AMMO_KEYS = new Set(['light', 'medium', 'heavy', 'shells', 'rockets']), MAT_KEYS = new Set(['wood', 'brick', 'metal']);
+  const PIECES = new Set(['wall', 'floor', 'ramp', 'cone']);
+  const MAX_HIT = 340;           // the hardest single hit there is (a Mythic sniper headshot)
+  const num = (v)=> typeof v === 'number' && isFinite(v);
+  const isBotId = (v)=> typeof v === 'string' && /^b\d{1,3}$/.test(v);
+  function cheat(player, what, detail){ if(onCheat) try{ onCheat(player, what, detail); }catch(e){} }
+  function bucket(o, rate, burst, cost){
+    const now = Date.now(); if(o.t === undefined){ o.t = burst; o.at = now; }
+    o.t = Math.min(burst, o.t + (now - o.at) / 1000 * rate); o.at = now;
+    if(o.t < (cost || 1)) return false; o.t -= (cost || 1); return true;
+  }
+  function itemOk(it){
+    if(!it || typeof it !== 'object') return false;
+    if(it.kind === 'weapon') return WEAPON_KEYS.has(it.w) && Number.isInteger(it.r) && it.r >= 0 && it.r <= 5 && (it.mag === undefined || (Number.isInteger(it.mag) && it.mag >= 0 && it.mag <= 200));
+    if(it.kind === 'ammo') return AMMO_KEYS.has(it.a) && Number.isInteger(it.n) && it.n > 0 && it.n <= 999;
+    if(it.kind === 'mats') return MAT_KEYS.has(it.m) && Number.isInteger(it.n) && it.n > 0 && it.n <= 999;
+    if(it.kind === 'cons') return CONS_KEYS.has(it.c) && Number.isInteger(it.n) && it.n > 0 && it.n <= 15;
+    return false;
+  }
+  function spawnsOk(list){ return Array.isArray(list) && list.length <= 40 && list.every(a => Array.isArray(a) && a.length <= 8 && typeof a[0] === 'string' && a[0].length <= 40 && itemOk(a[1]) && [2, 3, 4].every(i => num(a[i]) && Math.abs(a[i]) < 5000)); }
+  // what one screen may say, and how often
+  function checkEvents(room, player, list){
+    const host = room.host === player.id, out = [];
+    const st = player.tbAC = player.tbAC || { dmg: {}, spawn: {}, build: {}, hurt: {} };
+    for(const e of list){
+      if(!Array.isArray(e) || !KNOWN.has(e[0]) || e.length > 12){ cheat(player, 'bad_event', e && e[0]); continue; }
+      switch(e[0]){
+        case 'hit': {
+          const by = e[5], dmg = e[2];
+          if(!(by === player.id || (host && isBotId(by)))){ cheat(player, 'hit_as_someone_else', by); continue; }
+          if(!num(dmg) || dmg <= 0 || dmg > MAX_HIT){ cheat(player, 'impossible_damage', dmg); continue; }
+          // no weapon deals more than ~700 damage a second (a Mythic minigun is about 400)
+          const b = st.dmg[by] = st.dmg[by] || {};
+          if(!bucket(b, 700, 1100, dmg)){ cheat(player, 'damage_too_fast', by); continue; }
+          break;
+        }
+        case 'el': {
+          const v = e[1];
+          if(!(v === player.id || (host && isBotId(v)))){ cheat(player, 'eliminated_someone_else', v); continue; }
+          if(e[4] !== undefined && !spawnsOk(e[4])){ cheat(player, 'bad_loot', 'el'); continue; }
+          break;
+        }
+        case 'pk': if(!spawnsOk([e[1]]) || !bucket(st.spawn, 12, 40)){ cheat(player, 'spawned_items', 'pk'); continue; } break;
+        case 'ch': case 'bx': if(!Number.isInteger(e[1]) || e[1] < 0 || e[1] > 5000 || (e[2] !== undefined && !spawnsOk(e[2])) || !bucket(st.spawn, 12, 40, (e[2] || []).length || 1)){ cheat(player, 'spawned_items', e[0]); continue; } break;
+        case 'bd': {
+          const sp = e[1];
+          if(!sp || typeof sp !== 'object' || !PIECES.has(sp.t) || !MAT_KEYS.has(sp.mat) || ![sp.i, sp.j, sp.k].every(v => Number.isInteger(v) && Math.abs(v) < 400)){ cheat(player, 'bad_build', sp && sp.t); continue; }
+          if(!bucket(st.build, 10, 25)){ cheat(player, 'building_too_fast'); continue; }
+          break;
+        }
+        case 'pd': case 'od': if(!num(e[2]) || e[2] < 0 || e[2] > 1200 || !bucket(st.hurt, 60, 150)){ cheat(player, 'impossible_damage', e[0]); continue; } break;
+        case 'sh': case 'rk':
+          if(!(e[1] === player.id || (host && isBotId(e[1])))){ cheat(player, 'shot_as_someone_else', e[1]); continue; }
+          if(e[0] === 'sh' && e[7] !== undefined && !(Array.isArray(e[7]) && e[7].length <= 90 && e[7].every(num))) continue;
+          break;
+        case 'iv': if(room.invaded !== player.id) { cheat(player, 'fake_invader'); continue; } break;
+      }
+      out.push(e);
+    }
+    return out;
+  }
   const MODES = new Set(['classic', 'ult']), BOTS = new Set(['none', 'easy', 'normal', 'hard', 'insane']);
   // 'none' = real players only: those rooms need at least two people to start
   const playersOnly = (room)=> room.settings.bots === 'none';
@@ -100,10 +168,18 @@ module.exports = function({ players, send }){
       case 'tb_s': case 'tb_ev': {
         const room = rooms.get(roomOf.get(player.id));
         if(!room || room.state !== 'live' || !allowed(player)) return;
-        const d = msg.d;
-        if(d == null) return;
-        const s = JSON.stringify(d);
+        const d0 = msg.d;
+        if(!d0 || typeof d0 !== 'object' || Array.isArray(d0)) return;
+        const s = JSON.stringify(d0);
         if(s.length > 24000) return;
+        // only what each screen is allowed to say gets through
+        const host = room.host === player.id, d = {};
+        if(d0.m !== undefined){ if(Array.isArray(d0.m) && d0.m.length <= 16 && d0.m[0] === player.id && [1, 2, 3].every(i => num(d0.m[i]) && Math.abs(d0.m[i]) < 5000)) d.m = d0.m; else cheat(player, 'moved_someone_else'); }
+        if(d0.b !== undefined){ if(host && Array.isArray(d0.b) && d0.b.length <= 30) d.b = d0.b.filter(b => Array.isArray(b) && isBotId(b[0]) && b.length <= 16); else if(!host) cheat(player, 'ran_bots_without_hosting'); }
+        if(host && Array.isArray(d0.al)) d.al = d0.al.slice(0, 64);
+        if(host && num(d0.tm)) d.tm = d0.tm;
+        if(Array.isArray(d0.e)){ const e = checkEvents(room, player, d0.e.slice(0, 120)); if(e.length) d.e = e; }
+        if(!d.m && !d.b && !d.e && !d.al) return;
         toRoom(room, { t: msg.t, from: player.id, d }, player.id);
         remember(room, player, d);
         return;
@@ -125,8 +201,10 @@ module.exports = function({ players, send }){
       case 'tb_claim': {
         // an item on the ground, a chest or an ammo box: the first to claim it gets it
         const room = rooms.get(roomOf.get(player.id));
-        const k = typeof msg.k === 'string' ? msg.k.slice(0, 48) : '';
+        const k = typeof msg.k === 'string' && /^[pcx]:[a-zA-Z0-9_.\-]{1,44}$/.test(msg.k) ? msg.k : '';
         if(!room || room.state !== 'live' || !k) return;
+        // (grabbing everything at once isn't something a real player can do)
+        if(!bucket(player.tbClaim = player.tbClaim || {}, 8, 25)){ cheat(player, 'grabbing_too_fast'); send(player.ws, { t:'tb_claim', k, ok: false }); return; }
         if(room.taken.has(k)){ send(player.ws, { t:'tb_claim', k, ok: false }); return; }
         if(room.taken.size > 20000) return;
         room.taken.add(k);

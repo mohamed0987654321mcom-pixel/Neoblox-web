@@ -49,7 +49,7 @@
   U.update = (id, body)=> apiFetch('/api/ugc/' + encodeURIComponent(id), { method:'PUT', body: JSON.stringify(body) });
   U.remove = function(id){
     const headers = {};
-    const pass = typeof Admin !== 'undefined' && Admin.isAdmin && typeof loadLocal === 'function' ? loadLocal('nb_admin_pass', null) : null;
+    const pass = typeof Admin !== 'undefined' && Admin.isAdmin ? Admin.pass || null : null;
     if(pass) headers['X-Admin-Password'] = pass;
     return apiFetch('/api/ugc/' + encodeURIComponent(id), { method:'DELETE', headers });
   };

@@ -900,16 +900,28 @@
     }
     if(msg.t !== 'tb_s') return;
     const d = msg.d || {};
-    if(d.m){ const ch = N.ids.get(d.m[0]); if(ch) ch.heardT = M.t; applySnap(ch, d.m); }
+    if(d.m && d.m[0] === msg.from){ const ch = N.ids.get(d.m[0]); if(ch) ch.heardT = M.t; applySnap(ch, d.m); }
     if(d.al && msg.from === N.hostId){ const inn = new Set(d.al); M.chars.forEach(ch=>{ if(ch.alive && ch.puppet && !inn.has(ch.netId) && !(ch.addedT != null && M.t - ch.addedT < 8)) eliminate(ch, null, 'gone', []); }); }
     if(d.b && msg.from === N.hostId) d.b.forEach(a=> applySnap(N.ids.get(a[0]), a));
     (d.e || []).forEach(e=>{ try{ netEvent(e, msg.from); }catch(err){} });
   }
+  // (anti-cheat, on every screen: a hit only counts from someone who's really in the match, alive,
+  // in range, as themselves — or the host's bots — and no harder or faster than a weapon can)
+  function speaksFor(from, id){ const N = S.M.net, ch = N.ids.get(id); return !!ch && (id === from || (ch.isBot && from === N.hostId)) ? ch : null; }
+  function hitOk(e, from){
+    const M = S.M, by = from === '' ? M.net.ids.get(e[5]) : speaksFor(from, e[5]), target = M.net.ids.get(e[1]), dmg = +e[2];
+    if(!by || !target || !by.alive || offPlay(by) || !(dmg > 0 && dmg <= 340)) return false;
+    if(by.pos.distanceTo(target.pos) > 700) return false;
+    const b = by.acDmg = by.acDmg || { t: 1100, at: M.t };
+    b.t = Math.min(1100, b.t + (M.t - b.at) * 700); b.at = M.t;
+    if(b.t < dmg) return false;
+    b.t -= dmg; return true;
+  }
   function netEvent(e, from){
     const M = S.M, N = M.net, who = (id)=> N.ids.get(id) || null;
     switch(e[0]){
-      case 'hit': { const ch = who(e[1]); if(ch && !ch.puppet && ch.alive) damage(ch, +e[2] || 0, who(e[5]), e[4] || '', !!e[3]); break; }
-      case 'el': { const ch = who(e[1]); if(ch && ch.puppet && ch.alive) eliminate(ch, who(e[2]), e[3], e[4] || []); break; }
+      case 'hit': { const ch = who(e[1]); if(ch && !ch.puppet && ch.alive && hitOk(e, from)) damage(ch, +e[2] || 0, who(e[5]), e[4] || '', !!e[3]); break; }
+      case 'el': { const ch = who(e[1]); if(ch && ch.puppet && ch.alive && (from === '' || speaksFor(from, e[1]))) eliminate(ch, who(e[2]), e[3], e[4] || []); break; }
       case 'pk': spawnNet(e[1]); break;
       case 'ch': { const c = M.chests[e[1]]; if(c){ if(!c.open) chestLid(c); (e[2] || []).forEach(spawnNet); if(c.pos.distanceTo(M.me.pos) < 30) Audio.chestOpen(); } break; }
       case 'bx': { const b = M.boxes[e[1]]; if(b){ if(!b.open){ b.open = true; S.scene.remove(b.mesh); } (e[2] || []).forEach(spawnNet); } break; }
@@ -917,6 +929,7 @@
       case 'pd': { const p = M.sys.pieces.get(e[1]); if(p) M.sys.damage(p, +e[2] || 0); break; }
       case 'od': { const o = M.objs.list[e[1]]; if(o && !o.gone) M.objs.damage(o, +e[2] || 0); break; }
       case 'sh': {
+        if(!speaksFor(from, e[1])) break;
         const ch = who(e[1]), mz = new V3(e[4], e[5], e[6]), ends = e[7] || [];
         for(let n = 0; n + 2 < ends.length; n += 3) tracer(mz, new V3(ends[n], ends[n + 1], ends[n + 2]), e[3] | 0);
         M_fx('flash', mz); if(I.WEAPONS[e[2]]) Audio.shot(e[2], mz, false);
@@ -925,7 +938,7 @@
       }
       case 'iv': { const ch = N.ids.get(from); if(ch && ch.alive) invaderBeam(ch, +e[1] || 0, +e[2] || 0); break; }
       case 'rk': {
-        const ch = who(e[1]); if(!ch) break;
+        const ch = speaksFor(from, e[1]); if(!ch) break;
         const wk = I.WEAPONS[e[9]] && I.WEAPONS[e[9]].projectile ? e[9] : 'rocket', def = I.WEAPONS[wk], mz = new V3(e[3], e[4], e[5]), dir = new V3(e[6], e[7], e[8]).normalize();
         fireRocket(ch, mz, dir, def, { r: e[2] | 0 }, wk); Audio.shot(wk, mz, false);
         break;

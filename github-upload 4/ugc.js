@@ -73,7 +73,7 @@ function installUgc(app, ctx){
     if(forCreator){ o.sales = i.sales || 0; o.earned = i.earned || 0; }
     return o;
   }
-  const isAdminReq = (req) => !!(isAdminPassword && isAdminPassword(String(req.headers['x-admin-password'] || '')));
+  const isAdminReq = (req) => !!(isAdminPassword && isAdminPassword(String(req.headers['x-admin-password'] || ''), req));
 
   // a few uploads an hour and buys a minute per account, so nobody can flood the shop
   const recent = new Map();

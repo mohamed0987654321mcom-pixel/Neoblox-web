@@ -11,7 +11,14 @@
   const send = (m)=>{ if(typeof netSend === 'function') netSend(m); };
   const toast = (t)=>{ if(typeof showToast === 'function') showToast(t); };
   A.REASONS = [['cheating', 'Cheating or exploiting'], ['bullying', 'Bullying or harassment'], ['language', 'Bad language'], ['name', 'Inappropriate name or avatar'], ['scam', 'Scamming'], ['other', 'Something else']];
-  const S = { el: null, tab: 'open', reports: { open: [], done: [] }, bans: [], open: 0, msg: '' };
+  const S = { el: null, tab: 'open', reports: { open: [], done: [] }, bans: [], sec: [], open: 0, msg: '' };
+  // what the security log's entries mean, in words
+  const SEC = {
+    login_failures: ['🔑', 'Wrong passwords for an account'], admin_password_wrong: ['🛡️', 'Wrong admin password'], admin_login: ['🛡️', 'Admin logged in with the password'],
+    rate_limit: ['⏱️', 'Too many requests (slowed down)'], ws_flood: ['🌊', 'Message flood (disconnected)'], ws_too_many: ['🔌', 'Too many connections from one place'],
+    ws_bad_origin: ['🚫', 'Connection from another website (blocked)'], chat_flood: ['🔇', 'Chat spam (muted 30 s)'], cheat: ['🚨', 'Anti-cheat blocked something impossible'],
+    admin_ban: ['🔨', 'Ban'], admin_unban: ['✅', 'Unban'], admin_kick: ['🛑', 'Kick'],
+  };
 
   // ------------------------------------------------------------------ flying (admins)
   A.fly = false;
@@ -41,14 +48,22 @@
   function refresh(){
     if(S.tab === 'bans') send({ t: 'admin_bans' });
     else if(S.tab === 'open' || S.tab === 'done') send({ t: 'admin_reports', which: S.tab });
+    else if(S.tab === 'security') send({ t: 'admin_security' });
   }
   function render(){
     if(!S.el) return;
-    const tabs = [['open', `📣 Reports${S.open ? ` <i>${S.open}</i>` : ''}`], ['done', '✅ Done'], ['bans', '🔨 Bans'], ['powers', '✈️ Powers']];
+    const tabs = [['open', `📣 Reports${S.open ? ` <i>${S.open}</i>` : ''}`], ['done', '✅ Done'], ['bans', '🔨 Bans'], ['security', '🛡️ Security'], ['powers', '✈️ Powers']];
     let body = '';
     if(S.tab === 'open' || S.tab === 'done'){
       const list = S.reports[S.tab];
       body = list.length ? list.map(reportCard).join('') : `<div class="empty">${S.tab === 'open' ? '🎉 No reports to review.' : 'Nothing here yet.'}</div>`;
+    } else if(S.tab === 'security'){
+      const cheats = S.sec.filter(e=> e.type === 'cheat').length, fails = S.sec.filter(e=> e.type === 'login_failures' || e.type === 'admin_password_wrong').length;
+      body = `<div class="secsum"><div><b>${cheats}</b><span>cheats blocked</span></div><div><b>${fails}</b><span>password attacks</span></div><div><b>${S.sec.filter(e=> e.type === 'rate_limit' || e.type === 'ws_flood' || e.type === 'chat_flood').length}</b><span>floods slowed</span></div><button data-refresh="1">↻ Refresh</button></div>
+        <div class="sm">Recent security events (newest first). Addresses are never shown — only a short tag, so you can see when it's the same one again.</div>` +
+        (S.sec.length ? S.sec.map(e=>{ const [ic, label] = SEC[e.type] || ['•', e.type];
+          const who = [e.player && 'player ' + e.player, e.user && 'account #' + e.user, e.target && '→ ' + e.target, e.by && 'by ' + e.by, e.what && String(e.what).replace(/_/g, ' '), e.n && e.n + ' tries', e.detail, e.reason, e.ip && 'from ' + e.ip].filter(Boolean).join(' · ');
+          return `<div class="sec ${e.type === 'cheat' ? 'bad' : ''}"><span class="ic">${ic}</span><div><b>${esc(label)}</b><div class="sm">${esc(who)}</div></div><span class="sm right">${esc(ago(e.at))}</span></div>`; }).join('') : '<div class="empty">🛡️ All quiet.</div>');
     } else if(S.tab === 'bans'){
       body = `<form class="banform"><b>Ban an account</b><input name="u" placeholder="username" maxlength="24" autocomplete="off"><select name="d">${dayOpts(7)}</select><input name="r" placeholder="why (they'll see this)" maxlength="200"><button>🔨 Ban</button></form>` +
         (S.bans.length ? S.bans.map(b=> `<div class="ban"><div><b>${esc(b.username)}</b> <span class="sm">${b.until ? 'until ' + esc(when(b.until)) : 'for good'}</span><div class="sm">${esc(b.reason || 'no reason given')} · by ${esc(b.by)} · ${esc(ago(b.at))}</div></div><button data-unban="${esc(b.username)}">Unban</button></div>`).join('') : '<div class="empty">Nobody is banned.</div>');
@@ -69,6 +84,7 @@
     q('[data-unban]').forEach(b=> b.onclick = ()=> send({ t: 'admin_unban', username: b.dataset.unban }));
     q('.banform').forEach(f=> f.onsubmit = (e)=>{ e.preventDefault(); const u = f.u.value.trim(); if(!u) return; send({ t: 'admin_ban', username: u, days: +f.d.value, reason: f.r.value }); });
     q('[data-act]').forEach(b=> b.onclick = ()=> act(b.dataset.act, +b.dataset.id));
+    q('[data-refresh]').forEach(b=> b.onclick = refresh);
   }
   function dayOpts(sel){ return [[1, '1 day'], [3, '3 days'], [7, '7 days'], [30, '30 days'], [0, 'For good']].map(([v, t])=> `<option value="${v}"${v === sel ? ' selected' : ''}>${t}</option>`).join(''); }
   function reportCard(r){
@@ -94,6 +110,7 @@
     switch(msg.t){
       case 'admin_reports': S.reports[msg.which] = msg.list || []; S.open = msg.open || 0; render(); return true;
       case 'admin_bans': S.bans = msg.list || []; render(); return true;
+      case 'admin_security': S.sec = msg.list || []; render(); return true;
       case 'admin_result':
         S.msg = msg.text || ''; S.msgOk = !!msg.ok; toast((msg.ok ? '✅ ' : '⚠️ ') + (msg.text || ''));
         if(msg.refresh){ if(msg.refresh === 'all' || msg.refresh === 'reports'){ send({ t: 'admin_reports', which: 'open' }); if(S.tab === 'done') send({ t: 'admin_reports', which: 'done' }); } if(msg.refresh === 'all' || msg.refresh === 'bans') send({ t: 'admin_bans' }); }

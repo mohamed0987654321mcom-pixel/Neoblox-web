@@ -57,3 +57,14 @@
 /* the player list's report / admin buttons */
 .rbx-small-btn.rep{ background:rgba(255,80,100,.18); }
 .rbx-small-btn.adm{ background:rgba(163,59,255,.25); }
+
+/* the Security tab */
+.nb-apanel .secsum{ display:flex; gap:8px; align-items:stretch; }
+.nb-apanel .secsum > div{ flex:1; background:rgba(255,255,255,.06); border-radius:12px; padding:10px; text-align:center; }
+.nb-apanel .secsum b{ display:block; font-size:22px; font-weight:900; }
+.nb-apanel .secsum span{ font-size:12px; color:#9aa3c7; font-weight:800; }
+.nb-apanel .secsum button{ border:none; border-radius:12px; padding:0 14px; font-weight:900; background:rgba(255,255,255,.12); color:#fff; cursor:pointer; }
+.nb-apanel .sec{ display:flex; align-items:center; gap:10px; background:rgba(255,255,255,.05); border-radius:10px; padding:8px 10px; }
+.nb-apanel .sec.bad{ background:rgba(255,80,80,.1); }
+.nb-apanel .sec .ic{ font-size:20px; width:26px; text-align:center; }
+.nb-apanel .sec .right{ margin-left:auto; white-space:nowrap; }

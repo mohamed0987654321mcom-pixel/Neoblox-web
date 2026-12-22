@@ -15,11 +15,15 @@ const multer = require('multer');
 const { WebSocketServer } = require('ws');
 const accounts = require('./accounts');
 const { checkGlb } = require('./ugc');
+const crypto = require('crypto');
 
 const PORT = process.env.PORT || 8080;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const DATA_DIR = path.join(__dirname, 'data');
 const WORLDS_FILE = path.join(DATA_DIR, 'worlds.json');
+// rate limits, security headers, cleaning what players type, the security log (security.js)
+const sec = require('./security')({ DATA_DIR });
+accounts.setPasswordRules(sec.passwordProblem);
 
 // Real, server-enforced admin auth — a client can never just claim to be admin, it has to
 // prove it with this password. There is deliberately NO built-in password (this code is public):
@@ -35,16 +39,33 @@ function isAdminPassword(p){
   return require('crypto').timingSafeEqual(a, b); // same time whether it's close or not
 }
 
-const app = express();
+// the admin password, from outside (an X-Admin-Password header): a handful of tries per address per hour
+function adminPassOk(pass, req){
+  // (an admin account is enough, when it's the one making the request)
+  const u = req && optionalUser(req);
+  if(u && accounts.isAdminAccount(u)) return true;
+  if(!pass) return false;
+  const ip = sec.ipOf(req);
+  if(!sec.adminTryOk(ip)) return false;
+  const ok = isAdminPassword(String(pass));
+  if(!ok) sec.adminFailed(ip, 'http');
+  return ok;
+}
 
-// Basic CORS (harmless if client is same-origin; needed if you ever split hosting)
+const app = express();
+app.disable('x-powered-by');
+app.use(sec.headers);
+// Reading public data from another site is fine (GET only); nothing that changes anything is.
 app.use((req, res, next) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  if(req.method === 'GET' && req.path.startsWith('/api/')) res.setHeader('Access-Control-Allow-Origin', '*');
   next();
 });
-
-app.use(express.json({ limit: '3mb' }));
-app.use(express.static(PUBLIC_DIR, { extensions: ['html'] }));
+// every address: up to 900 API calls a minute (a normal player makes a few dozen)
+app.use('/api/', sec.routeLimit('api', 900, 60 * 1000));
+// a game can be big (its blocks and scripts); everything else is small
+app.use('/api/worlds', express.json({ limit: '3mb' }));
+app.use(express.json({ limit: '256kb' }));
+app.use(express.static(PUBLIC_DIR, { extensions: ['html'], dotfiles: 'ignore' }));
 
 // ---- published worlds (persisted to a JSON file — good enough for a hobby-scale game;
 // swap for a real database later if Neoblox takes off) ----
@@ -60,13 +81,15 @@ function saveWorlds(list){
 let worlds = loadWorlds();
 let nextWorldId = worlds.reduce((m, w) => Math.max(m, parseInt(w.id, 10) || 0), 0) + 1;
 
+// (a world as everyone sees it: without its secret edit key)
+function pubWorld(w){ if(!w.editKeyHash) return w; const o = Object.assign({}, w); delete o.editKeyHash; return o; }
 app.get('/api/worlds', (req, res) => {
   let list = worlds;
-  if(req.query.authorId) list = list.filter(w => w.authorId === req.query.authorId);
-  const order = req.query.order || 'createdAt';
+  if(req.query.authorId) list = list.filter(w => w.authorId === String(req.query.authorId));
+  const order = ['createdAt', 'updatedAt', 'visits'].includes(req.query.order) ? req.query.order : 'createdAt';
   list = list.slice().sort((a, b) => (b[order] || 0) - (a[order] || 0));
-  const limit = parseInt(req.query.limit, 10) || 50;
-  res.json(list.slice(0, limit));
+  const limit = Math.max(1, Math.min(200, parseInt(req.query.limit, 10) || 50));
+  res.json(list.slice(0, limit).map(pubWorld));
 });
 
 // Only the avatar fields the game actually uses, each a short plain value — anything else a
@@ -75,7 +98,8 @@ function cleanAvatar(a){
   a = a && typeof a === 'object' ? a : {};
   const str = (v, n, re) => typeof v === 'string' && v.length <= n && (!re || re.test(v)) ? v : null;
   return {
-    skin: str(a.skin, 24), shirt: str(a.shirt, 24), pants: str(a.pants, 24),
+    // colours are colours: "#rrggbb", nothing else (they end up in other players' pages)
+    skin: sec.isColor(a.skin) ? a.skin : null, shirt: sec.isColor(a.shirt) ? a.shirt : null, pants: sec.isColor(a.pants) ? a.pants : null,
     customSkin: str(a.customSkin, 40, /^[a-z0-9_]+$/i),
     accessories: Array.isArray(a.accessories) ? a.accessories.filter(x => str(x, 40, /^[a-z0-9_]+$/i)).slice(0, 12) : [],
     face: str(a.face, 40, /^[a-z0-9_]+$/i),
@@ -87,9 +111,22 @@ function optionalUser(req){
   return h.startsWith('Bearer ') ? accounts.userForToken(h.slice(7)) : null;
 }
 // Fields a client may never set on a world itself (ids, timestamps, the owning account, stats).
-function worldBody(body){
-  const b = Object.assign({}, body || {});
-  delete b.id; delete b.createdAt; delete b.updatedAt; delete b.ownerUserId; delete b.visits;
+function worldBody(body, u){
+  const src = body && typeof body === 'object' ? body : {};
+  // only the parts a game is made of — anything else is dropped
+  const b = {};
+  if(src.name !== undefined) b.name = sec.cleanText(src.name, 40) || 'My game';
+  if(src.authorId !== undefined) b.authorId = String(src.authorId || '').replace(/[^a-zA-Z0-9_\-]/g, '').slice(0, 40);
+  // the creator's name: your account's, or (for guests) a guest name that can't pass as anyone's account
+  if(src.authorName !== undefined || u) b.authorName = u ? u.username : sec.cleanName(src.authorName, (n) => !!accounts.findUser(n));
+  const sized = (v, max) => { try{ return JSON.stringify(v).length <= max; }catch(e){ return false; } };
+  if(Array.isArray(src.blocks) && src.blocks.length <= 60000 && sized(src.blocks, 2600000)) b.blocks = src.blocks;
+  ['spawn', 'goal'].forEach(k => { const v = src[k]; if(v && typeof v === 'object' && !Array.isArray(v)) b[k] = { x: +v.x || 0, y: +v.y || 0, z: +v.z || 0 }; else if(v === null) b[k] = null; });
+  if(src.ui !== undefined && src.ui !== null && typeof src.ui === 'object' && sized(src.ui, 300000)) b.ui = src.ui;
+  if(src.baseplate !== undefined) b.baseplate = src.baseplate !== false;
+  if(src.lighting && typeof src.lighting === 'object') b.lighting = { sky: /^[a-z]{1,16}$/.test(src.lighting.sky) ? src.lighting.sky : 'day' };
+  if(src.cover !== undefined) b.cover = src.cover;
+  if(src.scripts !== undefined) b.scripts = src.scripts;
   // ServerScriptService scripts (JavaScript, run by players' own browsers in a sandbox): keep
   // them to a sane size — up to 40 scripts of up to 20,000 characters each.
   if(Array.isArray(b.scripts)){
@@ -101,23 +138,31 @@ function worldBody(body){
   if(b.cover !== undefined && !isImageId(b.cover)) delete b.cover;
   return b;
 }
-app.post('/api/worlds', (req, res) => {
+// A world published from an account can only be updated by that account. One published without
+// an account gets a secret edit key (kept on the creator's device): only that key can update it.
+const keyHash = (k) => crypto.createHash('sha256').update(String(k)).digest('hex');
+app.post('/api/worlds', sec.routeLimit('publish', 20, 3600 * 1000, 'You\'ve published a lot of games — try again in a bit.'), (req, res) => {
   const u = optionalUser(req);
   const id = String(nextWorldId++);
-  const world = Object.assign(worldBody(req.body), { id, createdAt: Date.now(), updatedAt: Date.now(), ownerUserId: u ? u.id : null });
+  const editKey = crypto.randomBytes(24).toString('hex');
+  const world = Object.assign(worldBody(req.body, u), { id, createdAt: Date.now(), updatedAt: Date.now(), ownerUserId: u ? u.id : null, editKeyHash: keyHash(editKey) });
   worlds.push(world);
   saveWorlds(worlds);
   if(u) accounts.noteWorldPublish(u);
-  res.json({ id });
+  res.json({ id, editKey });
 });
 
-app.put('/api/worlds/:id', (req, res) => {
+app.put('/api/worlds/:id', sec.routeLimit('update', 120, 3600 * 1000), (req, res) => {
   const idx = worlds.findIndex(w => w.id === req.params.id);
   if(idx < 0) return res.status(404).json({ error:'not found' });
-  // A world published from an account can only be updated by that same account.
-  const u = optionalUser(req);
-  if(worlds[idx].ownerUserId && (!u || u.id !== worlds[idx].ownerUserId)) return res.status(403).json({ error:'Only the creator can update this world.' });
-  worlds[idx] = Object.assign({}, worlds[idx], worldBody(req.body), { updatedAt: Date.now() });
+  const u = optionalUser(req), w = worlds[idx];
+  if(w.ownerUserId){ if(!u || u.id !== w.ownerUserId) return res.status(403).json({ error:'Only the creator can update this world.' }); }
+  else {
+    const k = String(req.headers['x-edit-key'] || '');
+    const ok = w.editKeyHash && k && crypto.timingSafeEqual(Buffer.from(keyHash(k), 'hex'), Buffer.from(w.editKeyHash, 'hex'));
+    if(!ok) return res.status(403).json({ error:'Only the creator can update this world (from the device it was published on).' });
+  }
+  worlds[idx] = Object.assign({}, worlds[idx], worldBody(req.body, w.ownerUserId ? u : null), { updatedAt: Date.now() });
   saveWorlds(worlds);
   res.json({ ok:true });
 });
@@ -177,7 +222,7 @@ function requireAuth(req, res, next){
   next();
 }
 
-app.post('/api/auth/register', (req, res) => {
+app.post('/api/auth/register', sec.routeLimit('register', 20, 3600 * 1000, 'Too many new accounts from here — try again later.'), (req, res) => {
   const { username, password } = req.body || {};
   const result = accounts.register(username, password);
   if(result.error) return res.status(400).json({ error: result.error });
@@ -186,13 +231,28 @@ app.post('/api/auth/register', (req, res) => {
   res.json({ token, user: accounts.publicUser(result.user) });
 });
 
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', sec.routeLimit('login', 100, 10 * 60 * 1000, 'Too many tries — wait a few minutes and try again.'), (req, res) => {
   const { username, password } = req.body || {};
+  // a few wrong passwords for one account, and that account is locked for 15 minutes (from anywhere)
+  const uKey = 'loginfail:' + String(username || '').trim().toLowerCase().slice(0, 30);
+  if(sec.count(uKey, 15 * 60 * 1000) >= 8) return res.status(429).json({ error:'Too many wrong passwords for this account — wait 15 minutes and try again.' });
   const result = accounts.login(username, password);
+  if(result.error && !result.banned){
+    sec.limit(uKey, 1e9, 15 * 60 * 1000);
+    const n = sec.count(uKey, 15 * 60 * 1000);
+    if(n === 5 || n === 8) sec.event('login_failures', { user: String(username || '').slice(0, 24), n, ip: sec.ipTag(sec.ipOf(req)) });
+  }
   if(result.error) return res.status(result.banned ? 403 : 400).json({ error: result.error, banned: result.banned || undefined });
+  sec.reset(uKey);
   accounts.noteLogin(result.user);
   const token = accounts.createSession(result.user.id);
   res.json({ token, user: accounts.publicUser(result.user) });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  const h = req.headers.authorization || '';
+  if(h.startsWith('Bearer ')) accounts.destroySession(h.slice(7));
+  res.json({ ok:true });
 });
 
 app.get('/api/me', requireAuth, (req, res) => {
@@ -241,7 +301,7 @@ const avatarUpload = multer({
   },
 }).single('model');
 
-app.post('/api/avatar', requireAuth, (req, res) => {
+app.post('/api/avatar', sec.routeLimit('avatar', 20, 3600 * 1000), requireAuth, (req, res) => {
   avatarUpload(req, res, (err) => {
     if(err) return res.status(400).json({ error: err.message || 'Upload failed.' });
     if(!req.file) return res.status(400).json({ error: 'No file received.' });
@@ -296,7 +356,7 @@ function sniffImage(buf){
   return null;
 }
 function imageInfo(i){ return { id:i.id, name:i.name, url:'/img/' + i.id, size:i.size, createdAt:i.createdAt }; }
-app.post('/api/images', requireAuth, express.raw({ type: () => true, limit: IMAGE_MAX_BYTES }), (req, res) => {
+app.post('/api/images', sec.routeLimit('images', 120, 3600 * 1000), requireAuth, express.raw({ type: () => true, limit: IMAGE_MAX_BYTES }), (req, res) => {
   const u = req.authedUser;
   const buf = Buffer.isBuffer(req.body) ? req.body : null;
   const ext = sniffImage(buf);
@@ -319,7 +379,7 @@ app.get('/api/images/mine', requireAuth, (req, res) => {
 app.delete('/api/images/:id', (req, res) => {
   const rec = imageById.get(String(req.params.id));
   if(!rec) return res.status(404).json({ error:'No such picture.' });
-  const admin = isAdminPassword(req.headers['x-admin-password']);
+  const admin = adminPassOk(req.headers['x-admin-password'], req);
   const u = optionalUser(req);
   if(!admin && (!u || u.id !== rec.owner)) return res.status(403).json({ error:'Only the person who uploaded a picture can delete it.' });
   try{ fs.unlinkSync(path.join(IMAGES_DIR, rec.id + '.' + rec.ext)); }catch(e){}
@@ -421,7 +481,7 @@ require('./market')(app, {
 });
 
 // ---- UGC: avatar items players make and sell in the Avatar Shop — ugc.js ----
-const ugc = require('./ugc')(app, { accounts, requireAuth, optionalUser, DATA_DIR, isAdminPassword });
+const ugc = require('./ugc')(app, { accounts, requireAuth, optionalUser, DATA_DIR, isAdminPassword: adminPassOk });
 // player reports, for admins to review (moderation.js); bans live on the accounts (accounts.js)
 const moderation = require('./moderation')({ DATA_DIR });
 
@@ -448,9 +508,24 @@ app.get('/api/ice', (req, res) => {
 });
 
 app.get('/healthz', (req, res) => res.json({ ok: true, players: players.size, parties: parties.size }));
+// anything else under /api is a 404 (as JSON), and no error ever shows a stack trace
+app.use('/api/', (req, res) => res.status(404).json({ error:'Not found.' }));
+app.use(sec.errors);
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws' });
+// WebSocket: messages up to 256 KB; only from this site's own pages (or apps with no Origin);
+// up to 50 connections from one address at once (a whole school or family can share one)
+const wsPerIp = new Map();
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 256 * 1024, verifyClient: (info, cb) => {
+  const ip = sec.ipOf(info.req), origin = info.origin || info.req.headers.origin || '';
+  if(origin){
+    let oh = ''; try{ oh = new URL(origin).host; }catch(e){}
+    const host = String(info.req.headers.host || '');
+    if(oh !== host && !/(^|\.)mparadiseplatrforms\.com$/.test(oh.split(':')[0]) && !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(oh)){ sec.event('ws_bad_origin', { origin: origin.slice(0, 80), ip: sec.ipTag(ip) }); return cb(false, 403); }
+  }
+  if((wsPerIp.get(ip) || 0) >= (+process.env.WS_PER_IP || 50)){ if(sec.limit('wsfull:' + ip, 1, 60000) === false) sec.event('ws_too_many', { ip: sec.ipTag(ip) }); return cb(false, 429); }
+  cb(true);
+} });
 
 // ---- state ----
 /** id -> { ws, id, name, avatar, x,y,z,ry, anim, world, partyCode, alive } */
@@ -464,11 +539,11 @@ const globalVoice = new Set();
 const MAX_GLOBAL_VOICE = 12;
 
 let nextId = 1;
-function makeId(){ return 'p' + (nextId++) + '_' + Math.random().toString(36).slice(2,7); }
+function makeId(){ return 'p' + (nextId++) + '_' + crypto.randomBytes(4).toString('hex'); }
 function makePartyCode(){
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let s = '';
-  for(let i=0;i<5;i++) s += chars[Math.floor(Math.random()*chars.length)];
+  for(let i=0;i<6;i++) s += chars[crypto.randomInt(chars.length)];
   return parties.has(s) ? makePartyCode() : s;
 }
 
@@ -489,7 +564,17 @@ function broadcastAll(msg, exceptId){
 // ---- NeoConnect: direct messages + 1:1 voice/video calls (neoconnect.js) ----
 const nc = require('./neoconnect')({ players, accounts, send, DATA_DIR });
 // ---- online Thunder Battle matches (tbmatch.js) ----
-const tbm = require('./tbmatch')({ players, send });
+// (its anti-cheat reports what it catches: logged, and after a few, a report for admins to review)
+const tbm = require('./tbmatch')({ players, send, onCheat: (p, what, detail) => {
+  sec.event('cheat', { player: p.name, user: p.userId || null, what, detail: String(detail || '').slice(0, 120) });
+  p.cheats = (p.cheats || 0) + 1;
+  if(p.cheats === 25 || p.cheats === 200){
+    const tu = p.userId ? accounts.getUser(p.userId) : null;
+    const r = moderation.add({ reporter: { name: 'Anti-cheat', userId: null }, reporterKey: 'anticheat', target: { name: p.name, userId: p.userId, username: tu ? tu.username : null },
+      reason: 'cheating', details: 'Thunder Battle anti-cheat blocked ' + p.cheats + ' impossible actions (' + what + ').', world: 'thunder battle', evidence: p.chatLog });
+    if(!r.error) for(const a of players.values()) if(a.isAdmin) send(a.ws, { t:'admin_report_new', name: p.name, by: 'Anti-cheat', reason: moderation.REASONS.cheating, open: moderation.openCount() });
+  }
+} });
 // What an 'anim' message may carry: up to 8 tracks, each an animation of up to 200 keyframes moving
 // known joints by bounded angles. Anything else is dropped. Returns null if it's not a list at all.
 const ANIM_JOINTS = new Set(['h','t','b','la','ra','ll','rl']);
@@ -707,12 +792,15 @@ function handleGameEvent(player, raw){
   broadcastWorld(player.world, { t:'chat', scope:'game', from:player.id, name:player.name, text: GAME_EVT_PREFIX + JSON.stringify(evt), ts: now }, player.id);
 }
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
   const id = makeId();
+  const ip = sec.ipOf(req);
+  wsPerIp.set(ip, (wsPerIp.get(ip) || 0) + 1);
   // world starts as null (not 'lobby') — the player is still on the name-entry screen until
   // their first real 'presence' message says otherwise, so they don't briefly appear to be
   // standing in the lobby (with a not-yet-final name) to everyone already there.
-  const player = { ws, id, name:'Player', avatar:null, x:0,y:1,z:0, ry:0, anim:'idle', world:null, partyCode:null, alive:true, isAdmin:false, userId:null, chatLog:[] };
+  const player = { ws, id, ip, name:'Player', avatar:null, x:0,y:1,z:0, ry:0, anim:'idle', world:null, partyCode:null, alive:true, isAdmin:false, userId:null, chatLog:[] };
+  const budget = {}; let dropped = 0, droppedAt = Date.now();
   players.set(id, player);
 
   ws.on('pong', () => { player.alive = true; });
@@ -726,9 +814,15 @@ wss.on('connection', (ws) => {
   });
 
   ws.on('message', (raw) => {
+    // up to 150 messages a second (bursts of 300) — a flood gets dropped, and a long one cut off
+    if(!sec.bucket(budget, 150, 300)){
+      const now = Date.now(); if(now - droppedAt > 10000){ dropped = 0; droppedAt = now; }
+      if(++dropped === 1500){ sec.event('ws_flood', { player: player.name, user: player.userId || null, ip: sec.ipTag(ip) }); try{ ws.close(1008, 'too many messages'); }catch(e){} }
+      return;
+    }
     let msg;
     try{ msg = JSON.parse(raw); }catch(e){ return; }
-    if(!msg || typeof msg.t !== 'string') return;
+    if(!msg || typeof msg !== 'object' || typeof msg.t !== 'string' || msg.t.length > 40) return;
 
     switch(msg.t){
       case 'hello': {
@@ -746,7 +840,7 @@ wss.on('connection', (ws) => {
           accounts.noteLogin(authedUser);
         } else {
           player.userId = null;
-          player.name = String(msg.name || 'Player').slice(0, 24);
+          player.name = sec.cleanName(msg.name, (n) => !!accounts.findUser(n));
         }
         const avatarIn = cleanAvatar(msg.avatar);
         // the model URL always comes from the server: your own upload, or a UGC body you own
@@ -772,8 +866,10 @@ wss.on('connection', (ws) => {
         break;
       }
       case 'presence': {
-        player.x = +msg.x || 0; player.y = +msg.y || 0; player.z = +msg.z || 0;
-        player.ry = +msg.ry || 0; player.anim = typeof msg.anim === 'string' && msg.anim ? msg.anim.slice(0, 16) : 'idle';
+        const num = (v, m) => { const x = +v; return Number.isFinite(x) ? Math.max(-m, Math.min(m, x)) : 0; };
+        player.x = num(msg.x, 1e5); player.y = num(msg.y, 1e5); player.z = num(msg.z, 1e5);
+        player.ry = num(msg.ry, 1e3); player.anim = typeof msg.anim === 'string' && /^[a-z0-9_]{1,16}$/i.test(msg.anim) ? msg.anim : 'idle';
+        if(msg.world !== undefined && !(typeof msg.world === 'string' && sec.WORLD_RE.test(msg.world))) msg.world = undefined;
         if(player.userId){
           const u = accounts.getUser(player.userId);
           if(u) accounts.noteMove(u, player.x, player.z);
@@ -805,7 +901,11 @@ wss.on('connection', (ws) => {
         // this comparison against the server's own password can ever set isAdmin=true.
         // a few tries per connection, so the password can't be guessed by brute force
         player.adminTries = (player.adminTries || 0) + 1;
-        if(player.adminTries <= 5 && isAdminPassword(String(msg.pass || ''))){
+        if(!sec.adminTryOk(ip)){ send(ws, { t:'admin_fail', locked:true }); break; }
+        const passOk = player.adminTries <= 5 && isAdminPassword(String(msg.pass || '').slice(0, 200));
+        if(!passOk) sec.adminFailed(ip, 'ws');
+        if(passOk){
+          sec.event('admin_login', { player: player.name, user: player.userId || null, ip: sec.ipTag(ip) });
           player.isAdmin = true;
           send(ws, { t:'admin_ok', reports: moderation.openCount() });
           broadcastAll({ t:'admin_status', id, name:player.name, isAdmin:true }, id);
@@ -887,6 +987,7 @@ wss.on('connection', (ws) => {
           send(p.ws, Object.assign({ t:'banned', text: accounts.banText(u.ban) }, res.ban));
           const w = p.ws; setTimeout(() => { try{ w.close(); }catch(e){} }, 200);
         }
+        sec.event('admin_ban', { by: player.name, target: u.username, days: +msg.days || 0, reason: String(msg.reason || '').slice(0, 80) });
         if(report) moderation.close(report.id, { by: player.name, status: 'resolved', action: 'banned', note: msg.reason });
         else moderation.closeAbout({ userId: u.id, name: u.username }, player.name, 'banned');
         send(ws, { t:'admin_result', ok:true, text: u.username + ' is banned ' + end + '.', refresh: 'all' });
@@ -896,12 +997,18 @@ wss.on('connection', (ws) => {
         if(!player.isAdmin) break;
         const u = accounts.findUser(msg.username);
         const res = accounts.unbanUser(u);
+        if(!res.error) sec.event('admin_unban', { by: player.name, target: u.username });
         send(ws, { t:'admin_result', ok: !res.error, text: res.error || u.username + ' can log in again.', refresh: 'bans' });
         break;
       }
       case 'admin_bans': {
         if(!player.isAdmin) break;
         send(ws, { t:'admin_bans', list: accounts.listBans() });
+        break;
+      }
+      case 'admin_security': {
+        if(!player.isAdmin) break;
+        send(ws, { t:'admin_security', list: sec.recent(200) });
         break;
       }
       case 'admin_kick': {
@@ -911,6 +1018,7 @@ wss.on('connection', (ws) => {
         const target = players.get(String(msg.targetId || ''));
         if(target && target.id !== player.id){
           broadcastAll({ t:'chat', scope:'global', from:id, name:player.name, text: '🛑 '+player.name+' kicked '+target.name+' from the game.', ts: Date.now() });
+          sec.event('admin_kick', { by: player.name, target: target.name });
           send(target.ws, { t:'kicked', by: player.name });
           setTimeout(() => { try{ target.ws.close(); }catch(e){} }, 150);
           if(msg.reportId){ moderation.close(msg.reportId, { by: player.name, status: 'resolved', action: 'kicked' }); send(ws, { t:'admin_result', ok:true, text: target.name + ' was kicked.', refresh: 'reports' }); }
@@ -938,6 +1046,7 @@ wss.on('connection', (ws) => {
         break;
       }
       case 'emote': {
+        if(typeof msg.kind !== 'string' || !/^[a-z0-9_]{1,24}$/i.test(msg.kind) || !sec.bucket(player.emoteB = player.emoteB || {}, 2, 6)) break;
         broadcastWorld(player.world, { t:'emote', id, kind: msg.kind }, id);
         break;
       }
@@ -961,8 +1070,20 @@ wss.on('connection', (ws) => {
           handleGameEvent(player, msg.text);
           break;
         }
-        const text = String(msg.text || '').slice(0, 500);
+        const text = sec.cleanChat(msg.text);
         if(!text.trim()) break;
+        if(!player.isAdmin){
+          const now = Date.now();
+          player.chatT = (player.chatT || []).filter(t => now - t < 5000);
+          const same = player.chatLog.filter(c => c.text === text.slice(0, 300) && now - c.at < 30000).length;
+          if(player.chatT.length >= 6 || same >= 2 || (player.mutedUntil && now < player.mutedUntil)){
+            if(player.chatT.length >= 12 && !(player.mutedUntil > now)){ player.mutedUntil = now + 30000; sec.event('chat_flood', { player: player.name, user: player.userId || null, ip: sec.ipTag(ip) }); }
+            send(ws, { t:'chat', scope:'global', from:'', name:'Neoblox', text: player.mutedUntil > now ? '🔇 Too many messages — you can chat again in ' + Math.ceil((player.mutedUntil - now) / 1000) + ' seconds.' : '⏳ Slow down — you\'re sending messages too fast.', ts: now });
+            player.chatT.push(now);
+            break;
+          }
+          player.chatT.push(now);
+        }
         if(player.userId){
           const u = accounts.getUser(player.userId);
           if(u) accounts.noteChat(u);
@@ -992,7 +1113,8 @@ wss.on('connection', (ws) => {
         break;
       }
       case 'party_join': {
-        const code = String(msg.code || '').toUpperCase().trim();
+        if(sec.limit('pjoin:' + ip, 20, 60000)){ send(ws, { t:'party_error', reason:'not_found', code:'' }); break; }
+        const code = String(msg.code || '').toUpperCase().trim().slice(0, 8);
         const party = parties.get(code);
         if(!party){ send(ws, { t:'party_error', reason:'not_found', code }); break; }
         if(player.partyCode) leavePartyInternal(id);
@@ -1007,7 +1129,8 @@ wss.on('connection', (ws) => {
         break;
       }
       case 'party_invite': {
-        const target = players.get(msg.targetId);
+        if(!sec.bucket(player.invB = player.invB || {}, 0.2, 5)) break;
+        const target = players.get(String(msg.targetId || ''));
         if(!target) break;
         let code = player.partyCode;
         if(!code){
@@ -1057,7 +1180,8 @@ wss.on('connection', (ws) => {
       case 'rtc_signal': {
         // relay WebRTC offer/answer/ICE between two voice peers — either two party voice
         // members, or two people both in the global voice room (never a mix of the two).
-        if(!msg.to || !msg.data) break;
+        if(!msg.to || !msg.data || typeof msg.to !== 'string') break;
+        if(JSON.stringify(msg.data).length > 64000) break;
         const scope = msg.scope === 'global' ? 'global' : 'party';
         if(scope === 'global'){
           if(!globalVoice.has(id) || !globalVoice.has(msg.to)) break;
@@ -1084,6 +1208,7 @@ wss.on('connection', (ws) => {
   });
 
   ws.on('close', () => {
+    const n = (wsPerIp.get(ip) || 1) - 1; if(n > 0) wsPerIp.set(ip, n); else wsPerIp.delete(ip);
     players.delete(id);
     nc.onClose(player);
     tbm.onClose(player);

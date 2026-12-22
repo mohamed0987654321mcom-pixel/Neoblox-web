@@ -73,6 +73,9 @@ function verifyPassword(password, stored){
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+// the password rules live in security.js; server.js hands them over at start-up
+let passwordRules = (pw)=> String(pw || '').length < 8 ? 'Passwords need at least 8 characters.' : null;
+function setPasswordRules(fn){ if(typeof fn === 'function') passwordRules = fn; }
 function todayKey(){ return new Date().toISOString().slice(0,10); }
 
 // Server is the single source of truth for what counts as "done" and what it pays — the client
@@ -225,7 +228,9 @@ function register(username, password){
   username = String(username||'').trim();
   password = String(password||'');
   if(!USERNAME_RE.test(username)) return { error:'Usernames are 3-20 characters: letters, numbers, underscore only.' };
-  if(password.length < 6) return { error:'Password must be at least 6 characters.' };
+  if(/^(admin|administrator|mod|moderator|neoblox|mparadise|system|server|staff|owner|anticheat|anti_cheat|support|official)\d*$/i.test(username.replace(/_/g, ''))) return { error:'That username is reserved — pick another one.' };
+  const pwBad = passwordRules(password, username);
+  if(pwBad) return { error: pwBad };
   if(byUsernameLower.has(username.toLowerCase())) return { error:'That username is already taken.' };
   const u = {
     id: String(nextUserId++),
@@ -241,9 +246,15 @@ function register(username, password){
   users.push(u); indexUser(u); markDirty(); saveNow();
   return { user: u };
 }
+// (a made-up hash, checked when the username doesn't exist, so a login takes the same time either
+// way and nobody can find out which usernames exist by timing it)
+const DUMMY_HASH = hashPassword(crypto.randomBytes(12).toString('hex'));
 function login(username, password){
+  password = String(password || '');
+  if(password.length > 128) return { error:'Wrong username or password.' };
   const u = byUsernameLower.get(String(username||'').trim().toLowerCase());
-  if(!u || !verifyPassword(password, u.passwordHash)) return { error:'Wrong username or password.' };
+  if(!u){ verifyPassword(password, DUMMY_HASH); return { error:'Wrong username or password.' }; }
+  if(!verifyPassword(password, u.passwordHash)) return { error:'Wrong username or password.' };
   const b = banOf(u);
   if(b) return { error: banText(b), banned: banPublic(b) };
   return { user: u };
@@ -268,7 +279,7 @@ function banUser(u, by, reason, days){
   if(isAdminAccount(u)) return { error:"Admin accounts can't be banned." };
   const d = Number(days);
   u.ban = { by: String(by || '').slice(0, 24), reason: String(reason || '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 200), at: Date.now(), until: d > 0 ? Date.now() + Math.min(d, 3650) * 86400000 : null };
-  for(const [t, uid] of sessions) if(uid === u.id) sessions.delete(t);
+  for(const [t, ss] of sessions) if(ss.uid === u.id) sessions.delete(t);
   markDirty(); saveNow();
   return { ok: true, ban: banPublic(u.ban) };
 }
@@ -286,18 +297,31 @@ function findUser(username){ return byUsernameLower.get(String(username||'').tri
 // persistent session store logs everyone out (they just log back in) — a deliberate
 // simplicity tradeoff, not an oversight; token balances/avatars/quest progress themselves are
 // always durable on disk regardless. ----
-const sessions = new Map(); // token -> userId
+// A session ends after 30 days without being used; each account keeps at most 15 at once (the
+// oldest go first), and logging out ends one straight away.
+const sessions = new Map(); // token -> { uid, at, seen }
+const SESSION_IDLE_MS = 30 * 86400000, SESSIONS_PER_USER = 15;
 function createSession(userId){
-  const token = crypto.randomBytes(24).toString('hex');
-  sessions.set(token, userId);
+  const token = crypto.randomBytes(32).toString('hex');
+  const now = Date.now();
+  sessions.set(token, { uid: userId, at: now, seen: now });
+  const mine = [...sessions].filter(([, ss]) => ss.uid === userId).sort((a, b) => a[1].seen - b[1].seen);
+  while(mine.length > SESSIONS_PER_USER) sessions.delete(mine.shift()[0]);
   return token;
 }
 function userForToken(token){
-  const uid = sessions.get(token);
-  const u = uid ? (byId.get(uid) || null) : null;
+  if(typeof token !== 'string' || token.length > 128) return null;
+  const ss = sessions.get(token);
+  if(!ss) return null;
+  const now = Date.now();
+  if(now - ss.seen > SESSION_IDLE_MS){ sessions.delete(token); return null; }
+  ss.seen = now;
+  const u = byId.get(ss.uid) || null;
   if(u && banOf(u)){ sessions.delete(token); return null; }   // (banned: that session is over)
   return u;
 }
+function destroySession(token){ return sessions.delete(String(token || '')); }
+setInterval(()=>{ const now = Date.now(); for(const [t, ss] of sessions) if(now - ss.seen > SESSION_IDLE_MS) sessions.delete(t); }, 3600 * 1000).unref();
 
 function noteLogin(u){
   if(!u) return;
@@ -356,7 +380,8 @@ function claimQuest(u, questId){
 // the match has to have lasted a while, a ticket pays once, and wins pay out a set number of
 // times a day. That keeps the reward for playing, not for a script calling the API.
 const TB_PLUS_ID = 'thunder_plus', TB_PLUS_PRICE = 100000, TB_WIN_REWARD = 20000;
-const TB_MIN_MATCH_MS = 90 * 1000, TB_TICKET_MS = 45 * 60 * 1000, TB_WINS_PER_DAY = 20;
+// (3 minutes: a real win against 23 others can't come any sooner — the drop alone takes about one)
+const TB_MIN_MATCH_MS = (+process.env.TB_MIN_WIN_S || 180) * 1000, TB_TICKET_MS = 45 * 60 * 1000, TB_WINS_PER_DAY = 20;
 const tbTickets = new Map(); // ticket -> { uid, at }
 function hasThunderPlus(u){ return !!(u && Array.isArray(u.inventory) && u.inventory.includes(TB_PLUS_ID)); }
 function buyThunderPlus(u){
@@ -399,11 +424,11 @@ function claimTbWin(u, ticket){
 
 module.exports = {
   AVATARS_DIR,
-  register, login, getUser, findUser, createSession, userForToken, publicUser,
+  register, login, getUser, findUser, createSession, userForToken, destroySession, publicUser,
   noteLogin, noteChat, noteWorldVisit, noteMove, notePartyJoin, noteGVoiceJoin, noteAvatarUpload, avatarUrlOf, ownsItem, addToInventory,
   claimQuest, saveNow, markDirty,
   SHOP_ITEMS, buyItem, ownedCosmetics, noteWorldPublish,
   payForGameItem, hasUnlimitedTokens, isAdminAccount, CREATOR_SHARE,
-  banOf, banPublic, banText, banUser, unbanUser, listBans,
+  banOf, banPublic, banText, banUser, unbanUser, listBans, setPasswordRules,
   TB_PLUS_PRICE, TB_WIN_REWARD, hasThunderPlus, buyThunderPlus, startTbMatch, claimTbWin,
 };

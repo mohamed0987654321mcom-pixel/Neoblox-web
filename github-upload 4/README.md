@@ -94,7 +94,7 @@
     onto the closest enemy you can actually see (not through walls or hills) and **auto shoot**
     fires whenever your crosshair is on one — both can be switched off in the lobby card or the
     pause menu. Every win pays **+20,000 tokens**: the server gives each match a ticket when it
-    starts and pays it once, only after the match has lasted at least 90 seconds, up to 20 wins a
+    starts and pays it once, only after the match has lasted at least 3 minutes, up to 20 wins a
     day (the numbers are at the top of the Thunder+ section in `accounts.js`).
 - **NeoNitro: Dubai Nights** — a street racer in the style of the big mobile racing games, with
   real supercars: Lamborghini Aventador SVJ (Mansory), McLaren Ultimate Vision GT, Ferrari F40
@@ -552,6 +552,47 @@ corporate/school networks or behind certain routers ("Couldn't connect — try a
 becomes a real problem, get a TURN provider and set **`TURN_URL`** (one or more `turn:` /
 `turns:` URLs, comma-separated), **`TURN_USERNAME`** and **`TURN_CREDENTIAL`** on your host —
 NeoConnect calls pick them up from `/api/ice` automatically.
+
+## Security
+
+The game runs in players' browsers, so the server never trusts them. Everything that matters —
+accounts, tokens, purchases, Thunder+ rewards, bans, admin — is decided on the server, and
+everything a player sends is checked, size-capped and rate-limited (`security.js`).
+
+- **Accounts:** passwords hashed with scrypt; at least 8 characters, not a common one, not
+  containing the username; reserved names (admin, neoblox, staff…) can't be registered. 8 wrong
+  passwords lock an account for 15 minutes (from anywhere); 100 login tries per 10 minutes and 20
+  new accounts per hour per address. Logins take the same time whether or not the username
+  exists. Sessions are 256-bit random tokens, end after 30 days unused (15 per account at most),
+  and logging out ends them on the server too.
+- **Admin:** the admin password is never stored on the device; 8 wrong guesses from one address
+  lock it for an hour (over the WebSocket and HTTP alike). Admin accounts (`ADMIN_USERS`) need no
+  password. Every ban, unban and kick is logged.
+- **Names and text:** guests can't use an account's name (they become "Guest name") or call
+  themselves Admin/Neoblox/staff; invisible characters, text-direction tricks and `<>` are
+  stripped from names; avatar colours must be real colours (nothing hidden in them); chat is
+  limited to 6 messages per 5 seconds (spammers are muted for 30 s) and the same message can't be
+  repeated over and over.
+- **Published games:** only the parts a game is made of are kept (sizes capped, markup stripped);
+  a game published from an account can only be changed by that account, and one published as a
+  guest only from the device that published it (a secret edit key kept there). 20 publishes an hour.
+- **The live server:** messages up to 256 KB, 150 a second per connection (a flood gets cut off),
+  50 connections per address, connections only from this site's own pages.
+- **Thunder Battle online anti-cheat:** you can only move yourself, report your own elimination,
+  and hit as yourself (the host: as its bots); no hit over 340 damage or more than ~700 damage a
+  second; only real items can be dropped; builds, grabs and damage to builds are rate-limited.
+  The server drops anything impossible, and every player's own screen double-checks hits on them
+  (is the shooter really in the match, alive, within 700 m?). After 25 blocked actions the
+  anti-cheat files a report for admins. Thunder+ wins pay only after 3 minutes of match.
+- **Headers:** a Content-Security-Policy (scripts and connections only from this site), no
+  framing by other sites, no MIME sniffing, HSTS on HTTPS, a Permissions-Policy (the mic, camera
+  and VR for this site only); errors never show stack traces.
+- **Security log:** `data/security.log` (and the admin panel's 🛡️ Security tab): wrong passwords,
+  floods, blocked cheats, admin actions. Addresses are never kept — only a short tag.
+
+What can't be stopped: anything that happens only on a player's own device (their own solo
+match, their own save data in a game, what their screen shows them). That's true of every
+browser game — so nothing that matters is decided there.
 
 ## Admin password
 
