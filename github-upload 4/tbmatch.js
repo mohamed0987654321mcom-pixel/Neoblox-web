@@ -5,12 +5,19 @@
 //  - groups players into a room and starts it (after a short wait, when it's full, or when the
 //    host says go), with one shared random seed so everyone gets the same island and loot,
 //  - decides who got an item or chest when two people grab it at once (first claim wins),
-//  - picks a new host when the host leaves, and tells everyone when someone leaves.
+//  - picks a new host when the host leaves, and tells everyone when someone leaves,
+//  - lets one player INVADE a match that's already going (continuing an Ultimate Royale run):
+//    it remembers what has happened in each match (chests opened, loot dropped, builds, who's
+//    out, where everyone is) so the invader's screen can catch up.
 'use strict';
 const crypto = require('crypto');
 
 module.exports = function({ players, send }){
   const MAX_PLAYERS = 24, WAIT_MS = 30000, ROOM_TTL_MS = 25 * 60 * 1000;
+  // invading: one invader per match, only after the drop is over and not in the last few minutes,
+  // and only while enough people are still in it
+  const INV_MIN_MS = (+process.env.TB_INVADE_MIN_S || 40) * 1000, INV_MAX_MS = 400 * 1000, INV_MIN_ALIVE = 4;
+  const LOGGED = new Set(['ch', 'bx', 'pk', 'el', 'bd', 'pd', 'od']), LOG_MAX = 9000, LOG_BYTES = 1500000;
   const MODES = new Set(['classic', 'ult']), BOTS = new Set(['none', 'easy', 'normal', 'hard', 'insane']);
   // 'none' = real players only: those rooms need at least two people to start
   const playersOnly = (room)=> room.settings.bots === 'none';
@@ -47,6 +54,7 @@ module.exports = function({ players, send }){
     room.state = 'live'; room.startedAt = Date.now();
     room.seed = crypto.randomBytes(4).readUInt32BE(0);
     const roster = members(room).map(info);
+    room.roster = roster; room.log = []; room.logBytes = 0; room.snaps = new Map(); room.al = null;
     toRoom(room, { t:'tb_go', id: room.id, seed: room.seed, host: room.host, settings: room.settings, roster });
   }
   function leave(player, quiet){
@@ -97,6 +105,21 @@ module.exports = function({ players, send }){
         const s = JSON.stringify(d);
         if(s.length > 24000) return;
         toRoom(room, { t: msg.t, from: player.id, d }, player.id);
+        remember(room, player, d);
+        return;
+      }
+      case 'tb_invade': {
+        // continuing a run: crash into an online match that's already going, if there is one
+        leave(player, true);
+        const room = invadable(msg.mode === 'classic' ? 'classic' : 'ult', player);
+        if(!room){ send(player.ws, { t:'tb_inv_none' }); return; }
+        room.invaded = player.id;
+        room.members.push(player.id);
+        roomOf.set(player.id, room.id);
+        toRoom(room, { t:'tb_invader', p: info(player) }, player.id);
+        send(player.ws, { t:'tb_inv_go', id: room.id, seed: room.seed, host: room.host, settings: room.settings, roster: room.roster,
+          elapsed: room.tmAt ? room.tm * 1000 + (Date.now() - room.tmAt) : Date.now() - room.startedAt, log: room.log, al: room.al, snaps: [...room.snaps.values()], taken: [...room.taken],
+          humans: members(room).filter(p => p.id !== player.id).map(info) });
         return;
       }
       case 'tb_claim': {
@@ -111,6 +134,31 @@ module.exports = function({ players, send }){
         return;
       }
     }
+  }
+  // what each match remembers, for someone who joins late
+  function remember(room, player, d){
+    if(Array.isArray(d.m) && d.m[0] === player.id) room.snaps.set(player.id, d.m);
+    if(player.id === room.host){
+      if(Array.isArray(d.b)) for(const b of d.b) if(Array.isArray(b) && typeof b[0] === 'string') room.snaps.set(b[0], b);
+      if(Array.isArray(d.al)) room.al = d.al.slice(0, 64).filter(v => typeof v === 'string' || typeof v === 'number');
+      // (the match's own clock, which can run a little behind the wall clock)
+      if(typeof d.tm === 'number' && isFinite(d.tm) && d.tm >= 0){ room.tm = d.tm; room.tmAt = Date.now(); }
+    }
+    if(Array.isArray(d.e) && !room.noInvade){
+      for(const e of d.e){
+        if(!Array.isArray(e) || !LOGGED.has(e[0])) continue;
+        room.log.push(e); room.logBytes += JSON.stringify(e).length;
+      }
+      if(room.log.length > LOG_MAX || room.logBytes > LOG_BYTES){ room.noInvade = true; room.log = []; }
+    }
+  }
+  function invadable(mode, player){
+    const now = Date.now();
+    const ok = [...rooms.values()].filter(r => r.state === 'live' && !r.invaded && !r.noInvade && r.members.length < MAX_PLAYERS && !r.members.includes(player.id)
+      && now - r.startedAt >= INV_MIN_MS && now - r.startedAt <= INV_MAX_MS && r.al && r.al.length >= INV_MIN_ALIVE);
+    // the same kind of match first (Ultimate), then any; the one with the most real people in it
+    ok.sort((a, b)=> ((b.settings.mode === mode) - (a.settings.mode === mode)) || (b.members.length - a.members.length));
+    return ok[0] || null;
   }
   function onClose(player){ leave(player); }
   return { handle, onClose };

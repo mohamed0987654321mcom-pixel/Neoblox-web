@@ -60,7 +60,16 @@
     of light, seen from above, into the **Ultimate Showdown**: a match already going, with all
     your loot. *Pause run* (Esc) goes back to the lobby and keeps your run (the Ultimate Royale
     pass) for later; carrying it on (the 👑 button in the lobby, or *Join in progress* on the
-    results) replays the cutscene from the space part and brings you down the beam again. The next match is built while the cutscene plays. Your level (wins in a row)
+    results) replays the cutscene from the space part and brings you down the beam again.
+  - **Invasions** — carrying on a run first looks for a real **online** match that's already
+    going: if there is one, you invade it (with your loot) instead of a match with bots. The
+    players in it get a warning — *⚠️ AN INVADER IS COMING!* — and see a pillar of light where
+    you'll land. To keep it fair: one invader per match, only after the drop is over and not in
+    the last few minutes (40 s to 6:40 in), only while at least 4 are still in, and auto aim never
+    locks onto real players. If nobody's playing online, it's a match with bots as before. The
+    server (`tbmatch.js`) remembers what has happened in each match — chests opened, loot
+    dropped, builds, who's out, where everyone is, the match clock — so the invader's screen
+    catches up the moment they arrive. The next match is built while the cutscene plays. Your level (wins in a row)
     is kept on your device and resets when you're eliminated. All drawn with three.js in
     `tb-cine.js`; the announcer uses the browser's own voice.
   - **Weapons** — Assault Rifle, Burst Rifle (3-round bursts), SMG, Light Machine Gun (100-round

@@ -664,7 +664,7 @@
     } else { me = makeChar('me', myName, false, r); M.chars.push(me); }
     M.me = me;
     const names = BOT_NAMES.slice().sort(()=> r() - 0.5);
-    const nBots = net ? (net.settings.bots === 'none' ? 0 : Math.max(0, BOTS + 1 - M.chars.length)) : BOTS;
+    const nBots = net ? (net.settings.bots === 'none' ? 0 : Math.max(0, BOTS + 1 - (opts.invade ? net.roster.length : M.chars.length))) : BOTS;
     for(let n = 0; n < nBots; n++){
       const b = makeChar('b' + n, names[n % names.length], true, r); M.chars.push(b); TB.Bots.init(b, M, r);
       if(net){ b.netId = 'b' + n; b.puppet = !M.net.host; M.net.ids.set(b.netId, b); }
@@ -709,6 +709,7 @@
     if(opts.drop) dropNow(me, opts.drop);
     if(opts.royale) joinInProgress();
     // online: everyone's clock counts from the moment the match was started, not from when this screen finished building it
+    if(M.net && opts.invade){ M.t = Math.max(0, (performance.now() - M.net.goAt) / 1000); M.bus.t = M.t; invadeCatchUp(M, opts.invade); return; }
     if(M.net){ M.t = Math.max(0, (performance.now() - M.net.goAt) / 1000); M.bus.t = M.t; banner(M.ult ? 'THUNDER BATTLE ULTIMATE · ONLINE' : 'ONLINE MATCH', M.chars.some(c=> c.isBot) ? `${M.chars.filter(c=> c.human).length} players + ${M.chars.filter(c=> c.isBot).length} ${TB.Bots.LEVELS[M.botLevel].name} bots` : `${M.chars.length} real players · no bots`, 3); }
   }
 
@@ -816,6 +817,7 @@
       if(was === 'meteor' && st !== 'meteor'){ if(ch.met){ S.scene.remove(ch.met); disposeTree(ch.met); ch.met = null; } S.M.fx.emit('meteor', ch.netT.clone().add(new V3(0, 1, 0)), 1); Audio.meteorBurst(ch.netT, false); }
       ch.glider.visible = st === 'glide';
       if(st === 'ground') ch.rig.group.rotation.x = 0;
+      if(ch.invader && was === 'wait' && st !== 'wait'){ S.M.fx.emit('despawn', ch.netT.clone().add(new V3(0, 1, 0)), 1); Audio.cine('land'); if(ch.pos.distanceTo(S.M.me.pos) < 120) message('⚠️ THE INVADER HAS LANDED', ch.name, 2.4, 'elim'); }
       ch.state = st;
     }
     // what they're holding (shown in their hands)
@@ -849,7 +851,7 @@
     if(M.me.alive) d.m = snap(M.me);
     if(N.host) d.b = M.chars.filter(c=> c.isBot && c.alive && !c.puppet).map(snap);
     // every couple of seconds the host says who's still in (so a lost message can't leave a ghost behind)
-    if(N.host){ N.alT = (N.alT || 0) - 1 / 15; if(N.alT <= 0){ N.alT = 2; d.al = M.chars.filter(c=> c.alive).map(c=> c.netId); } }
+    if(N.host){ N.alT = (N.alT || 0) - 1 / 15; if(N.alT <= 0){ N.alT = 2; d.al = M.chars.filter(c=> c.alive).map(c=> c.netId); d.tm = rnd(M.t, 10); } }
     if(N.out.length){ d.e = N.out; N.out = []; }
     if(d.m || (d.b && d.b.length) || d.e) netSendNow({ t: 'tb_s', d });
   }
@@ -864,18 +866,18 @@
       startMatch({ net: S.net.go, instant: true });
       return;
     }
+    if(msg.t === 'tb_inv_go'){ if(S.net.phase === 'invade') invadeRun(msg); return; }
+    if(msg.t === 'tb_inv_none'){ if(S.cineNext) soloRun(S.cineNext); return; }
     if(!M || !M.net || S.net.phase !== 'live') return;
     const N = M.net;
+    if(msg.t === 'tb_invader'){ if(msg.p && msg.p.id) invaderComing(msg.p); return; }
     if(msg.t === 'tb_claim'){
       const c = N.claims.get(msg.k);
       if(msg.ok && msg.by === Net.id){ N.claims.delete(msg.k); if(c) c.ok(); return; }
       if(!msg.ok){ N.claims.delete(msg.k); if(c && c.no) c.no(); return; }
       // someone else got it
       N.claims.delete(msg.k);
-      const [kind, id] = [msg.k[0], msg.k.slice(2)];
-      if(kind === 'p'){ const p = M.pick.get(id); if(p) removePickup(p); }
-      else if(kind === 'c'){ const ch = M.chests[+id]; if(ch && !ch.open) chestLid(ch); }
-      else if(kind === 'x'){ const b = M.boxes[+id]; if(b && !b.open){ b.open = true; S.scene.remove(b.mesh); } }
+      takenBy(msg.k);
       return;
     }
     if(msg.t === 'tb_left'){ const ch = N.ids.get(msg.id); if(ch && ch.alive){ ch.puppet = true; eliminate(ch, null, 'left', []); } return; }
@@ -899,7 +901,7 @@
     if(msg.t !== 'tb_s') return;
     const d = msg.d || {};
     if(d.m){ const ch = N.ids.get(d.m[0]); if(ch) ch.heardT = M.t; applySnap(ch, d.m); }
-    if(d.al && msg.from === N.hostId){ const inn = new Set(d.al); M.chars.forEach(ch=>{ if(ch.alive && ch.puppet && !inn.has(ch.netId)) eliminate(ch, null, 'gone', []); }); }
+    if(d.al && msg.from === N.hostId){ const inn = new Set(d.al); M.chars.forEach(ch=>{ if(ch.alive && ch.puppet && !inn.has(ch.netId) && !(ch.addedT != null && M.t - ch.addedT < 8)) eliminate(ch, null, 'gone', []); }); }
     if(d.b && msg.from === N.hostId) d.b.forEach(a=> applySnap(N.ids.get(a[0]), a));
     (d.e || []).forEach(e=>{ try{ netEvent(e, msg.from); }catch(err){} });
   }
@@ -921,6 +923,7 @@
         if(ch) ch.fireCd = 0.1;
         break;
       }
+      case 'iv': { const ch = N.ids.get(from); if(ch && ch.alive) invaderBeam(ch, +e[1] || 0, +e[2] || 0); break; }
       case 'rk': {
         const ch = who(e[1]); if(!ch) break;
         const wk = I.WEAPONS[e[9]] && I.WEAPONS[e[9]].projectile ? e[9] : 'rocket', def = I.WEAPONS[wk], mz = new V3(e[3], e[4], e[5]), dir = new V3(e[6], e[7], e[8]).normalize();
@@ -1855,7 +1858,7 @@
   function frame(){
     const now = performance.now();
     let dt = Math.min(0.05, (now - S.last) / 1000); S.last = now;
-    if(S.cine && S.cine.stage === 2){ if(!S.manual) S.cine.frame(dt, true); return; }
+    if(S.cine && S.cine.stage === 2){ if(!S.manual){ S.cine.frame(dt, true); if(bgLive()) tick(dt, false); } return; }
     if(S.manual || S.presim) return;
     if(S.paused && !(S.M && S.M.net)) dt = 0;
     tick(dt, true);
@@ -1904,6 +1907,7 @@
       }
     });
     if(M.net) netTick(dt);
+    if(M.net) M.chars.forEach(ch=>{ if(ch.beam){ const k = (M.t - ch.beamT) / 11; if(k >= 1 || !ch.alive){ S.scene.remove(ch.beam); disposeTree(ch.beam); ch.beam = null; } else ch.beam.children.forEach(m=> m.material.opacity = m.userData.op * (1 - k * k)); } });
     M.sys.update(dt); M.objs.update(dt);
     updateStorm(dt);
     updatePickups(dt);
@@ -2500,6 +2504,7 @@
     M.ended = true;
     const winner = M.chars.find(c=> c.alive);
     M.winner = winner ? winner.name : null;
+    if(S.cineNext || (S.cine && S.cine.stage === 2)) return;
     if(winner === M.me){
       M.me.place = 1;
       grantRoyale();
@@ -2575,13 +2580,110 @@
   }
   // halfway through, the next match is built (out of sight) so it's ready when the white lifts
   function cinePrepare(){
-    S.cineNext = { ready: false, pct: 0 };
+    const nx = S.cineNext = { ready: false, pct: 0 };
     netLeave(); disposeMatch();
-    try{ buildMatch({ royale: true }); }catch(e){ console.warn('next match', e); S.cineNext.failed = true; }
+    // first: is there an online match going that you could invade? (if not, a match with bots)
+    if(typeof Net !== 'undefined' && Net.connected && typeof netSend === 'function' && royalePasses().length){
+      S.net = { phase: 'invade' };
+      nx.waitInv = setTimeout(()=> soloRun(nx), 4000);
+      netSendNow({ t: 'tb_invade', mode: 'ult' });
+    } else soloRun(nx);
+  }
+  function bgLive(){ return !!(S && S.cine && S.M && S.M.net && S.cineNext && S.cineNext.live && S.cineNext.ready); }
+  function soloRun(nx){
+    if(!S || S.cineNext !== nx || nx.started) return;
+    nx.started = true; clearTimeout(nx.waitInv);
+    if(S.net && S.net.phase === 'invade'){ netSendNow({ t: 'tb_leave' }); S.net = null; }
+    try{ buildMatch({ royale: true }); }catch(e){ console.warn('next match', e); nx.failed = true; }
+  }
+  // the server found a match to invade: build it as it is right now
+  function invadeRun(msg){
+    const nx = S.cineNext;
+    if(!nx || nx.started){ netSendNow({ t: 'tb_leave' }); S.net = null; return; }
+    nx.started = true; clearTimeout(nx.waitInv);
+    S.net.phase = 'live';
+    S.net.go = Object.assign({}, msg, { goAt: performance.now() - (msg.elapsed || 0), invade: true });
+    try{ buildMatch({ net: S.net.go, ult: msg.settings.mode === 'ult', invade: msg }); }
+    catch(e){ console.warn('invade', e); netSendNow({ t: 'tb_leave' }); S.net = null; nx.started = false; soloRun(nx); }
+  }
+  // catching up with everything that happened before you got there
+  function invadeCatchUp(M, inv){
+    const me = M.me, passes = royalePasses(), pass = passes.pop(), nx = S.cineNext;
+    S.silent = true;
+    (inv.log || []).forEach(e=>{ try{ netEvent(e, ''); }catch(err){} });
+    (inv.taken || []).forEach(k=> takenBy(k));
+    const inn = new Set(inv.al || []);
+    M.chars.forEach(ch=>{ if(ch !== me && ch.alive && inv.al && !inn.has(ch.netId)) eliminate(ch, null, 'gone', []); });
+    (inv.snaps || []).forEach(a=> applySnap(M.net.ids.get(a[0]), a));
+    for(let n = 0; n < 40; n++) updateStorm(0);
+    M.chars.forEach(ch=>{ if(ch.puppet) ch.heardT = M.t; });
+    S.silent = false;
+    // you, with your winning loot, out of sight until you come down the beam
+    me.hp = 100; me.sh = clamp((pass && pass.sh) || 0, 0, 100);
+    if(pass){
+      me.slots = (pass.slots || []).slice(0, 5).map(it=> it ? Object.assign({}, it) : null); while(me.slots.length < 5) me.slots.push(null);
+      Object.keys(me.ammo).forEach(k=> me.ammo[k] = (pass.ammo && pass.ammo[k]) || 0);
+      Object.keys(me.mats).forEach(k=> me.mats[k] = Math.min(MAT_MAX, (pass.mats && pass.mats[k]) || 0));
+      const w = me.slots.findIndex(it=> it && it.kind === 'weapon'); me.sel = w >= 0 ? w + 1 : 0;
+    }
+    me.state = 'wait'; me.meteorAt = 1e9; me.rig.group.visible = false;
+    // somewhere safe from the storm, not right on top of anybody
+    const st = M.storm, c = st.next || st;
+    let x = c.cx, z = c.cz, best = -1;
+    for(let n = 0; n < 60; n++){
+      const a = M.r() * TAU, d = Math.sqrt(M.r()) * Math.min(c.r, st.r) * 0.6, tx = c.cx + Math.cos(a) * d, tz = c.cz + Math.sin(a) * d;
+      if(!W.onLand(tx, tz) || Math.hypot(tx - st.cx, tz - st.cz) > st.r * 0.8) continue;
+      let near = 1e9; M.chars.forEach(ch=>{ if(ch !== me && ch.alive) near = Math.min(near, Math.hypot(ch.pos.x - tx, ch.pos.z - tz)); });
+      const score = Math.min(near, 90); if(score > best){ best = score; x = tx; z = tz; }
+      if(best >= 90) break;
+    }
+    me.pos.set(x, W.height(x, z) + 250, z);
+    S.yaw = M.r() * TAU; S.pitch = -0.2;
+    $('#tbFeed', S.el).innerHTML = ''; $('#tbDmgs', S.el).innerHTML = ''; dmgs.length = 0; $('#tbMsg', S.el).className = 'tb-msg'; S.msgT = 0;
+    M.kills = 0; M.joinedAt = M.t; M.invading = { humans: (inv.humans || []).length };
+    $('#tbLoading', S.el).hidden = true; $('#tbHud', S.el).hidden = true;
+    S.mode = 'over';
+    if(nx) Object.assign(nx, { ready: true, pct: 100, x, z, passes, live: true });
+  }
+  // someone else grabbed it (a claim), or it was grabbed before you arrived
+  function takenBy(k){
+    const M = S.M, kind = k[0], id = k.slice(2);
+    if(kind === 'p'){ const p = M.pick.get(id); if(p) removePickup(p); }
+    else if(kind === 'c'){ const ch = M.chests[+id]; if(ch && !ch.open) chestLid(ch); }
+    else if(kind === 'x'){ const b = M.boxes[+id]; if(b && !b.open){ b.open = true; S.scene.remove(b.mesh); } }
+  }
+  // the players already in a match: an invader is coming (a pillar of light where they'll land)
+  function invaderComing(p){
+    const M = S.M, N = M.net;
+    if(N.ids.has(p.id)) return;
+    const ch = makeChar('n' + p.id, p.name || 'Invader', false, M.r, remoteRig(p));
+    ch.netId = p.id; ch.puppet = true; ch.human = true; ch.invader = true; ch.addedT = M.t;
+    ch.state = 'wait'; ch.meteorAt = 1e9; ch.rig.group.visible = false;
+    addNameTag(ch);
+    M.chars.push(ch); N.ids.set(ch.netId, ch); M.alive++;
+    banner('⚠️ AN INVADER IS COMING!', `${p.name || 'Someone'} is on an Ultimate Royale run — and crashing into your match`, 3.6);
+    pushFeed(`⚠️ <b>${esc(p.name || 'An invader')}</b> is invading!`, true);
+    Audio.stormWarn();
+  }
+  function invaderBeam(ch, x, z){
+    const g = new THREE.Group(), y = Math.max(W.SEA, W.height(x, z));
+    [[0.4, 0xffffff, 0.8], [1.4, 0x7fd8ff, 0.35], [3.2, 0xff7ae0, 0.15]].forEach(([r, col, op])=>{
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 400, 20, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      m.position.y = 200; m.userData.op = op; g.add(m);
+    });
+    g.position.set(x, y, z); S.scene.add(g);
+    if(ch.beam){ S.scene.remove(ch.beam); disposeTree(ch.beam); }
+    ch.beam = g; ch.beamT = S.M.t;
   }
   function cineChoice(choice, cine){
     S.cine = null;
     const nx = S.cineNext;
+    if(choice === 'continue' && nx && nx.ready && S.M && S.M.ended){
+      // the match you were invading finished while you were on your way
+      cine.dispose(); S.cineNext = null; netLeave(); disposeMatch(); enterLobby();
+      const m = $('#tbOnMsg', S.el); if(m){ m.hidden = false; m.textContent = 'The match you were invading just ended — your run is saved. Press 👑 to carry on.'; }
+      return;
+    }
     if(choice === 'continue' && nx && nx.ready && S.M){
       // carry on: the pass is used now, the white fades, and you come down a beam of light
       S.cineNext = null;
@@ -2591,6 +2693,7 @@
       $('#tbLoading', S.el).hidden = true; $('#tbHud', S.el).hidden = false; $('#tbTouch', S.el).hidden = !S.touch;
       hotbarDirty(); updateHud(0, true); renderPlusChip();
       startArrival(nx.x, nx.z);
+      if(S.M.net && S.arrive) netEv(['iv', rnd(S.arrive.at.x), rnd(S.arrive.at.z)]);
       S.last = performance.now();
       return;
     }
@@ -2669,6 +2772,7 @@
         a.el.querySelector('.flash').classList.add('on');
         S.shake = 0.5; Audio.cine('land');
         arrivePill('', false);
+        if(M.invading) later(0.8, ()=> message('⚔️ INVASION', `${M.invading.humans} real player${M.invading.humans === 1 ? '' : 's'} here · ${M.alive - 1} left to beat`, 3));
       }
       return;
     }
@@ -2942,7 +3046,7 @@
 
   // ------------------------------------------------------------------ test hooks
   TB._manual = (on)=>{ if(S) S.manual = !!on; };
-  TB._step = (sec, dt, draw)=>{ if(!S) return; dt = dt || 1 / 30; const n = Math.max(1, Math.round(sec / dt)); for(let i = 0; i < n; i++){ if(S.cine && S.cine.stage === 2) S.cine.frame(dt, draw && i === n - 1); else tick(dt, draw && i === n - 1); } };
+  TB._step = (sec, dt, draw)=>{ if(!S) return; dt = dt || 1 / 30; const n = Math.max(1, Math.round(sec / dt)); for(let i = 0; i < n; i++){ if(S.cine && S.cine.stage === 2){ S.cine.frame(dt, draw && i === n - 1); if(bgLive()) tick(dt, false); } else tick(dt, draw && i === n - 1); } };
   TB._keys = (k)=>{ if(S) Object.assign(S.keys, k); };
   TB._mouse = (m)=>{ if(S) Object.assign(S.mouse, m); };
   TB._look = (yaw, pitch)=>{ if(S){ if(yaw != null) S.yaw = yaw; if(pitch != null) S.pitch = pitch; } };
