@@ -347,7 +347,7 @@
     }));
     $$('#tbModeSel [data-m]', el).forEach(b=> b.addEventListener('click', ()=>{ S.online = b.dataset.m === 'online'; ls.set('tb_online', S.online ? '1' : '0'); Audio.resume(); Audio.ui(); $('#tbOnMsg', S.el).hidden = true; refreshLobby(); }));
     $('#tbUlt', el).addEventListener('change', (e)=>{ S.ult = !!e.target.checked; ls.set('tb_ult', S.ult ? '1' : '0'); Audio.resume(); Audio.ui(); refreshLobby(); });
-    $('#tbRoyale', el).addEventListener('click', ()=>{ if(!royalePasses().length) return; Audio.resume(); Audio.ui(); startMatch({ royale: true }); });
+    $('#tbRoyale', el).addEventListener('click', ()=>{ if(!royalePasses().length) return; Audio.resume(); Audio.ui(); continueRun(); });
     $$('[data-gfx]', el).forEach(b=> b.addEventListener('click', ()=>{ ls.set('tb_gfx', b.dataset.gfx); S.gfx = b.dataset.gfx; refreshLobby(); applyGfx(); }));
     $$('#tbPause [data-a]', el).forEach(b=> b.addEventListener('click', ()=> pauseAction(b.dataset.a)));
     $('#tbAdminChip', el).addEventListener('click', (e)=>{ e.stopPropagation(); toggleAdmin(true); });
@@ -2530,6 +2530,22 @@
   }
 
   // ------------------------------------------------------------------ the winner's cutscene (ULTIMATE): beamed up, through space, into the next match
+  // carrying on a run (the 👑 Ultimate Royale button in the lobby, or JOIN IN PROGRESS after a win):
+  // the cutscene from the space part, then down the beam into the match — built while it plays
+  function continueRun(){
+    if(S.cine) return;
+    if(!TB.Cine){ netLeave(); disposeMatch(); startMatch({ royale: true }); return; }
+    try{
+      S.cine = TB.Cine.create({
+        from: 'space', renderer: S.renderer, scene: null, el: S.el, me: null, level: +ls.get('tb_streak', '1'),
+        camera: ()=> S.camera, makeRig: ()=> makeRig(false), pose: cinePose,
+        audio: { ui: ()=> Audio.ui(), cue: (shot)=> Audio.cine(shot), say: (txt)=> Audio.say(txt) },
+        onStage2: cineStage2, prepare: cinePrepare,
+        ready: ()=>{ const n = S.cineNext; return { done: !!(n && (n.ready || n.failed)), pct: n ? n.pct : 0 }; },
+        onChoice: (choice, cine)=> cineChoice(choice, cine),
+      });
+    }catch(e){ console.warn('cutscene', e); S.cine = null; netLeave(); disposeMatch(); startMatch({ royale: true }); }
+  }
   function startCine(){
     const M = S.M, me = M.me;
     if(!TB.Cine || S.cine) return false;
@@ -2551,9 +2567,10 @@
   // the white flash: the match's picture hands over to the cutscene's
   function cineStage2(){
     S.mode = 'over'; S.paused = false; S.adminOn = false; S.mouse.l = S.mouse.r = false; S.keys = {};
-    setBuild(false); S.ads = false; S.scoped = false;
+    if(S.M && S.build) setBuild(false);
+    S.ads = false; S.scoped = false;
     if(document.pointerLockElement) document.exitPointerLock();
-    ['#tbHud', '#tbPause', '#tbAdmin', '#tbMap', '#tbResults', '#tbBus'].forEach(k=>{ const e = $(k, S.el); if(e) e.hidden = true; });
+    ['#tbHud', '#tbPause', '#tbAdmin', '#tbMap', '#tbResults', '#tbBus', '#tbLobby', '#tbSpec', '#tbWait'].forEach(k=>{ const e = $(k, S.el); if(e) e.hidden = true; });
     Audio.bus(false); Audio.sky(false); Audio.meteor(false);
   }
   // halfway through, the next match is built (out of sight) so it's ready when the white lifts
@@ -2601,6 +2618,9 @@
   // ------------------------------------------------------------------ coming down a beam of light (straight out of the cutscene)
   function startArrival(x, z){
     const M = S.M, me = M.me;
+    // come down on open ground, not through a roof
+    const open = (px, pz)=> W.onLand(px, pz) && W.height(px, pz) > W.SEA + 0.3 && !M.sys.raycast(new V3(px, W.height(px, pz) + 40, pz), new V3(0, -1, 0), 44);
+    if(!open(x, z)) for(let n = 0; n < 60; n++){ const a = n * 2.4, d = 4 + n * 1.6, tx = x + Math.cos(a) * d, tz = z + Math.sin(a) * d; if(open(tx, tz)){ x = tx; z = tz; break; } }
     const gy = Math.max(W.SEA, groundY(x, z, W.height(x, z) + 60));
     const at = new V3(x, gy, z), yaw = S.yaw;
     const dir = new V3(-Math.sin(yaw) * 0.42, 1, -Math.cos(yaw) * 0.42).normalize();   // you come in from behind where you'll face
@@ -2773,7 +2793,7 @@
     $$('[data-r]', el).forEach(b=> b.addEventListener('click', ()=>{
       const r = b.dataset.r;
       if(r === 'again'){ Audio.ui(); const wasNet = !!M.net; netLeave(); disposeMatch(); if(wasNet) goOnline(); else startMatch({}); }
-      else if(r === 'royale'){ Audio.ui(); disposeMatch(); startMatch({ royale: true }); }
+      else if(r === 'royale'){ Audio.ui(); continueRun(); }
       else if(r === 'lobby'){ netLeave(); enterLobby(); }
       else if(r === 'watch'){ el.hidden = true; const sp = $('#tbSpec', S.el); sp.hidden = false; sp.innerHTML = `SPECTATING <b>${esc(S.spectate.name)}</b> <button class="tb-btn" id="tbSpecBack">Results</button>`; $('#tbSpecBack', S.el).addEventListener('click', ()=>{ sp.hidden = true; el.hidden = false; }); }
     }));

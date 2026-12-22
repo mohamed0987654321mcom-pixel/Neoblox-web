@@ -376,12 +376,13 @@ body.tb-on #partyDock, body.tb-on #musicDock, body.tb-on #tokenDock, body.tb-on 
 
 /* ---------------------------------------------------------------- the winner's cutscene */
 .tb-cine{ position:absolute; inset:0; z-index:40; pointer-events:none; font-family:"Nunito Sans", system-ui, sans-serif; overflow:hidden; }
-.tb-cine .tint{ position:absolute; inset:0; opacity:0; mix-blend-mode:color; }
-.tb-cine .vst{ position:absolute; inset:0; opacity:0; mix-blend-mode:screen;
+.tb-cine .tint{ position:absolute; inset:0; opacity:0; display:none; }
+.tb-cine .vst{ position:absolute; inset:0; opacity:0; display:none;
   background:
     repeating-linear-gradient(90deg, transparent 0 37px, rgba(255,110,220,.55) 38px 40px, transparent 41px 83px, rgba(120,210,255,.6) 84px 85px, transparent 86px 131px, rgba(255,255,255,.7) 132px 133px, transparent 134px 170px),
     linear-gradient(0deg, rgba(60,140,255,.35), rgba(255,80,200,.25));
-  background-size:170px 100%, 100% 100%; animation:tbVst .5s linear infinite; }
+  background-size:170px 100%, 100% 100%; }
+.tb-cine .vst.on{ animation:tbVst .5s linear infinite; }
 @keyframes tbVst{ from{ background-position:0 0, 0 0; } to{ background-position:170px 0, 0 0; } }
 /* the badge: #1 in a ring, ULTIMATE ROYALE, a streak of lightning */
 .tb-cbadge{ position:relative; display:flex; align-items:center; gap:.18em; font-size:46px; }

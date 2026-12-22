@@ -59,7 +59,8 @@
     its tail turns to rays and it dives in — white — a whirl of cloud — and you come down a beam
     of light, seen from above, into the **Ultimate Showdown**: a match already going, with all
     your loot. *Pause run* (Esc) goes back to the lobby and keeps your run (the Ultimate Royale
-    pass) for later. The next match is built while the cutscene plays. Your level (wins in a row)
+    pass) for later; carrying it on (the 👑 button in the lobby, or *Join in progress* on the
+    results) replays the cutscene from the space part and brings you down the beam again. The next match is built while the cutscene plays. Your level (wins in a row)
     is kept on your device and resets when you're eliminated. All drawn with three.js in
     `tb-cine.js`; the announcer uses the browser's own voice.
   - **Weapons** — Assault Rifle, Burst Rifle (3-round bursts), SMG, Light Machine Gun (100-round

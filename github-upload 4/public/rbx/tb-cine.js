@@ -96,7 +96,7 @@
   }
 
   C.create = function(o){
-    const R = o.renderer, me = o.me, el = o.el, level = Math.max(1, o.level | 0);
+    const R = o.renderer, me = o.me, el = o.el, level = Math.max(1, o.level | 0), resume = o.from === 'space';
     const cam = new THREE.PerspectiveCamera(50, 1, 0.05, 6000);
     const cine = { t: 0, stage: 1, done: false, choice: null };
     const cues = {};
@@ -111,7 +111,7 @@
       <div class="cap" hidden></div>
       <div class="top2" hidden>${badge('small')}</div>
       <div class="lvl" hidden><span>ULTIMATE LEVEL</span><i>${level}</i></div>
-      <div class="note" hidden><b>!</b><span>Your Ultimate Level went up and your run is saved. You can take a break by going back to the lobby.</span></div>
+      <div class="note" hidden><b>!</b><span>${resume ? 'Your run carries on. You can take a break any time by going back to the lobby.' : 'Your Ultimate Level went up and your run is saved. You can take a break by going back to the lobby.'}</span></div>
       <div class="btns" hidden><button class="go">CONTINUE RUN</button><button class="stop">PAUSE RUN</button><small>Enter · Esc</small></div>
       <div class="white"><div class="load"></div></div>`;
     el.appendChild(ui);
@@ -123,7 +123,7 @@
     cine.end = ()=>{ if(cine.stage === 2) finish('pause'); };
 
     // ---- part 1, in the match: you light up, then light rises all round you
-    const fx1 = new THREE.Group(); o.scene.add(fx1);
+    const fx1 = new THREE.Group(); if(o.scene) o.scene.add(fx1);
     const glowA = sprite(0xffc8f0, 1, 0), glowB = sprite(0x7fd8ff, 1, 0), ringA = sprite(0xff7ae0, 1, 0, ringTex());
     fx1.add(glowA, glowB, ringA);
     const rise = [];
@@ -143,9 +143,12 @@
       cueAt('rise', T.rise, ()=> o.audio.cue('rise'));
       const tint = q('.tint');
       const pink = pulse(t, T.tint, T.continued, T.glow + 0.5), blue = band(t, T.rise, T.rise + 0.6);
-      tint.style.background = blue > pink ? 'rgba(40,120,255,1)' : 'rgba(255,40,120,1)';
-      tint.style.opacity = String(Math.max(pink * 0.42, blue * 0.38));
-      q('.vst').style.opacity = String(band(t, 8.25, 8.8));
+      // (plain see-through washes of colour: cheap to draw over the game)
+      const tk = Math.max(pink * 0.34, blue * 0.3);
+      tint.style.background = blue > pink ? 'radial-gradient(circle at 50% 55%, rgba(60,140,255,.55), rgba(30,70,220,1))' : 'radial-gradient(circle at 50% 55%, rgba(255,90,170,.5), rgba(230,20,90,1))';
+      tint.style.opacity = String(tk); tint.style.display = tk > 0.001 ? 'block' : 'none';
+      const vs = q('.vst'), vk = band(t, 8.25, 8.8);
+      vs.style.opacity = String(vk); vs.style.display = vk > 0 ? 'block' : 'none'; vs.classList.toggle('on', vk > 0);
       q('.white').style.opacity = String(band(t, T.flash1, T.hero));
       // you glow
       const c = me.pos.clone().add(new V3(0, 1.2, 0));
@@ -174,8 +177,8 @@
     function enterStage2(){
       if(cine.stage === 2) return;
       cine.stage = 2;
-      o.scene.remove(fx1); dispose(fx1);
-      show('.top1', false); show('.cap', false); q('.tint').style.opacity = '0'; q('.vst').style.opacity = '0';
+      if(fx1.parent) fx1.parent.remove(fx1); dispose(fx1);
+      show('.top1', false); show('.cap', false); q('.tint').style.display = 'none'; q('.vst').style.display = 'none'; q('.vst').classList.remove('on');
       q('.white').style.opacity = '1';
       S2 = build2();
       o.onStage2();
@@ -369,7 +372,7 @@
       // what's drawn over it
       const tunnelUI = t > T.ui && t < T.uiEnd;
       show('.top2', tunnelUI); show('.lvl', tunnelUI); show('.note', tunnelUI); show('.btns', tunnelUI);
-      let white = Math.max(1 - band(t, T.hero + 0.1, T.hero + 0.45), pulse(t, T.flash2, T.flash2 + 0.18, T.clouds + 0.12), band(t, T.white, T.vortex - 0.05) * (1 - band(t, T.vortex, T.vortex + 0.35)), band(t, T.flare2 + 0.15, T.end));
+      let white = Math.max(1 - band(t, cine.t0 + 0.1, cine.t0 + 0.45), pulse(t, T.flash2, T.flash2 + 0.18, T.clouds + 0.12), band(t, T.white, T.vortex - 0.05) * (1 - band(t, T.vortex, T.vortex + 0.35)), band(t, T.flare2 + 0.15, T.end));
       q('.white').style.opacity = String(clamp(white, 0, 1));
       if(t >= T.end){ finish('continue'); return; }
       if(!draw) return;
@@ -520,6 +523,14 @@
     cine.white = (on)=>{ q('.white').style.opacity = on ? '1' : '0'; };
     cine.loading = (txt)=>{ q('.load').textContent = txt; };
     // the white fades away to show where you're coming down
+    // carrying on a run from the lobby: no win this time, so the cutscene starts in space
+    cine.t0 = T.hero;
+    if(resume){
+      cine.t0 = cine.t = T.comet;
+      enterStage2();
+      // (the sounds of the shots before it don't all play at once)
+      ['hero', 'ring', 'clouds', 'burst', 'above'].forEach(n=> cues['a' + n] = true);
+    }
     cine.fadeOut = function(){ cine.dispose3d(); ui.classList.add('fade'); q('.load').textContent = ''; q('.white').style.opacity = '0'; ['.top2', '.lvl', '.note', '.btns'].forEach(k=> show(k, false)); setTimeout(()=> ui.remove(), 900); };
     return cine;
   };
