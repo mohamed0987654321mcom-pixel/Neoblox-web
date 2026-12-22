@@ -3,11 +3,12 @@
 //    bursts, meteors rain down on the island across the sea and circle round it, then one comes
 //    straight at the lobby and hits it — ULTIMATE ROYALE — and you choose: JOIN the event in the
 //    game, or stay and watch the island split from the lobby. (E.lobbyShow)
-//  - In the game (JOIN, or watch it again later): you stand on Thunder Isle while meteors strike all
-//    round you; they gather and circle the island; the ground cracks; and the island splits — the
-//    four lands pressed up against it drift out across the sea, growing into the countries of the
-//    new world (Emirates, Japan, Egypt, Norway), and the bridges build themselves across. Then you
-//    drop in. (E.create)
+//  - In the game (JOIN, or play it again later) — played, not a cutscene: you're on Thunder Isle with
+//    your own controls while meteors strike all round you; they gather and circle the island; the
+//    ground cracks and a shockwave throws you into the sky; you skydive while the island splits
+//    below — the four lands pressed up against it drift out across the sea, growing into the
+//    countries of the new world (Emirates, Japan, Egypt, Norway), and the bridges build themselves
+//    across — then the match begins and you glide down into it. (E.inMatch)
 // Both use the same split (E.layout) and the same meteors and explosions (E.fx). All three.js.
 'use strict';
 (function(){
@@ -311,222 +312,205 @@
     return sh;
   };
 
-  // ================================================================== the event in the game
-  // api: { renderer, el, post() → the picture pass or null, envTex, gfx, makeRig(), animate(rig, t, o),
-  //        audio: { burst(pos, mine), rumble(k), ui() }, onEnd(choice: 'drop' | 'lobby') }
-  E.T = { strike: 2.2, close: 8.6, crane: 9.6, ring: 10, aerial: 14, crack: 20.5, split0: 21, split1: 33, bridges: 33.2, title: 36, end: 40.5, auto: 53 };
-  E.create = function(api){
-    const T0 = E.T, ev = { t: 0, done: false, p: 0 }, rng = W.rng(777);
-    const sc = new THREE.Scene(); ev.scene = sc;
-    const cam = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.5, 12000); ev.camera = cam;
-    // a purple dusk sky with stars (it follows the camera)
-    const skyG = new THREE.SphereGeometry(8000, 32, 16), sc0 = new THREE.Color(0x100830), sc1 = new THREE.Color(0x4a2a90), sc2 = new THREE.Color(0xf0a6cc), col = new THREE.Color();
-    const skyC = new Float32Array(skyG.attributes.position.count * 3);
-    for(let i = 0; i < skyG.attributes.position.count; i++){ const y = skyG.attributes.position.getY(i) / 8000; if(y > 0.12) col.copy(sc1).lerp(sc0, smooth(0.12, 0.7, y)); else col.copy(sc2).lerp(sc1, smooth(-0.05, 0.12, y)); skyC.set([col.r, col.g, col.b], i * 3); }
-    skyG.setAttribute('color', new THREE.BufferAttribute(skyC, 3));
-    const sky = new THREE.Mesh(skyG, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })); sky.renderOrder = -10; sc.add(sky);
-    const stG = new THREE.BufferGeometry(), stP = new Float32Array(900 * 3);
-    for(let n = 0; n < 900; n++){ const a = rng() * 6.3, e = 0.15 + rng() * 1.3; stP.set([Math.cos(a) * Math.cos(e) * 7600, Math.sin(e) * 7600, Math.sin(a) * Math.cos(e) * 7600], n * 3); }
-    stG.setAttribute('position', new THREE.BufferAttribute(stP, 3));
-    const stars = new THREE.Points(stG, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.8, depthWrite: false })); stars.renderOrder = -9; sky.add(stars);
-    sc.fog = new THREE.FogExp2(0x8c5cb8, 0.0012);
-    sc.add(new THREE.HemisphereLight(0xc9b4ff, 0x4a3a44, 0.62));
-    const sun = new THREE.DirectionalLight(0xffc6a6, 1.05); sc.add(sun, sun.target);
-    sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 400 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
-    const rim = new THREE.DirectionalLight(0xb06bff, 0.55); rim.position.set(-200, 160, -300); sc.add(rim);
-    if(api.envTex) sc.environment = api.envTex;
-    const sea = W.buildSea({ real: true }); sea.scale.set(3, 1, 3); sc.add(sea);
-    sea.traverse(o=>{ if(o.material && o.material.roughness != null){ o.material.roughness = Math.max(0.42, o.material.roughness); } });
-    // the world, in five parts that can move
+  // ================================================================== the event in the game — played, not watched
+  // It's the start of a real Ultimate match: you're on Thunder Isle with your own controls while
+  // meteors strike all round you and gather to circle the island; the ground shakes and cracks; then
+  // a shockwave throws you high into the sky, and you skydive while the island splits below you —
+  // the four lands pressed up against it drift out and grow into the countries of the new world, the
+  // bridges build themselves — and you glide down and land in the match (the bots drop in, the loot
+  // and the storm appear). The match's own world is used, in five parts that move; when the split is
+  // over everything is put back exactly as the match had it.
+  // api: { scene, M, B, camera(), me, el, audio: { burst(pos, mine), rumble(k, dur), ui() },
+  //        banner(big, small, secs), shake(k), flash(k), launch(), onEnd() }
+  E.T = { strike: 2.2, close: 8.6, ring: 10, rumble: 14, crack: 20.5, launch: 3, split0: 21, split1: 33, bridges: 33.2, end: 36.5 };
+  E.inMatch = function(api){
+    const T0 = E.T, M = api.M, sc = api.scene, me = api.me, rng = W.rng(777);
+    const ev = { t: 0, p: 0, done: false, launchT: -1 };
     const G = countryGroups(sc);
-    const terrain = W.buildTerrain({ real: true });
-    terrain.children.slice().forEach(m=>{ const bs = m.geometry.boundingSphere, c = E.countryOf(bs.center.x, bs.center.z); G[c.id].inner.add(m); });
-    sc.remove(terrain);
-    const nature = W.buildNature({ real: true });
-    nature.children.slice().forEach(m=>{
+    // the world in five parts (put back where they were at the end)
+    const moved = [];
+    M.terrain.children.slice().forEach(m=>{ const bs = m.geometry.boundingSphere, c = E.countryOf(bs.center.x, bs.center.z); moved.push([m, M.terrain]); G[c.id].inner.add(m); });
+    M.nature.children.slice().forEach(m=>{
       const c = W.COUNTRIES.find(q=> Math.abs(q.cx - m.position.x) < 0.01 && Math.abs(q.cz - m.position.z) < 0.01) || E.countryOf(m.position.x, m.position.z);
-      G[c.id].inner.add(m);
+      moved.push([m, M.nature]); G[c.id].inner.add(m);
     });
-    // houses (each land's own); the bridges come at the end
+    // houses: the match's own (all in one) wait hidden; each land gets a copy that moves with it
+    const sysMeshes = Object.values(M.sys.meshes).map(s=> s.mesh);
+    sysMeshes.forEach(m=> m.visible = false);
     const byC = {}, bridges = [];
     W.pieces.forEach(p=>{ const x = (p.i + 0.5) * W.CELL, z = (p.k + 0.5) * W.CELL, c = W.countryAt(x, z); if(!c) bridges.push(p); else (byC[c.id] = byC[c.id] || []).push(p); });
     const caps = (list)=>{ const o = {}; list.forEach(p=> o[p.t] = (o[p.t] || 0) + 1); return o; };
     const systems = [];
-    W.COUNTRIES.forEach(c=>{ const list = byC[c.id] || []; if(!list.length) return; const s = TB.Build.create(G[c.id].inner, { real: true, caps: caps(list) }); list.forEach(p=> s.add(Object.assign({ house: true }, p))); systems.push(s); G[c.id].sys = s; });
-    const bridgeSys = bridges.length ? TB.Build.create(sc, { real: true, caps: caps(bridges) }) : null;
+    W.COUNTRIES.forEach(c=>{ const list = byC[c.id] || []; if(!list.length) return; const s = api.B.create(G[c.id].inner, { real: M.real, caps: caps(list) }); list.forEach(p=> s.add(Object.assign({ house: true }, p))); systems.push(s); });
+    let bridgeSys = null;
+    // what you'd find, and the storm: not yet
+    const hidden = [M.stormMesh].concat(M.chests.map(c=> c.mesh), M.boxes.map(b=> b.mesh), M.pickups.map(p=> p.mesh)).filter(Boolean);
+    hidden.forEach(o=> o.visible = false);
     G.place(0);
-    // you: on a road just outside Thunder Town
-    const home = G.home.sys;
-    // (a road outside town with an open view out over the land: nothing high and no houses ahead)
+    // where you start: a road just outside Thunder Town, facing out over open land
+    const homeSys = M.sys;
+    const houseAt = (x, z)=> homeSys.groundAt(x, z, W.height(x, z) + 30, 40, 2.5).y > W.height(x, z) + 1;
+    const near = (px, pz, rad)=> W.trees.some(t=> Math.abs(t.x - px) < rad && Math.abs(t.z - pz) < rad && Math.hypot(t.x - px, t.z - pz) < rad) || W.rocks.some(t=> Math.hypot(t.x - px, t.z - pz) < rad * 0.7);
     let spot = null, best = -1e9;
-    const houseAt = (x, z)=> home && home.groundAt(x, z, W.height(x, z) + 30, 40, 2.5).y > W.height(x, z) + 1;
     for(let a = 0; a < 6.3; a += 0.05) for(const rr of [58, 70, 84, 98]){
       const x = Math.cos(a) * rr, z = Math.sin(a) * rr, h = W.height(x, z);
-      if(!(h > 0.4 && W.roadDist(x, z) < 1.8) || houseAt(x, z)) continue;
-      const fx = x / rr, fz = z / rr; let sc0 = 0, blocked = false;
-      // (no trees by you, by the camera behind you, or just ahead)
-      const near = (px, pz, rad)=> W.trees.some(t=> Math.abs(t.x - px) < rad && Math.abs(t.z - pz) < rad && Math.hypot(t.x - px, t.z - pz) < rad) || W.rocks.some(t=> Math.hypot(t.x - px, t.z - pz) < rad * 0.7);
-      if(near(x, z, 5) || near(x - fx * 5 + fz * 2, z - fz * 5 - fx * 2, 6) || near(x - fx * 3, z - fz * 3, 5)) continue;
-      for(let d = 10; d <= 40; d += 10) if(near(x + fx * d, z + fz * d, 6)) sc0 -= 12;
-      for(let d = 15; d <= 150; d += 15){ const px = x + fx * d, pz = z + fz * d, ph = W.height(px, pz); sc0 -= Math.max(0, ph - h - d * 0.04) * 2; if(d <= 75 && houseAt(px, pz)) blocked = true; if(W.inside(px, pz) > 10) sc0 += 1; }
-      if(blocked) sc0 -= 40;
-      if(sc0 > best){ best = sc0; spot = new V3(x, h, z); }
+      if(!(h > 0.4 && W.roadDist(x, z) < 1.8) || houseAt(x, z) || near(x, z, 4)) continue;
+      const fx = x / rr, fz = z / rr; let s0 = 0;
+      for(let d = 15; d <= 150; d += 15){ const px = x + fx * d, pz = z + fz * d; s0 -= Math.max(0, W.height(px, pz) - h - d * 0.04) * 2; if(d <= 75 && houseAt(px, pz)) s0 -= 40; if(W.inside(px, pz) > 10) s0 += 1; }
+      if(s0 > best){ best = s0; spot = new V3(x, h, z); }
     }
-    spot = spot || new V3(30, W.height(30, 30), 30);
-    ev.spot = spot;
-    const rig = api.makeRig(); rig.group.position.copy(spot); rig.group.rotation.y = Math.atan2(spot.x, spot.z); sc.add(rig.group);
-    rig.group.traverse(o=>{ if(o.isMesh) o.castShadow = true; });
-    ev.rig = rig;
-    const face = rig.group.rotation.y;
-    // cracks
-    const cracks = crackLines(rng).map(l=>{ const m = ribbon(l.pts, l.w, 0xd48bff); m.renderOrder = 3; sc.add(m); return Object.assign(m, { line: l }); });
+    ev.spot = spot || new V3(30, W.height(30, 30), 30);
+    ev.face = Math.atan2(ev.spot.x, ev.spot.z);
+    // the cracks: round the island where the lands meet it, and running in toward the middle
+    const lines = crackLines(rng);
+    W.COUNTRIES.slice(1).forEach(c=>{
+      const a0 = Math.atan2(c.cz, c.cx);
+      for(let b = 0; b < 2; b++){
+        const a = a0 + (b ? 0.25 : -0.25), r0 = W.COUNTRIES[0].coast(a) - 4; let x = Math.cos(a) * r0, z = Math.sin(a) * r0, d = a + Math.PI; const pts = [];
+        for(let k = 0; k < 18; k++){ pts.push(new V3(x, Math.max(W.height(x, z), W.SEA) + 0.7, z)); d += (rng() - 0.5) * 0.6; x += Math.cos(d) * 8; z += Math.sin(d) * 8; }
+        lines.push({ pts, w: 5, c });
+      }
+    });
+    const cracks = lines.map(l=>{ const m = ribbon(l.pts, l.w, 0xd48bff); m.renderOrder = 3; sc.add(m); return Object.assign(m, { line: l }); });
     const seamPts = []; cracks.forEach(m=>{ if(m.line.w > 6) m.line.pts.forEach(p=> seamPts.push(p)); });
     const F = E.fx(sc, { k: 1 }); ev.fx = F;
-    // ---- the overlay
-    const el = document.createElement('div'); el.className = 'tbe';
-    el.innerHTML = `<div class="tbe-bars"><i></i><i></i></div><div class="tbe-flash"></div>
-      <div class="tbe-cap">☄️ ULTIMATE ROYALE · <b>THE SPLIT</b></div>
-      <div class="tbe-say"></div>
-      <div class="tbe-labels"></div>
-      <div class="tbe-title"><small>THE NEW WORLD</small><b>ULTIMATE ROYALE</b><span>${W.COUNTRIES.map(c=> c.flag).join(' ')} · ${W.COUNTRIES.length} islands · World Update ${W.UPDATE}</span></div>
-      <div class="tbe-end"><button class="tb-play" data-e="drop">☄️ DROP IN</button><button class="tb-btn ghost" data-e="lobby">Lobby</button><small>Dropping in <b>12</b>…</small></div>
-      <button class="tbe-skip" data-e="skip">Skip ›</button>`;
-    api.el.appendChild(el); ev.el = el;
-    const q = (s)=> el.querySelector(s);
-    el.querySelectorAll('[data-e]').forEach(b=> b.addEventListener('click', ()=>{ const a = b.dataset.e; if(api.audio && api.audio.ui) api.audio.ui(); if(a === 'skip') ev.skip(); else ev.finish(a); }));
-    const labels = W.COUNTRIES.map(c=>{ const d = document.createElement('div'); d.className = 'tbe-label'; d.innerHTML = `<b>${c.flag} ${c.name.toUpperCase()}</b>`; q('.tbe-labels').appendChild(d); return { c, d, on: false }; });
-    function say(txt, dur){ const s = q('.tbe-say'); s.textContent = txt; s.classList.remove('in'); void s.offsetWidth; s.classList.add('in'); ev.sayEnd = ev.t + (dur || 3); }
+    // the lands' names (as they arrive)
+    const box = document.createElement('div'); box.className = 'tbe'; api.el.appendChild(box);
+    const labels = W.COUNTRIES.map(c=>{ const d = document.createElement('div'); d.className = 'tbe-label'; d.innerHTML = `<b>${c.flag} ${c.name.toUpperCase()}</b>`; box.appendChild(d); return { c, d, on: false }; });
     // ---- the timeline
     const fired = new Set();
     const at = (key, t, fn)=>{ if(!fired.has(key) && ev.t >= t){ fired.add(key); fn(); } };
-    const camFwd = ()=>{ cam.getWorldDirection(_a); _a.y = 0; return _a.normalize(); };
-    const landAhead = (dMin, dMax, spread)=>{
-      for(let n = 0; n < 30; n++){
-        const f = camFwd(), a = Math.atan2(f.z, f.x) + (rng() - 0.5) * 2 * spread, d = dMin + rng() * (dMax - dMin), x = spot.x + Math.cos(a) * d, z = spot.z + Math.sin(a) * d;
-        if(W.inside(x, z) > 12 && E.countryOf(x, z).id === 'home' && W.height(x, z) > 0.4) return new V3(x, W.height(x, z), z);
+    const camFwd = ()=>{ api.camera().getWorldDirection(_a); _a.y = 0; return _a.normalize(); };
+    const onHome = (x, z)=> W.inside(x, z) > 12 && E.countryOf(x, z).id === 'home' && W.height(x, z) > 0.4;
+    // somewhere you can see (mostly), on Thunder Isle
+    const landSeen = (dMin, dMax, spread)=>{
+      for(let n = 0; n < 40; n++){
+        const f = camFwd(), ang = Math.atan2(f.z, f.x) + (rng() - 0.5) * 2 * spread, d = dMin + rng() * (dMax - dMin), x = me.pos.x + Math.cos(ang) * d, z = me.pos.z + Math.sin(ang) * d;
+        if(onHome(x, z)) return new V3(x, W.height(x, z), z);
       }
-      return new V3(spot.x + 120, W.height(spot.x + 120, spot.z), spot.z);
+      for(let n = 0; n < 40; n++){ const x = (rng() - 0.5) * 360, z = (rng() - 0.5) * 360; if(onHome(x, z)) return new V3(x, W.height(x, z), z); }
+      return new V3(0, W.height(0, 0), 0);
     };
     const skyFrom = (to)=>{ const f = camFwd().clone(), sd = new V3(-f.z, 0, f.x).multiplyScalar((rng() < 0.5 ? -1 : 1) * (260 + rng() * 220)); return to.clone().add(sd).add(f.multiplyScalar(-120 + rng() * 80)).add(new V3(0, 380 + rng() * 160, 0)); };
-    const strike = (to, size, o)=>{ const from = skyFrom(to); F.meteor(from, to, 1.5 + rng() * 0.5, Math.max(2.2, size * 0.08), (p)=>{ const d = p.distanceTo(cam.position); F.impact(p, size, G.home.inner, Object.assign({ smokeFor: 14, light: 5, shake: clamp(60 / d, 0, 1.4) }, o)); if(api.audio){ if(d < 220) api.audio.burst(p, d < 60); else api.audio.rumble(clamp(140 / d, 0.1, 0.7)); } }, 80); };
+    const strike = (to, size, o)=>{
+      F.meteor(skyFrom(to), to, 1.5 + rng() * 0.5, Math.max(2.2, size * 0.08), (p)=>{
+        const d = p.distanceTo(api.camera().position);
+        F.impact(p, size, G.home.inner, Object.assign({ smokeFor: 16, light: 5 }, o));
+        api.shake(clamp(50 / d, 0.05, 1.2));
+        if(api.audio){ if(d < 220) api.audio.burst(p, d < 60); else api.audio.rumble(clamp(140 / d, 0.1, 0.7)); }
+        // (right next to you: it knocks you off your feet)
+        const md = p.distanceTo(me.pos);
+        if(md < 45 && me.state === 'ground'){ const k = (45 - md) / 45; me.vel.x += (me.pos.x - p.x) / md * 11 * k; me.vel.z += (me.pos.z - p.z) / md * 11 * k; me.vel.y = 7 * k + 2; me.onGround = false; }
+      }, 80);
+    };
     const ring = [];
     const ringPos = (i, t, out)=>{ const a = i / 8 * Math.PI * 2 + t * 0.32, R = 330; return out.set(Math.cos(a) * R, 95 + Math.sin(t * 1.1 + i) * 8, Math.sin(a) * R); };
     function timeline(dt){
       const t = ev.t;
-      at('cap', 0.3, ()=> q('.tbe-cap').classList.add('in'));
-      at('capOff', 5.5, ()=> q('.tbe-cap').classList.remove('in'));
-      at('skip', 1.5, ()=> q('.tbe-skip').classList.add('in'));
-      // meteors strike all round you
-      [2.2, 3.1, 3.9, 4.6, 5.4, 6.1, 6.9, 7.6].forEach((s, n)=> at('s' + n, s - 1.6, ()=> strike(landAhead(n % 3 ? 90 : 55, n % 3 ? 260 : 130, 0.5), 34 + rng() * 22)));
-      at('close', T0.close - 1.6, ()=> strike(landAhead(28, 36, 0.22), 34, { shake: 1.8, flash: 0.6 }));
-      at('closeSay', T0.close, ()=> say('☄️ METEORS!', 2.2));
-      // they gather and circle the island
+      at('hello', 0.4, ()=> api.banner('☄️ ULTIMATE ROYALE', 'Meteors are coming — look up!' + (api.touch ? '' : ' · Enter skips'), 4));
+      [2.2, 3.1, 3.9, 4.6, 5.4, 6.1, 6.9, 7.6].forEach((s, n)=> at('s' + n, s - 1.6, ()=> strike(landSeen(n % 3 ? 90 : 55, n % 3 ? 260 : 130, 0.5), 34 + rng() * 22)));
+      at('close', T0.close - 1.6, ()=> strike(landSeen(26, 34, 0.25), 34, { flash: 0.5 }));
+      // they gather, and circle the island
       for(let i = 0; i < 8; i++) at('r' + i, T0.ring + i * 0.35, ()=>{ const m = F.rock(5.5); const a = skyFrom(new V3(0, 0, 0)); m.position.copy(a); ring.push({ m, i, from: a, t0: ev.t, state: 'in' }); });
       ring.forEach(g=>{
         if(g.state === 'in'){ const k = ease((t - g.t0) / 3.2); ringPos(g.i, t, _b); _c.copy(g.from).lerp(_b, k); _a.copy(_c).sub(g.m.position); g.m.position.copy(_c); g.m.aim(_a); if(k >= 1) g.state = 'ring'; }
         else if(g.state === 'ring'){ ringPos(g.i, t, _b); _a.copy(_b).sub(g.m.position); g.m.position.copy(_b); g.m.aim(_a); g.m.userData.rock.rotation.y += dt; }
       });
-      at('ringSay', T0.aerial + 0.5, ()=> say('They\'re circling the island…', 3));
+      at('ringSay', T0.ring + 3, ()=> api.banner('THEY\'RE CIRCLING THE ISLAND', 'The ground is shaking…', 3));
       // the ground cracks
-      const glow = smooth(T0.aerial + 1, T0.crack, t) * (1 - smooth(T0.split0 + 4, T0.split0 + 11, t)) + (t > T0.crack ? Math.max(0, 1 - (t - T0.crack) * 1.5) * 0.8 : 0);
-      cracks.forEach(m=>{ m.material.opacity = clamp(glow, 0, 1) * (m.line.w > 6 ? 1 : 0.8); });
-      [15, 17.5, 19.3].forEach((s, n)=> at('rum' + n, s, ()=>{ F.shake = Math.max(F.shake, 0.25 + n * 0.15); if(api.audio) api.audio.rumble(0.35 + n * 0.15); }));
-      at('crack', T0.crack, ()=>{ F.flash = 0.9; F.shake = 1.5; if(api.audio){ api.audio.rumble(1.1, 3.5); api.audio.burst(null, true); } say('THE ISLAND IS SPLITTING!', 3.2); });
+      const glow = smooth(T0.rumble, T0.crack, t) * (1 - smooth(T0.split0 + 4, T0.split0 + 11, t)) + (t > T0.crack ? Math.max(0, 1 - (t - T0.crack) * 1.5) * 0.8 : 0);
+      cracks.forEach(m=>{ m.material.opacity = clamp(glow, 0, 1); });
+      if(t > T0.rumble && t < T0.crack) api.shake(0.12 + 0.25 * smooth(T0.rumble, T0.crack, t));
+      [T0.rumble + 1, T0.rumble + 3.5, T0.rumble + 5.3].forEach((s, n)=> at('rum' + n, s, ()=>{ if(api.audio) api.audio.rumble(0.35 + n * 0.15); }));
+      // the island cracks open — and the shockwave throws you into the sky
+      at('crack', T0.crack, ()=>{
+        F.impact(new V3(0, W.height(0, 0) + 2, 0), 120, null, { smokeFor: 0.1, light: 9 });
+        api.flash(0.9); api.shake(1.4);
+        if(api.audio){ api.audio.rumble(1.1, 3.5); api.audio.burst(null, true); }
+        api.banner('THE ISLAND IS SPLITTING!', 'Hold on!', 2.4);
+        launch();
+      });
       // the split
-      ev.p = smooth(T0.split0, T0.split1, t) ; G.place(ev.p);
-      if(t > T0.split0 && t < T0.split0 + 7){ F.shake = Math.max(F.shake, 0.35 * (1 - (t - T0.split0) / 7)); ev.sprayT = (ev.sprayT || 0) - dt; if(ev.sprayT <= 0){ ev.sprayT = 0.05; const sp = seamPts[(rng() * seamPts.length) | 0]; if(sp) F.puff(_a.copy(sp).add(new V3(0, 2, 0)), 70, 0xeaf2ff, new V3((rng() - 0.5) * 6, 9 + rng() * 6, (rng() - 0.5) * 6), 3.2, 'normal'); } }
+      ev.p = smooth(T0.split0, T0.split1, t); G.place(ev.p);
+      if(t > T0.split0 && t < T0.split0 + 7){ ev.sprayT = (ev.sprayT || 0) - dt; if(ev.sprayT <= 0){ ev.sprayT = 0.05; const sp = seamPts[(rng() * seamPts.length) | 0]; if(sp) F.puff(_a.copy(sp).add(new V3(0, 2, 0)), 70, 0xeaf2ff, new V3((rng() - 0.5) * 6, 9 + rng() * 6, (rng() - 0.5) * 6), 3.2, 'normal'); } }
+      at('look', T0.split0 + 2.6, ()=> api.banner('LOOK DOWN', 'The world is splitting apart below you', 3.2));
       // the circling meteors dive into the new lands as they arrive
       ring.forEach(g=>{
         const c = W.COUNTRIES[1 + g.i % 4], when = T0.split0 + 6 + g.i * 0.8;
         if(g.state === 'ring' && t >= when){
           g.state = 'gone'; F.drop(g.m);
-          const L = E.layout(c, 1), a = (g.i < 4 ? -1 : 1) * 0.35, to = new V3(L.x + Math.cos(a) * 60, 0, L.z + Math.sin(a) * 60); to.y = W.height(c.cx + Math.cos(a) * 60, c.cz + Math.sin(a) * 60) + 1;
-          F.meteor(g.m.position.clone(), to, T0.split1 + 0.4 - when + g.i * 0.12, 5.5, (p)=>{ F.impact(p, 70, G[c.id].inner, { smokeFor: 10, light: 6 }); if(api.audio) api.audio.rumble(0.55); }, 160);
+          const a = (g.i < 4 ? -1 : 1) * 0.35, lx = c.cx + Math.cos(a) * 60, lz = c.cz + Math.sin(a) * 60, to = new V3(lx, W.height(lx, lz) + 1, lz);
+          F.meteor(g.m.position.clone(), to, T0.split1 + 0.4 - when + g.i * 0.12, 5.5, (p)=>{ F.impact(p, 70, G[c.id].inner, { smokeFor: 10, light: 6 }); if(api.audio) api.audio.rumble(0.45); }, 160);
         }
       });
-      // the lands' names, as they get there
-      labels.forEach((l, n)=>{ if(!l.on && t >= T0.split1 - 1.5 + n * 0.5 && t < T0.title - 0.4){ l.on = true; l.d.classList.add('in'); if(api.audio && api.audio.ui) api.audio.ui(); } });
-      at('labelsOff', T0.title - 0.4, ()=> labels.forEach(l=>{ l.on = false; l.d.classList.remove('in'); l.d.style.visibility = 'hidden'; }));
-      at('bridges', T0.bridges, ()=>{ if(bridgeSys) bridges.forEach(p=> bridgeSys.add(Object.assign({ house: true }, p), true)); say('The bridges are building themselves…', 2.3); });
-      at('title', T0.title, ()=>{ q('.tbe-title').classList.add('in'); if(api.audio && api.audio.burst) api.audio.burst(null, false); });
-      at('end', T0.end, ()=> showEnd());
-      if(fired.has('end') && !ev.done){ const left = Math.ceil(T0.auto - t); const b = q('.tbe-end small b'); if(b) b.textContent = Math.max(0, left); if(t >= T0.auto) ev.finish('drop'); }
+      labels.forEach((l, n)=>{ if(!l.on && t >= T0.split1 - 1.5 + n * 0.5 && t < T0.end + 3){ l.on = true; l.d.classList.add('in'); if(api.audio && api.audio.ui) api.audio.ui(); } });
+      at('bridges', T0.bridges, ()=>{ bridgeSys = bridges.length ? api.B.create(sc, { real: M.real, caps: caps(bridges) }) : null; if(bridgeSys) bridges.forEach(p=> bridgeSys.add(Object.assign({ house: true }, p), true)); });
+      at('end', T0.end, ()=> finish());
     }
-    function showEnd(){ q('.tbe-end').classList.add('in'); q('.tbe-skip').classList.remove('in'); q('.tbe-title').classList.add('in'); }
-    // ---- the camera
-    const P = spot.clone().add(new V3(0, 1.6, 0));
-    const camAt = (t, pos, look)=>{
-      const fx = Math.sin(face), fz = Math.cos(face), sx = fz, sz = -fx;   // (where you face; your right)
-      const ground = (tt)=>{
-        const k = smooth(0, 9, tt), back = lerp(4.2, 6.5, k), side = lerp(1.5, 2.6, k), up = lerp(1.9, 2.5, k);
-        _a.set(spot.x - fx * back + sx * side, spot.y + up, spot.z - fz * back + sz * side);
-        const ahead = lerp(40, 70, k), lift = lerp(8, 22, smooth(0.5, 6, tt));
-        _b.set(spot.x + fx * ahead - sx * 6, spot.y + lift, spot.z + fz * ahead - sz * 6);
-        return [_a, _b];
-      };
-      const aerial = (tt)=>{ const a = face + 2.4 + tt * 0.05, R = lerp(520, 1150, smooth(T0.split0, T0.split1 - 1, tt)), H = lerp(300, 1500, smooth(T0.split0 - 0.5, T0.split1 - 1, tt)); return [_a.set(Math.sin(a) * R, H, Math.cos(a) * R), _b.set(0, 0, 0)]; };
-      const finale = (tt)=>{ const k = ease((tt - T0.split1 - 0.5) / 5); const [p1, l1] = aerial(T0.split1 - 0.5); const pp = p1.clone(), ll = l1.clone(); const a = face + 2.4 + tt * 0.02; pp.lerp(_c.set(Math.sin(a) * 860, 560, Math.cos(a) * 860), k); ll.lerp(_c.set(0, 0, 0), k); return [pp, ll]; };
-      let p, l;
-      if(t < T0.crane){ [p, l] = ground(t); pos.copy(p); look.copy(l); }
-      else if(t < T0.aerial){ const k = ease((t - T0.crane) / (T0.aerial - T0.crane)); const [p0, l0] = ground(T0.crane); pos.copy(p0); look.copy(l0); const [p1, l1] = aerial(T0.aerial); pos.lerp(p1, k); look.lerp(l1, k); }
-      else if(t < T0.split1 - 0.5){ [p, l] = aerial(t); pos.copy(p); look.copy(l); }
-      else { [p, l] = finale(t); pos.copy(p); look.copy(l); }
-    };
-    const _p = new V3(), _l = new V3();
-    ev.frame = function(dt, draw){
+    // the shockwave: up, up, up (you, in the air, high over the island)
+    function launch(){ ev.launchT = 0; ev.launchFrom = me.pos.clone(); api.launch(); }
+    ev.launching = ()=> ev.launchT >= 0 && ev.launchT < T0.launch;
+    function moveLaunch(dt){
+      if(ev.launchT < 0) return;
+      ev.launchT += dt;
+      const k = Math.min(1, ev.launchT / T0.launch), e = 1 - Math.pow(1 - k, 3);
+      me.pos.set(ev.launchFrom.x * (1 - e * 0.35), ev.launchFrom.y + e * 520, ev.launchFrom.z * (1 - e * 0.35));
+      me.vel.set(0, k < 1 ? 20 : -4, 0); me.onGround = false;
+      if(k >= 1) ev.launchT = -1;
+    }
+    // (before the split: stay on Thunder Isle — the lands pressed up against it aren't really there yet)
+    function keepOn(){
+      if(ev.launchT >= 0 || ev.t >= T0.crack || me.state !== 'ground') return;
+      const ins = W.inside(me.pos.x, me.pos.z);
+      if(ins < 16){ const r = Math.hypot(me.pos.x, me.pos.z) || 1, k = (16 - ins) / r; me.pos.x -= me.pos.x * k; me.pos.z -= me.pos.z * k; me.vel.x *= 0.3; me.vel.z *= 0.3; if(!ev.warned){ ev.warned = true; api.banner('THE GROUND IS SHAKING', 'Stay on the island!', 2); } }
+    }
+    ev.frame = function(dt){
       if(ev.done) return;
       ev.t += dt;
       timeline(dt);
-      if(ev.sayEnd && ev.t >= ev.sayEnd){ ev.sayEnd = 0; q('.tbe-say').classList.remove('in'); }
+      moveLaunch(dt);
+      keepOn();
       F.update(dt);
       if(bridgeSys) bridgeSys.update(dt);
-      if(sea.update) sea.update(ev.t);
-      // you: a wave hello, then watching the sky (and a flinch when one lands close)
-      const t = ev.t, em = t > 0.6 && t < 3.2 ? { type: 'wave', startedAt: 0.6 } : null;
-      rig.group.userData.baseY = face;
-      api.animate(rig, t, { speedFactor: 0, emote: em });
-      if(!em && rig.headPivot) rig.headPivot.rotation.x = -0.35 * smooth(2, 4, t);
-      camAt(t, _p, _l);
-      const s = F.shake * (cam.position.y > 200 ? 6 : 0.35);
-      cam.position.copy(_p).add(_a.set((Math.random() - 0.5) * s, (Math.random() - 0.5) * s, (Math.random() - 0.5) * s));
-      cam.lookAt(_l);
-      sky.position.copy(cam.position);
-      sc.fog.density = lerp(0.0012, 0.00018, smooth(30, 900, cam.position.y));
-      sun.castShadow = api.gfx() === 'high' && t < T0.aerial;
-      sun.position.copy(spot).add(_a.set(-140, 120, 90)); sun.target.position.copy(spot);
-      // the flash and the names on screen
-      const fl = q('.tbe-flash'); fl.style.opacity = F.flash.toFixed(3);
-      if(draw){
-        const w = innerWidth, h = innerHeight;
-        labels.forEach(l=>{ if(!l.on) return; const L = E.layout(l.c, ev.p); _a.set(L.x, (l.c.id === 'japan' ? 120 : 60), L.z).project(cam); const on = _a.z < 1 && Math.abs(_a.x) < 1.1 && Math.abs(_a.y) < 1.1; l.d.style.visibility = on ? 'visible' : 'hidden'; l.d.style.transform = `translate(${((_a.x + 1) / 2 * w).toFixed(1)}px, ${((1 - _a.y) / 2 * h).toFixed(1)}px)`; });
-        const post = api.post && api.post();
-        if(post) post.render(sc, cam, { bloom: 0.42, threshold: 0.88, time: ev.t, flash: 0 });
-        else { api.renderer.setRenderTarget(null); api.renderer.render(sc, cam); }
-      }
     };
-    // skip to the end: everything where it ends up
+    // after the camera's moved: thinner haze up high (so you can see the lands), a darker sky while it's on
+    ev.afterCamera = function(){
+      const cam = api.camera(), fog = sc.fog;
+      if(fog && fog.isFogExp2 && cam.position.y > 60) fog.density = Math.min(fog.density, lerp(0.0016, 0.00045, smooth(60, 320, cam.position.y)));
+      return 0.45 * smooth(0, 3, ev.t) * (1 - smooth(T0.split1, T0.end + 2, ev.t)) + (ev.t > T0.crack ? Math.max(0, 0.4 - (ev.t - T0.crack) * 0.3) : 0);
+    };
+    ev.draw = function(w, h){
+      const cam = api.camera();
+      labels.forEach(l=>{ if(!l.on) return; const L = E.layout(l.c, ev.p); _a.set(L.x, (l.c.id === 'japan' ? 120 : 60), L.z).project(cam); const on = _a.z < 1 && Math.abs(_a.x) < 1.1 && Math.abs(_a.y) < 1.1; l.d.style.visibility = on ? 'visible' : 'hidden'; l.d.style.transform = `translate(${((_a.x + 1) / 2 * w).toFixed(1)}px, ${((1 - _a.y) / 2 * h).toFixed(1)}px)`; });
+    };
+    // over: everything back where the match had it; the lands' names fade a moment later
+    function finish(){
+      if(ev.done) return;
+      ev.done = true; ev.p = 1; G.place(1);
+      ring.forEach(g=>{ if(g.state !== 'gone'){ g.state = 'gone'; F.drop(g.m); } });
+      F.clear();
+      moved.forEach(([m, parent])=> parent.add(m));
+      // (the piece shapes are shared with the match's own buildings: free only each copy's instance list)
+      systems.forEach(s=> Object.values(s.meshes).forEach(x=>{ x.mesh.parent && x.mesh.parent.remove(x.mesh); x.mesh.dispose(); }));
+      if(bridgeSys) Object.values(bridgeSys.meshes).forEach(x=>{ sc.remove(x.mesh); x.mesh.dispose(); });
+      sysMeshes.forEach(m=> m.visible = true);
+      hidden.forEach(o=> o.visible = true);
+      cracks.forEach(m=>{ sc.remove(m); m.geometry.dispose(); m.material.dispose(); });
+      setTimeout(()=>{ labels.forEach(l=> l.d.classList.remove('in')); setTimeout(()=> box.remove(), 700); }, 2500);
+      api.onEnd();
+    }
+    // Enter: skip to the end (you, up in the sky over the new world)
     ev.skip = function(){
-      if(ev.done || ev.t >= T0.end) return;
-      F.clear(); ring.forEach(g=>{ if(g.state !== 'gone'){ g.state = 'gone'; F.drop(g.m); } });
-      ['cap', 'capOff', 'skip', 'close', 'closeSay', 'ringSay', 'crack', 'bridges', 'title', 'end'].forEach(k=> fired.add(k));
-      for(let n = 0; n < 8; n++){ fired.add('s' + n); fired.add('r' + n); }
-      [0, 1, 2].forEach(n=> fired.add('rum' + n));
-      ev.t = T0.end; ev.p = 1; G.place(1);
-      cracks.forEach(m=> m.material.opacity = 0);
-      if(bridgeSys) bridges.forEach(p=> bridgeSys.add(Object.assign({ house: true }, p)));
-      fired.add('labelsOff'); labels.forEach(l=>{ l.on = false; l.d.style.visibility = 'hidden'; });
-      q('.tbe-cap').classList.remove('in'); q('.tbe-say').classList.remove('in'); ev.sayEnd = 0;
-      showEnd();
+      if(ev.done) return;
+      ['hello', 'close', 'ringSay', 'crack', 'look', 'bridges'].forEach(k=> fired.add(k));
+      if(!ev.launchFrom){ ev.launchFrom = me.pos.clone(); api.launch(); }
+      ev.launchT = -1; me.pos.set(ev.launchFrom.x * 0.65, ev.launchFrom.y + 520, ev.launchFrom.z * 0.65); me.vel.set(0, -4, 0); me.onGround = false;
+      ev.t = T0.end; labels.forEach(l=>{ l.on = true; l.d.classList.add('in'); });
+      finish();
     };
-    ev.finish = function(choice){ if(ev.done) return; ev.done = true; api.onEnd(choice === 'lobby' ? 'lobby' : 'drop'); };
-    ev.key = function(code){ if(code === 'Escape') ev.finish('lobby'); else if(code === 'Space' || code === 'Enter'){ if(ev.t >= T0.end) ev.finish('drop'); else ev.skip(); } };
-    ev.dispose = function(){
-      ev.done = true; clearTimeout(ev.sayT);
-      F.dispose();
-      sc.traverse(o=>{ if(o.geometry) o.geometry.dispose(); if(o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m=>{ if(m && m.dispose) m.dispose(); }); });
-      el.remove();
-    };
-    ev.G = G; ev.cracks = cracks; ev.ring = ring; ev.bridges = bridges; ev.bridgeSys = bridgeSys;
+    ev.dispose = function(){ if(!ev.done){ ev.done = true; moved.forEach(([m, parent])=> parent.add(m)); sysMeshes.forEach(m=> m.visible = true); hidden.forEach(o=> o.visible = true); } F.dispose(); box.remove(); };
+    ev.G = G; ev.cracks = cracks; ev.ring = ring; ev.bridges = bridges; ev.systems = systems;
+    ev.bridgeSys = ()=> bridgeSys;
     return ev;
   };
 })();
