@@ -3075,6 +3075,9 @@
     for(const t of e.changedTouches){
       const btn = t.target.closest && t.target.closest('.tb-tb');
       if(btn){ touchButton(btn.dataset.t, true, t.identifier); if(btn.dataset.t === 'fire' || btn.dataset.t === 'aim') S.lookId = S.lookId == null ? t.identifier : S.lookId; S.lastLook = { x: t.clientX, y: t.clientY, id: t.identifier }; continue; }
+      // a hotbar slot: switch to it right here too (some phones' browsers are slow to send the tap on)
+      const sl = t.target.closest && t.target.closest('#tbHotbar .sl');
+      if(sl && S.M && S.M.me.alive){ select(S.M.me, +sl.dataset.s); continue; }
       if(t.target.closest && (t.target.closest('.tb-hotbar') || t.target.closest('.tb-buildbar') || t.target.closest('.tb-pause') || t.target.closest('.tb-results'))) continue;
       if(t.clientX < innerWidth * 0.42 && S.stickId == null){ S.stickId = t.identifier; S.stick0 = { x: t.clientX, y: t.clientY }; const st = $('#tbStick', S.el); st.style.left = t.clientX + 'px'; st.style.top = t.clientY + 'px'; st.classList.add('on'); }
       else if(S.lookId == null){ S.lookId = t.identifier; S.lastLook = { x: t.clientX, y: t.clientY, id: t.identifier }; }

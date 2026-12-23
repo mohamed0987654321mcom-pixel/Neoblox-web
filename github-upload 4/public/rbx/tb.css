@@ -29,6 +29,8 @@ body.tb-on #partyDock, body.tb-on #musicDock, body.tb-on #tokenDock, body.tb-on 
 /* ---------------- HUD */
 .tb-hud{ position:absolute; inset:0; pointer-events:none; }
 .tb-hud .tb-hotbar, .tb-hud .tb-buildbar, .tb-hud .tb-spec{ pointer-events:auto; }
+/* (the touch layer covers the whole screen: only its buttons take taps — the rest goes through to the
+   hotbar, the build bar and the game, so you can switch weapons on a phone) */
 .tb-tr{ position:absolute; right:16px; top:14px; display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
 .tb-mini{ width:200px; height:200px; border-radius:8px; border:3px solid rgba(255,255,255,.85); box-shadow:0 4px 18px rgba(0,0,0,.4); background:#2b8ec0; }
 .tb-stats{ display:flex; gap:6px; }
