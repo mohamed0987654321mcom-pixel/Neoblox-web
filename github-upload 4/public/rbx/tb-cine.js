@@ -8,6 +8,8 @@
 //   the comet you fall through streaks of light (CONTINUE RUN / PAUSE RUN) — the comet flies at a
 //   star that bursts into a swirling ∞ galaxy, its tail turns to rays, it dives in — white — a
 //   whirl of cloud — and you come down a beam of light into a match that's already going.
+//   (Won on the iPhone Duo — the event — and instead of the star, the iPhone Duo appears out there:
+//   it unfolds, its screen lights up, and it sucks you in. You play the next match as one.)
 // The next match is built out of sight while the cutscene plays. All three.js, nothing to download.
 'use strict';
 (function(){
@@ -96,7 +98,7 @@
   }
 
   C.create = function(o){
-    const R = o.renderer, me = o.me, el = o.el, level = Math.max(1, o.level | 0), resume = o.from === 'space';
+    const R = o.renderer, me = o.me, el = o.el, level = Math.max(1, o.level | 0), resume = o.from === 'space', duo = o.duo || null;
     const cam = new THREE.PerspectiveCamera(50, 1, 0.05, 6000);
     const cine = { t: 0, stage: 1, done: false, choice: null };
     const cues = {};
@@ -112,6 +114,7 @@
       <div class="top2" hidden>${badge('small')}</div>
       <div class="lvl" hidden><span>ULTIMATE LEVEL</span><i>${level}</i></div>
       <div class="note" hidden><b>!</b><span>${resume ? 'Your run carries on. You can take a break any time by going back to the lobby.' : 'Your Ultimate Level went up and your run is saved. You can take a break by going back to the lobby.'}</span></div>
+      <div class="duocap" hidden><small>THE</small><b>📱 iPHONE DUO</b><span>is pulling you in!</span></div>
       <div class="btns" hidden><button class="go">CONTINUE RUN</button><button class="stop">PAUSE RUN</button><small>Enter · Esc</small></div>
       <div class="white"><div class="load"></div></div>`;
     el.appendChild(ui);
@@ -304,6 +307,21 @@
       for(let n = 0; n < 70; n++){ const m = plane(1, 1, tailTex(), PAL[n % PAL.length], 0, true); m.scale.set(0.25 + Math.random() * 1.1, 160 + Math.random() * 420, 1); m.rotation.z = (Math.random() - 0.5) * 0.75; m.userData.op = 0.35 + Math.random() * 0.6; s.rays.add(m); }
       s.space.add(s.rays);
       s.boom = sprite(0xffffff, 1, 0); s.space.add(s.boom);
+      // the iPhone Duo (won on it): out where the star would be, facing you
+      if(duo){
+        s.duo = new THREE.Group(); s.duo.position.copy(G); s.space.add(s.duo);
+        s.duoFace = new THREE.Group(); s.duo.add(s.duoFace);
+        s.duoFace.lookAt(new V3(0, 1, 0));   // (facing where you are)
+        const k = 46 / 0.166; duo.scene.scale.setScalar(k); duo.scene.position.set(0, -0.059 * k, 0); duo.scene.rotation.set(0, 0, 0);
+        s.duoFace.add(duo.scene);
+        s.duoGlow = sprite(0x9fd0ff, 1, 0); s.duoFace.add(s.duoGlow);
+        s.duoSuck = new THREE.Group(); s.duoFace.add(s.duoSuck); s.duoSuck.position.z = 1;
+        for(let n = 0; n < 3; n++){ const m = sprite([0xff7ae0, 0x7fd8ff, 0xffffff][n], 1, 0, ringTex()); s.duoSuck.add(m); }
+        s.space.add(new THREE.HemisphereLight(0xcfe0ff, 0x302050, 1.1));
+        const dl = new THREE.DirectionalLight(0xffffff, 1.6); dl.position.set(-60, 80, 120); s.space.add(dl);
+        if(o.envTex) s.space.environment = o.envTex;
+        duo.setFold(1);
+      }
 
       // inside the comet: you fall through streaks of light
       s.tunnel = new THREE.Scene();
@@ -470,7 +488,7 @@
       } else if(t < T.vortex){
         // ---- the comet flies at a star; the star bursts into an ∞ galaxy; the tail turns to rays; in it goes
         const cm = s.comet, G = s.G;
-        s.star.visible = true; s.gal.visible = true; s.rays.visible = true;
+        s.star.visible = !s.duo; s.gal.visible = !s.duo; s.rays.visible = true;
         const sk = ease(band(t, T.star, T.flare)), fk = pulse(t, T.flare - 0.1, T.flare + 0.25, T.ring2 + 0.6);
         s.starCore.scale.setScalar(1 + sk * 5 + fk * 8); s.starGlow.scale.setScalar(3 + sk * 12 + fk * 30); s.starGlow.material.opacity = 0.5 + sk * 0.4;
         s.starCore.material.opacity = 1 - band(t, T.galaxy + 0.6, T.rays) * 0.6;
@@ -496,6 +514,23 @@
         const bk = band(t, T.white - 0.2, T.vortex);
         s.boom.position.copy(G); s.boom.scale.setScalar(10 + bk * bk * 900); s.boom.material.opacity = bk;
         look(60, Math.sin(t * 0.3) * 2, Math.cos(t * 0.25), 0, 6 + Math.sin(t * 0.3) * 2, -4, -100);
+        if(s.duo){
+          // ---- the iPhone Duo: there it is, closed, turning — it opens up — and pulls you into its screen
+          const ak = ease(band(t, T.portal, T.flare)), ok = ease(band(t, T.flare, T.galaxy + 0.4)), suck = ease(band(t, T.galaxy + 0.4, T.white + 0.2));
+          s.duo.scale.setScalar(0.25 + ak * 0.45 + ok * 0.3 + suck * 0.9);
+          s.duoFace.rotation.z = (1 - ok) * Math.sin(t * 0.8) * 0.35;
+          s.duo.rotation.y = (1 - ok) * (t - T.portal) * 0.9;
+          duo.setFold(1 - ok);
+          duo.screens.forEach(m=> m.emissiveIntensity = 0.7 + ok * 0.8 + suck * 3);
+          s.duoGlow.scale.set(70 + ok * 30 + suck * 80, 50 + ok * 20 + suck * 60, 1); s.duoGlow.material.opacity = 0.25 + ak * 0.25 + suck * 0.5;
+          s.duoSuck.children.forEach((m, i)=>{ const ph = (t * (0.9 + i * 0.35) + i / 3) % 1; m.scale.setScalar(lerp(46, 4, ph) * (0.6 + suck)); m.material.opacity = suck > 0 ? (1 - ph) * Math.min(1, suck * 3) * 0.8 : 0; m.material.rotation = t * (2 + i); });
+          s.starGlow.material.opacity = 0;
+          if(t >= T.flare && !cues.duocap){ cues.duocap = true; show('.duocap', true); o.audio.cue('ring'); }
+          if(t >= T.white - 0.4 && cues.duocap && !cues.duocapOff){ cues.duocapOff = true; show('.duocap', false); }
+          // (the camera is drawn in towards the screen, too)
+          const n = new V3(0, 1, 0).sub(G).normalize();
+          if(suck > 0){ const cp = new V3(0, 1, 0).lerp(G.clone().addScaledVector(n, 22), suck); cam.position.copy(cp); cam.lookAt(G); }
+        }
         R.setRenderTarget(null); R.render(s.space, cam);
       } else {
         // ---- a whirl of cloud, a flash of light — and you're coming down into the next match

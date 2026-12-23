@@ -88,7 +88,7 @@ module.exports = function({ players, send, onCheat, partyOf }){
     }
     return out;
   }
-  const MODES = new Set(['classic', 'ult']), BOTS = new Set(['none', 'easy', 'normal', 'hard', 'insane']);
+  const MODES = new Set(['classic', 'ult', 'duo']), BOTS = new Set(['none', 'easy', 'normal', 'hard', 'insane']);
   // 'none' = real players only: those rooms need at least two people to start
   const playersOnly = (room)=> room.settings.bots === 'none';
   const rooms = new Map();          // id -> room
@@ -103,7 +103,8 @@ module.exports = function({ players, send, onCheat, partyOf }){
   }
   function openRoom(settings){
     // players-only rooms and rooms with bots don't mix
-    for(const r of rooms.values()) if(r.state === 'wait' && r.members.length < MAX_PLAYERS && playersOnly(r) === (settings.bots === 'none')) return r;
+    // (the iPhone Duo event's matches are on their own: a giant phone in space, not the island)
+    for(const r of rooms.values()) if(r.state === 'wait' && r.members.length < MAX_PLAYERS && playersOnly(r) === (settings.bots === 'none') && (r.settings.mode === 'duo') === (settings.mode === 'duo')) return r;
     return null;
   }
   function join(player, settings){

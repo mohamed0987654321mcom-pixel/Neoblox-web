@@ -107,6 +107,19 @@
     for your outfit), **PASSES** (Thunder+ and your Ultimate Royale passes), **QUESTS** and
     **CAREER** (stats, World Update, controls). **Enter** plays, **P** opens the party, **Esc** goes
     back.
+  - **📱 THE iPHONE DUO EVENT** (a limited-time mode: the switch in the mode pop-up, or the news
+    card). The iPhone Duo floats up in the lobby sky; press PLAY and you **blast off out of the
+    lobby** into space, then come down by meteor onto a **giant iPhone Duo** (240 m, open, screen
+    up, the Earth far below). Its home screen is the map: 21 giant app icons for cover (they block
+    you, you can stand on them and smash them for bricks), chests, loot, ammo boxes and the
+    Ultimate Vaults on the glass, a faster storm sized for the phone. Walk off the edge and you're
+    **lost in space** (bots keep away from it). Online, the event has its own rooms. **Win**, and
+    in the Ultimate cutscene the iPhone Duo appears out in space, unfolds and **sucks you into its
+    screen** — and you play the **next match as an iPhone Duo** (the phone walks, hops and flaps
+    open as you go; other players see it too). The model is `public/rbx/models/iphone-duo.glb`
+    (meshopt-compressed, 1.6 MB; `vendor/meshopt_decoder.js` decodes it); the arena, the phone
+    body and the lobby phone are `public/rbx/tb-duo.js`, which swaps the World for the arena for
+    the match and back afterwards.
   - **ULTIMATE ROYALE's start — a live event**, the same moment for everyone. An admin schedules
     it with the 🛡️ ADMIN button in the Thunder Battle lobby (in 15 seconds, 5 minutes, 1 hour or
     tomorrow — or *preview* it just for yourself, *skip* to after, *reset*); everyone's told in
@@ -707,7 +720,7 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
   run by `tbmatch.js` on the server), the island
   (`tb-world.js`), the Ultimate island's realistic look and the meteors (`tb-real.js`), the
   winner's cutscene (`tb-cine.js`), building + physics (`tb-build.js`), weapons and loot (`tb-items.js`) and the
-  bots (`tb-bots.js`), the lobby and your XP/quests (`tb-lobby.js`), the Ultimate Royale live event (`tb-event.js`) — the start screen (`start.js/css`) and VR for the Meta Quest browser
+  bots (`tb-bots.js`), the lobby and your XP/quests (`tb-lobby.js`), the Ultimate Royale live event (`tb-event.js`), the iPhone Duo event (`tb-duo.js`) — the start screen (`start.js/css`) and VR for the Meta Quest browser
   (`vr.js`).
 - `public/race/cars/` — the NeoNitro cars (`.glb`, compressed with meshopt; the decoder is
   `public/vendor/meshopt_decoder.js`) and `public/race/thumb.jpg`.
