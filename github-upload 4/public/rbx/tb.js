@@ -163,6 +163,7 @@
         </div>
         <div class="tb-stormmsg" id="tbStormMsg"></div>
         <div class="tb-pluschip" id="tbPlusChip" hidden></div>
+        <div class="tb-ultchip" id="tbUltChip" hidden></div>
         <button class="tb-adminchip" id="tbAdminChip" hidden>🛡️ ADMIN <small>P</small></button>
         <div class="tb-feed" id="tbFeed"></div>
         <div class="tb-cross" id="tbCross"><i></i><i></i><i></i><i></i><b></b></div>
@@ -600,7 +601,7 @@
     rb.hidden = !passes.length;
     if(passes.length){
       const p = passes[passes.length - 1];
-      rb.innerHTML = `<span class="cr">👑</span><span class="tx"><b>ULTIMATE ROYALE${passes.length > 1 ? ' ×' + passes.length : ''}</b><small>Join a match in progress with your winning loot</small></span><span class="loot">${loadoutIcons(p)}</span>`;
+      rb.innerHTML = `<span class="cr">👑</span><span class="tx"><b>CONTINUE RUN · LV ${runLvOf(p)}</b><small>You're an Ultimate: crash into a match in progress with your loot</small></span><span class="loot">${loadoutIcons(p)}</span>`;
     }
     // bottom right: today's quests and your level
     const left = PG().resetIn(), hh = Math.floor(left / 3600000), mm = Math.floor(left / 60000) % 60;
@@ -619,7 +620,7 @@
     if(R.state === 'countdown') a.push({ k: 'event', t: 'ULTIMATE ROYALE', s: 'Live event · starts in ' + fmtLeft(R.left) + ' — be here!', ic: '☄️' });
     if(R.state === 'live') a.push({ k: 'event', t: 'ULTIMATE ROYALE', s: 'Live now — watch the island!', ic: '☄️' });
     if(R.state === 'done') a.push({ k: 'split', t: 'ULTIMATE ROYALE', s: 'Watch the island split again', ic: '☄️' });
-    if(royalePasses().length) a.push({ k: 'royale', t: 'ULTIMATE ROYALE READY', s: 'Crash into a match in progress with your loot', ic: '👑' });
+    if(royalePasses().length) a.push({ k: 'royale', t: 'YOUR RUN IS PAUSED · LV ' + runLvOf(runPass()), s: 'Continue it: crash into a match in progress with your loot', ic: '👑' });
     a.push({ k: 'world', t: 'WORLD UPDATE ' + W.UPDATE, s: W.COUNTRIES.map(c=> c.flag).join(' ') + ' · ' + W.COUNTRIES.length + ' islands', ic: '' });
     a.push({ k: 'ult', t: S.ult ? 'ULTIMATE IS ON' : 'TRY ULTIMATE', s: S.ult ? 'Meteor drop · ultra-realistic island' : 'Tap to drop in by purple meteor', ic: '☄️' });
     a.push({ k: 'plus', t: plusOwned() ? 'THUNDER+ ACTIVE' : 'THUNDER+', s: 'More Mythic loot · auto aim · 🪙 +' + fmtN(PLUS_REWARD) + ' a win', ic: '⚡' });
@@ -825,8 +826,8 @@
   function renderPasses(){
     const box = $('#tbPasses', S.el), passes = royalePasses(), own = plusOwned();
     let h = `<div class="tl-pass plus${own ? ' own' : ''}"><div class="ic">⚡</div><div class="tx"><b>THUNDER+</b><small>${own ? 'Active on your account — auto aim and auto shoot are in the Shop.' : 'More Mythic loot, auto aim, auto shoot and 🪙 +' + fmtN(PLUS_REWARD) + ' every win.'}</small></div><button class="tb-btn" data-go="shop">${own ? 'Settings' : 'Shop'}</button></div>`;
-    if(!passes.length) h += `<div class="tl-empty">👑 No Ultimate Royale passes yet.<small>Win a match of Thunder Battle Ultimate: your pass lets you crash into a match that's already going, with all your winning loot.</small></div>`;
-    else h += passes.slice().reverse().map((p, i)=> `<div class="tl-pass royale"><div class="ic">👑</div><div class="tx"><b>ULTIMATE ROYALE${i === 0 ? ' <i>NEXT</i>' : ''}</b><small>${p.kills != null ? p.kills + ' eliminations · ' : ''}${p.at ? new Date(p.at).toLocaleDateString() : ''}</small><span class="loot">${loadoutIcons(p)}</span></div>${i === 0 ? '<button class="tb-play small royal" data-go="royale">JOIN IN PROGRESS</button>' : ''}</div>`).join('');
+    if(!passes.length) h += `<div class="tl-empty">👑 No Ultimate run yet.<small>Win a match and you become an Ultimate: your run lets you crash into a match that's already going with your winning loot (+${ULT_SHIELD} shield), and your arrival opens the Ultimate Vaults. Every win is a level up — get eliminated and the run is over.</small></div>`;
+    else h += passes.slice(-1).map((p)=> `<div class="tl-pass royale"><div class="ic">👑</div><div class="tx"><b>YOUR ULTIMATE RUN <i>LV ${runLvOf(p)}</i></b><small>Paused${p.kills != null ? ' · ' + p.kills + ' eliminations last match' : ''} · your arrival opens ${vaultsFor(runLvOf(p))} Ultimate Vaults</small><span class="loot">${loadoutIcons(p)}</span></div><button class="tb-play small royal" data-go="royale">CONTINUE RUN</button></div>`).join('');
     box.innerHTML = h;
     $$('[data-go]', box).forEach(b=> b.addEventListener('click', ()=>{ Audio.ui(); if(b.dataset.go === 'royale') continueRun(); else setTab('shop'); }));
   }
@@ -858,7 +859,7 @@
     const hrs = stt.time / 3600;
     const cell = (ic, n, l)=> `<div><i>${ic}</i><b>${n}</b><span>${l}</span></div>`;
     $('#tbCareer', S.el).innerHTML = `<div class="tl-lvbar"><span class="lv">LVL ${pr.lv}</span><span class="bar"><b style="width:${(100 * pr.into / pr.need).toFixed(1)}%"></b></span><span class="n">${fmtN(pr.xp)} XP in all</span></div>
-      <div class="tl-stats">${cell('🏆', fmtN(wins), 'Wins')}${cell('🎯', fmtN(kills), 'Eliminations')}${cell('⭐', best ? '#' + best : '—', 'Best place')}${cell('🎮', fmtN(stt.matches), 'Matches')}${cell('🔟', fmtN(stt.top10), 'Top 10s')}${cell('💥', fmtN(stt.dmg), 'Damage dealt')}${cell('🧰', fmtN(stt.chests), 'Chests opened')}${cell('🧱', fmtN(stt.builds), 'Builds')}${cell('⏱', hrs >= 1 ? hrs.toFixed(1) + ' h' : Math.round(stt.time / 60) + ' min', 'Time alive')}</div>`;
+      <div class="tl-stats">${cell('🏆', fmtN(wins), 'Wins')}${cell('🎯', fmtN(kills), 'Eliminations')}${cell('⭐', best ? '#' + best : '—', 'Best place')}${cell('🎮', fmtN(stt.matches), 'Matches')}${cell('🔟', fmtN(stt.top10), 'Top 10s')}${cell('💥', fmtN(stt.dmg), 'Damage dealt')}${cell('🧰', fmtN(stt.chests), 'Chests opened')}${cell('🧱', fmtN(stt.builds), 'Builds')}${cell('⏱', hrs >= 1 ? hrs.toFixed(1) + ' h' : Math.round(stt.time / 60) + ' min', 'Time alive')}${cell('👑', +ls.get('tb_bestrun', '0') ? 'LV ' + ls.get('tb_bestrun', '0') : '—', 'Best Ultimate run')}${cell('💔', fmtN(stt.ended || 0), 'Runs you ended')}</div>`;
     $('#tbWorld', S.el).innerHTML = `<b>🌍 WORLD UPDATE ${W.UPDATE}</b><span>${W.COUNTRIES.map(c=> `<i title="${esc(c.name)}">${c.flag} ${esc(c.name)}</i>`).join('')}</span>`;
   }
   // ------------------------------------------------------------------ THUNDER+ (lobby card: buy it, or switch its helpers)
@@ -921,6 +922,7 @@
     el.hidden = !(M && M.plus);
     if(!el.hidden) el.innerHTML = `⚡ THUNDER+${S.autoAim ? ' · 🎯 AIM' : ''}${S.autoShoot ? ' · 🔫 SHOOT' : ''}`;
     const ac = $('#tbAdminChip', S.el); if(ac) ac.hidden = !(M && isAdmin());
+    renderUltChip();
   }
   // the win reward: the server checks this match's ticket and pays it once
   function claimWinReward(){
@@ -942,18 +944,26 @@
   }
   function renderReward(){ const el = $('#tbReward', S.el); if(el) el.outerHTML = rewardHtml(S.M); }
 
-  // ------------------------------------------------------------------ Ultimate Royale passes (one per win, kept on this device)
-  function royalePasses(){ try{ const a = JSON.parse(ls.get('tb_royale', '[]')); return Array.isArray(a) ? a : []; }catch(e){ return []; } }
-  function saveRoyale(a){ ls.set('tb_royale', JSON.stringify(a.slice(-5))); }
+  // ------------------------------------------------------------------ your ULTIMATE RUN (kept on this device)
+  // Win a match and you become an ULTIMATE: your run starts at Ultimate Level 1 with your winning
+  // loot. Every win after that is a level up (the loot you won it with comes along). Carry on and you
+  // crash into a match that's already going; pause and it waits for you. Eliminated on a run: it's
+  // over (unless you hold the Ultimate Anchor). One run at a time.
+  function royalePasses(){ try{ const a = JSON.parse(ls.get('tb_royale', '[]')); return Array.isArray(a) ? a.slice(-1) : []; }catch(e){ return []; } }
+  function saveRoyale(a){ ls.set('tb_royale', JSON.stringify(a.slice(-1))); }
+  const runPass = ()=> royalePasses()[0] || null;
+  const runLvOf = (p)=> p ? Math.max(1, Math.floor(p.lv) || 1) : 0;
   function loadoutIcons(p){
     return (p.slots || []).filter(Boolean).map(it=>{ const rar = I.RAR[I.itemRar(it)]; return `<i style="--c:${rar.color}"><img src="${I.icon(it.kind === 'weapon' ? it.w : it.c)}" alt=""></i>`; }).join('');
   }
   function grantRoyale(){
     const M = S.M, me = M.me;
-    const a = royalePasses();
-    a.push({ slots: me.slots.map(it=> it ? Object.assign({}, it) : null), ammo: Object.assign({}, me.ammo), mats: Object.assign({}, me.mats), sh: Math.round(me.sh), kills: M.kills, at: Date.now() });
-    saveRoyale(a);
-    M.gotRoyale = a[a.length - 1];
+    // a win on a run (or with a paused one) is a level up; otherwise a run starts at level 1
+    const prev = M.pass || runPass();
+    const p = { slots: me.slots.map(it=> it ? Object.assign({}, it) : null), ammo: Object.assign({}, me.ammo), mats: Object.assign({}, me.mats), sh: Math.round(me.sh), kills: M.kills, at: Date.now(), lv: runLvOf(prev) + 1 };
+    saveRoyale([p]);
+    M.gotRoyale = p;
+    if(p.lv > +ls.get('tb_bestrun', '0')) ls.set('tb_bestrun', String(p.lv));
   }
   function enterLobby(){
     if(S.cine){ S.cine.dispose(); S.cine = null; }
@@ -1089,6 +1099,7 @@
     M.fx = makeFx(sc);
     // chests, floor loot, ammo boxes
     W.chestSpots.forEach(sp=>{ const m = I.chestMesh(); m.position.set(sp.x, sp.y, sp.z); m.rotation.y = sp.yaw; sc.add(m); M.chests.push({ pos: new V3(sp.x, sp.y, sp.z), mesh: m, open: false, good: !!sp.good, t: 0 }); });
+    buildVaults(M, sc);
     const outdoor = [];
     for(let n = 0; n < 1200 && outdoor.length < 220; n++){
       const sp = W.randomLand(r), x = sp.x, z = sp.z, h = W.height(x, z);
@@ -1173,6 +1184,7 @@
   }
 
   // ------------------------------------------------------------------ ULTIMATE ROYALE: crash into a match that's already going
+  const ULT_SHIELD = 50;
   function joinInProgress(){
     const M = S.M, passes = royalePasses(), pass = passes.pop();
     const bg = !!S.cineNext;
@@ -1201,8 +1213,8 @@
     if(!S || S.M !== M) return;
     S.presim = false; S.silent = false;
     const me = M.me;
-    // the winning loadout comes back
-    me.hp = 100; me.sh = clamp(pass.sh || 0, 0, 100);
+    // the winning loadout comes back — and as an Ultimate you crash in with +50 extra shield
+    me.hp = 100; me.sh = clamp((pass.sh || 0) + ULT_SHIELD, 0, 100);
     me.slots = (pass.slots || []).slice(0, 5).map(it=> it ? Object.assign({}, it) : null); while(me.slots.length < 5) me.slots.push(null);
     Object.keys(me.ammo).forEach(k=> me.ammo[k] = (pass.ammo && pass.ammo[k]) || 0);
     Object.keys(me.mats).forEach(k=> me.mats[k] = Math.min(MAT_MAX, (pass.mats && pass.mats[k]) || 0));
@@ -1231,6 +1243,154 @@
     hotbarDirty(); updateHud(0, true);
     banner('👑 ULTIMATE ROYALE', `You crashed into a match in progress · ${M.alive - 1} players left`, 3.2);
     M.joinedAt = M.t;
+    ultimateArrives(new V3(x, W.height(x, z), z), runLvOf(pass), me);
+    renderUltChip();
+  }
+
+  // ------------------------------------------------------------------ ULTIMATE VAULTS + the Ultimate's arrival
+  // Every match has eight sealed Ultimate Vaults across the five lands (the same spots on every
+  // screen). When an Ultimate crashes in, the ground shakes with a shockwave where they land and the
+  // vaults open — 3 at Ultimate Level 1, one more per level, up to all 8 — with Ultimate weapons for
+  // whoever gets there first. From then on every chest holds better loot too. Vault #0 is the
+  // Anchor Vault: whoever opens it takes the Ultimate Anchor (an Ultimate holding it keeps their
+  // run if they're eliminated this match).
+  const VAULT_N = 8, SHOCK_R = 26;
+  const vaultsFor = (lv)=> Math.min(VAULT_N, 2 + Math.max(1, lv | 0));
+  function buildVaults(M, sc){
+    M.vaults = [];
+    const rr = W.rng(90211), order = ['home', 'uae', 'japan', 'egypt', 'norway', 'home', 'uae', 'japan'];
+    order.forEach((cid, n)=>{
+      const c = W.COUNTRIES.find(k=> k.id === cid) || W.COUNTRIES[0];
+      let spot = null;
+      for(let t = 0; t < 400 && !spot; t++){
+        const a = rr() * TAU, d = Math.sqrt(rr()) * c.R * (n === 0 ? 0.45 : 0.78), x = c.cx + Math.cos(a) * d, z = c.cz + Math.sin(a) * d;
+        if(!W.onLand(x, z)) continue;
+        const h = W.height(x, z);
+        if(h < W.SEA + 1.2 || Math.abs(W.height(x + 2.5, z) - h) + Math.abs(W.height(x, z + 2.5) - h) > 1.1) continue;
+        if(M.objs.near(x, z).some(o=> Math.hypot(o.x - x, o.z - z) < o.r + 3.5)) continue;
+        if(M.sys.groundAt(x, z, h + 3, 6, 2.2).y > h + 0.5 || M.sys.raycast(new V3(x, h + 40, z), new V3(0, -1, 0), 44)) continue;
+        if(M.vaults.some(v=> Math.hypot(v.pos.x - x, v.pos.z - z) < 110)) continue;
+        spot = { x, y: h + 0.02, z, yaw: ((rr() * 4) | 0) * Math.PI / 2 };
+      }
+      if(!spot) return;
+      const anchor = M.vaults.length === 0;
+      const m = I.vaultMesh(anchor); m.position.set(spot.x, spot.y, spot.z); m.rotation.y = spot.yaw; m.scale.setScalar(1.3); sc.add(m);
+      m.userData.glow.material.opacity = 0.25;
+      const v = { pos: new V3(spot.x, spot.y, spot.z), mesh: m, open: false, good: true, t: 0, vault: M.vaults.length, sealed: true, anchor };
+      M.chests.push(v); M.vaults.push(v);
+    });
+  }
+  function unseal(v){
+    const M = S.M;
+    if(!v.sealed || v.open) return;
+    v.sealed = false;
+    if(v.mesh.userData.lock) v.mesh.userData.lock.visible = false;
+    v.beam = I.vaultBeam(v.anchor); v.beam.position.copy(v.pos); S.scene.add(v.beam);
+    M.fx.emit('despawn', v.pos.clone().add(new V3(0, 1, 0)), 1);
+  }
+  function ultimateArrives(at, lv, who){
+    const M = S.M; if(!M || M.ultIn) return;
+    lv = clamp(Math.floor(lv) || 1, 1, 99);
+    const n = vaultsFor(lv);
+    M.ultIn = { lv, vaults: n, by: who, t: M.t }; M.lootUp = true;
+    M.vaults.slice(0, n).forEach(unseal);
+    shockwave(at, who);
+    if(!S.silent){
+      if(who !== M.me){
+        message('👑 THE ULTIMATE HAS LANDED', `${who ? who.name : 'An Ultimate'} · LV ${lv} — ${n} Ultimate Vaults just opened. Grab the loot, or end their run!`, 3.6, 'elim');
+      }
+      pushFeed(`🔓 <b>${n} Ultimate Vaults</b> are open — Ultimate loot inside! Every chest is better now`, who === M.me);
+    }
+    M.mapDirty = true;
+  }
+  // the shockwave: a ring of light across the ground; anyone close is knocked off their feet
+  function shockwave(at, who){
+    const M = S.M;
+    const g = new THREE.Mesh(new THREE.RingGeometry(0.7, 1, 48), new THREE.MeshBasicMaterial({ color: 0xff7ae6, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    g.rotation.x = -Math.PI / 2; g.position.set(at.x, Math.max(W.SEA, W.height(at.x, at.z)) + 0.25, at.z); S.scene.add(g);
+    const g2 = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12, 0, TAU, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x9fe4ff, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    g2.position.copy(g.position); S.scene.add(g2);
+    (M.shock = M.shock || []).push({ g, g2, t: 0 });
+    // (each screen moves only what it runs: you, and — solo or as the host — the bots)
+    M.chars.forEach(ch=>{
+      if(!ch.alive || ch === who || ch.puppet || offPlay(ch) || ch.state !== 'ground') return;
+      if(ch.isBot && M.net && !M.net.host) return;
+      const dx = ch.pos.x - at.x, dz = ch.pos.z - at.z, d = Math.hypot(dx, dz);
+      if(d > SHOCK_R) return;
+      const k = 1 - d / SHOCK_R, ux = d > 0.1 ? dx / d : 1, uz = d > 0.1 ? dz / d : 0;
+      ch.vel.x += ux * 16 * k; ch.vel.z += uz * 16 * k; ch.vel.y = 5 + 6 * k; ch.onGround = false; ch.fallTop = ch.pos.y + 3;
+      if(ch === M.me){ S.shake = Math.max(S.shake || 0, 0.6 * k + 0.2); }
+    });
+    if(who !== M.me && M.me.pos.distanceTo(at) < 160){ S.shake = Math.max(S.shake || 0, 0.25); Audio.boom(at); }
+  }
+  function updateUlt(dt){
+    const M = S.M;
+    if(M.shock) for(let n = M.shock.length - 1; n >= 0; n--){
+      const w = M.shock[n]; w.t += dt;
+      const k = Math.min(1, w.t / 0.9), r = 1 + k * SHOCK_R * 1.15;
+      w.g.scale.set(r, r, 1); w.g.material.opacity = 0.9 * (1 - k);
+      w.g2.scale.set(r * 0.8, r * 0.35, r * 0.8); w.g2.material.opacity = 0.35 * (1 - k);
+      if(k >= 1){ [w.g, w.g2].forEach(o=>{ S.scene.remove(o); o.geometry.dispose(); o.material.dispose(); }); M.shock.splice(n, 1); }
+    }
+    // open vaults: the beam pulses; opened, it fades away
+    if(M.vaults) M.vaults.forEach(v=>{
+      if(!v.beam) return;
+      if(v.beamFade != null){ v.beamFade -= dt / 1.5; v.beam.children.forEach(m=> m.material.opacity = m.userData.op * Math.max(0, v.beamFade)); if(v.beamFade <= 0){ S.scene.remove(v.beam); disposeTree(v.beam); v.beam = null; } return; }
+      const p = 0.8 + Math.sin(S.t * 2.4 + v.vault) * 0.2;
+      v.beam.children.forEach(m=> m.material.opacity = m.userData.op * p);
+      if(!v.open) v.mesh.userData.glow.material.opacity = 0.7 + Math.sin(S.t * 5 + v.vault) * 0.2;
+    });
+  }
+  // a vault has been opened (by you, a bot, or — online — someone else)
+  function vaultOpened(v, who){
+    const M = S.M;
+    M.mapDirty = true;
+    if(v.anchor){
+      M.anchorTaken = true;
+      if(who === M.me){
+        M.anchor = true;
+        message('⚓ ULTIMATE ANCHOR', M.pass ? "Your run is safe this match — if you're eliminated you keep your level and your loot" : "You took it — so the Ultimate can't. (It protects an Ultimate's run.)", 3.6);
+        renderUltChip();
+      } else if(!S.silent) pushFeed(`⚓ <b>${who ? esc(who.name) : 'Someone'}</b> took the Ultimate Anchor`, false);
+    } else if(who === M.me) message('🔓 ULTIMATE VAULT', 'Ultimate weapons inside!', 2.2);
+  }
+  // an Ultimate's run ends when they're eliminated — whoever does it is rewarded (on every screen,
+  // each sees it happen; the reward is the eliminator's own)
+  function runEnded(ch, by){
+    const M = S.M;
+    const mine = ch === M.me, lv = mine ? runLvOf(M.pass) : (ch.ultLv || 1);
+    if(mine){
+      if(M.anchor){ saveRoyale([M.pass]); M.runSaved = true; }
+      else M.runOver = true;
+      renderUltChip();
+      return;
+    }
+    if(by === M.me){
+      const xp = Math.min(1500, 300 + 100 * lv);
+      M.runsEnded = (M.runsEnded || 0) + 1; M.endedXp = (M.endedXp || 0) + xp;
+      later(0.6, ()=> banner('🏆 RUN ENDED!', `You ended ${ch.name}'s Ultimate run · LV ${lv} · +${fmtN(xp)} XP`, 3.6));
+    }
+    pushFeed(`👑 ${by && by !== ch ? `<b>${esc(by.name)}</b> ended` : 'That ends'} <b>${esc(ch.name)}</b>'s Ultimate run (LV ${lv})`, by === M.me);
+  }
+  // the HUD chip while you're on a run
+  function renderUltChip(){
+    const el = $('#tbUltChip', S.el); if(!el) return;
+    const M = S.M, on = !!(M && M.pass && M.me && (M.me.alive || M.runSaved));
+    el.hidden = !on;
+    if(on) el.innerHTML = `👑 ULTIMATE LV ${runLvOf(M.pass)}${M.anchor ? ' · ⚓ ANCHORED' : ''}`;
+    el.classList.toggle('plus', !!(M && M.plus));
+  }
+  // on the minimap and the big map: the open vaults (a pink diamond; the Anchor Vault gold)
+  function drawVaultsOn(x, toPx, big){
+    const M = S.M; if(!M.vaults) return;
+    M.vaults.forEach(v=>{
+      if(v.sealed || v.open) return;
+      const [px, py] = toPx(v.pos.x, v.pos.z), r = big ? 12 : 9;
+      x.save(); x.translate(px, py); x.rotate(Math.PI / 4);
+      x.fillStyle = v.anchor ? '#ffd25a' : '#ff5ce1'; x.strokeStyle = '#1a0630'; x.lineWidth = 2;
+      x.fillRect(-r / 2, -r / 2, r, r); x.strokeRect(-r / 2, -r / 2, r, r);
+      x.restore();
+    });
   }
 
   // ------------------------------------------------------------------ ONLINE: real players + bots
@@ -1276,7 +1436,7 @@
       if(was === 'meteor' && st !== 'meteor'){ if(ch.met){ S.scene.remove(ch.met); disposeTree(ch.met); ch.met = null; } S.M.fx.emit('meteor', ch.netT.clone().add(new V3(0, 1, 0)), 1); Audio.meteorBurst(ch.netT, false); }
       ch.glider.visible = st === 'glide';
       if(st === 'ground') ch.rig.group.rotation.x = 0;
-      if(ch.invader && was === 'wait' && st !== 'wait'){ S.M.fx.emit('despawn', ch.netT.clone().add(new V3(0, 1, 0)), 1); Audio.cine('land'); if(ch.pos.distanceTo(S.M.me.pos) < 120) message('⚠️ THE INVADER HAS LANDED', ch.name, 2.4, 'elim'); }
+      if(ch.invader && was === 'wait' && st !== 'wait'){ S.M.fx.emit('despawn', ch.netT.clone().add(new V3(0, 1, 0)), 1); Audio.cine('land'); ultimateArrives(ch.netT.clone(), ch.ultLv || 1, ch); }
       ch.state = st;
     }
     // what they're holding (shown in their hands)
@@ -1370,7 +1530,7 @@
   function speaksFor(from, id){ const N = S.M.net, ch = N.ids.get(id); return !!ch && (id === from || (ch.isBot && from === N.hostId)) ? ch : null; }
   function hitOk(e, from){
     const M = S.M, by = from === '' ? M.net.ids.get(e[5]) : speaksFor(from, e[5]), target = M.net.ids.get(e[1]), dmg = +e[2];
-    if(!by || !target || !by.alive || offPlay(by) || !(dmg > 0 && dmg <= 340)) return false;
+    if(!by || !target || !by.alive || offPlay(by) || !(dmg > 0 && dmg <= 380)) return false;
     if(by.pos.distanceTo(target.pos) > 700) return false;
     const b = by.acDmg = by.acDmg || { t: 1100, at: M.t };
     b.t = Math.min(1100, b.t + (M.t - b.at) * 700); b.at = M.t;
@@ -1383,7 +1543,7 @@
       case 'hit': { const ch = who(e[1]); if(ch && !ch.puppet && ch.alive && hitOk(e, from)) damage(ch, +e[2] || 0, who(e[5]), e[4] || '', !!e[3]); break; }
       case 'el': { const ch = who(e[1]); if(ch && ch.puppet && ch.alive && (from === '' || speaksFor(from, e[1]))) eliminate(ch, who(e[2]), e[3], e[4] || []); break; }
       case 'pk': spawnNet(e[1]); break;
-      case 'ch': { const c = M.chests[e[1]]; if(c){ if(!c.open) chestLid(c); (e[2] || []).forEach(spawnNet); if(c.pos.distanceTo(M.me.pos) < 30) Audio.chestOpen(); } break; }
+      case 'ch': { const c = M.chests[e[1]]; if(c){ const was = c.open; if(!c.open) chestLid(c); (e[2] || []).forEach(spawnNet); if(c.pos.distanceTo(M.me.pos) < 30) Audio.chestOpen(); if(c.vault != null && !was && !S.silent) vaultOpened(c, null); } break; }
       case 'bx': { const b = M.boxes[e[1]]; if(b){ if(!b.open){ b.open = true; S.scene.remove(b.mesh); } (e[2] || []).forEach(spawnNet); } break; }
       case 'bd': { const sp = e[1]; if(sp && MATS_OK[sp.mat] && !M.sys.pieces.has(M.sys.keyOf(sp))){ M.sys.add(sp, true, 'net'); Audio.build(sp.mat, new V3((sp.i + 0.5) * C, sp.j * L + 1, (sp.k + 0.5) * C), false); } break; }
       case 'pd': { const p = M.sys.pieces.get(e[1]); if(p) M.sys.damage(p, +e[2] || 0); break; }
@@ -1758,19 +1918,23 @@
   }
   function openChest(ch, c){
     const M = S.M;
-    if(c.open || c.pending) return;
+    if(c.open || c.pending || c.sealed) return;
     if(M.net){ c.pending = true; const k = M.chests.indexOf(c); netClaim('c:' + k, ch, ()=> chestOpened(ch, c, k), ()=>{ c.pending = false; }); return; }
     chestOpened(ch, c, -1);
   }
-  function chestLid(c){ c.open = true; c.t = 0; c.mesh.userData.glow.visible = false; }
+  function chestLid(c){ c.open = true; c.t = 0; c.mesh.userData.glow.visible = false; if(c.vault != null){ c.sealed = false; if(c.mesh.userData.lock) c.mesh.userData.lock.visible = false; if(c.beam) c.beamFade = 1; } }
   function chestOpened(ch, c, k){
     const M = S.M;
     if(c.open) return;
     chestLid(c);
     if(ch === M.me) M.myChests = (M.myChests || 0) + 1;
-    // (Thunder+: what YOU open is much better — lots of Mythic)
-    const sp = spill(I.chest(M.r, c.good, M.plus && ch === M.me), c.pos.clone().add(new V3(0, 0.5, 0)), 2.6, k >= 0 ? 'c' + k + '.' : null);
+    // (Thunder+: what YOU open is much better — lots of Mythic. An Ultimate Vault is the same for
+    // everyone. Once an Ultimate has crashed in, every chest holds better loot.)
+    const vault = c.vault != null;
+    const loot = vault ? I.vault(M.r, M.ultIn ? M.ultIn.lv : 1) : I.chest(M.r, c.good || !!M.lootUp, M.plus && ch === M.me);
+    const sp = spill(loot, c.pos.clone().add(new V3(0, vault ? 0.9 : 0.5, 0)), vault ? 3.4 : 2.6, k >= 0 ? 'c' + k + '.' : null);
     if(k >= 0) netEv(['ch', k, sp]);
+    if(vault) vaultOpened(c, ch);
     if(!ch.isBot) Audio.chestOpen();
   }
   function openBox(ch, b){
@@ -2021,6 +2185,8 @@
     const wn = how === 'storm' ? 'the storm' : how === 'fall' ? 'a fall' : null;
     if(how !== 'gone' && how !== 'admin') pushFeed(how === 'left' ? `<b>${esc(ch.name)}</b> left the match` : by && by !== ch ? `<b>${esc(by.name)}</b> eliminated <b>${esc(ch.name)}</b> <i>${esc(how || '')}</i>` : `<b>${esc(ch.name)}</b> was taken by ${wn || 'the storm'}`, by === M.me || ch === M.me);
     if(by === M.me && ch !== M.me){ M.kills++; message('ELIMINATED', ch.name, 2.2, 'elim'); hitMarker(true); Audio.elim(); }
+    // an Ultimate eliminated: their run is over
+    if((ch.invader || (ch === M.me && M.pass)) && how !== 'left' && how !== 'admin' && how !== 'gone') runEnded(ch, by);
     if(how !== 'gone') Audio.despawn(ch.pos);
     if(ch === M.me){ playerDied(by, how); }
     if(M.alive <= 1) endMatch();
@@ -2300,7 +2466,7 @@
       const score = dist - facing * 1.2;
       if(facing > -0.2 && score < bd){ bd = score; best = { kind, obj }; }
     };
-    M.chests.forEach(c=>{ if(!c.open && !c.pending) consider(c.pos, 'chest', c, 2.6); });
+    M.chests.forEach(c=>{ if(!c.open && !c.pending) consider(c.pos, 'chest', c, c.vault != null ? 3.4 : 2.6); });
     M.boxes.forEach(b=>{ if(!b.open && !b.pending) consider(b.pos, 'box', b, 2.4); });
     M.pickups.forEach(p=>{ if(!p.vel && !p.pending) consider(p.pos, 'item', p, 2.2); });
     return best;
@@ -2322,14 +2488,19 @@
     const holding = S.keys.KeyE || S.tin.use;
     if(!t){ el.hidden = true; S.holdE = 0; return; }
     el.hidden = false;
-    const need = t.kind === 'chest' ? 0.45 : t.kind === 'box' ? 0.3 : 0;
+    const need = t.kind === 'chest' ? (t.obj.vault != null ? 1.1 : 0.45) : t.kind === 'box' ? 0.3 : 0;
+    if(t.kind === 'chest' && t.obj.sealed){
+      el.innerHTML = `<span class="key lock">🔒</span><span class="it" style="--c:#ff5ce1"><b>${t.obj.anchor ? 'Anchor Vault' : 'Ultimate Vault'}</b><small>Sealed — opens when an Ultimate crashes into the match</small></span>`;
+      S.holdE = 0; if(!holding) S.eLatch = false;
+      return;
+    }
     if(t.kind === 'item'){
       const it = t.obj.it, rar = I.RAR[I.itemRar(it)];
       const full = me.slots.indexOf(null) < 0 && !(it.kind === 'cons' && me.slots.some(s=> s && s.kind === 'cons' && s.c === it.c && s.n < I.CONS[it.c].stack));
       el.innerHTML = `<span class="key">E</span><span class="it" style="--c:${rar.color}"><b>${esc(I.itemName(it))}</b><small>${rar.name}${it.kind === 'weapon' ? ' · ' + I.dmg(it) + ' DMG' : it.n > 1 ? ' · ×' + it.n : ''}</small></span>${full ? '<em>Swap</em>' : '<em>Pick up</em>'}`;
       if(holding && !S.eLatch){ S.eLatch = true; tryPickup(me, t.obj, true); }
     } else {
-      el.innerHTML = `<span class="key">E</span><span class="it"><b>${t.kind === 'chest' ? 'Chest' : 'Ammo Box'}</b><small>Hold to search</small></span><svg class="hold" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><circle class="p" cx="18" cy="18" r="15" style="stroke-dashoffset:${94.2 * (1 - clamp(S.holdE / need, 0, 1))}"/></svg>`;
+      el.innerHTML = `<span class="key">E</span><span class="it"${t.obj.vault != null ? ' style="--c:#ff5ce1"' : ''}><b>${t.kind === 'chest' ? (t.obj.vault != null ? (t.obj.anchor ? '⚓ Anchor Vault' : '🔓 Ultimate Vault') : 'Chest') : 'Ammo Box'}</b><small>${t.obj.vault != null ? 'Hold to open · Ultimate loot' : 'Hold to search'}</small></span><svg class="hold" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><circle class="p" cx="18" cy="18" r="15" style="stroke-dashoffset:${94.2 * (1 - clamp(S.holdE / need, 0, 1))}"/></svg>`;
       if(holding){ S.holdE += dt; if(S.holdE >= need){ S.holdE = 0; if(t.kind === 'chest') openChest(me, t.obj); else openBox(me, t.obj); } }
       else S.holdE = 0;
     }
@@ -2371,6 +2542,7 @@
     }
     if(M.ult) updateMeteors(dt);
     if(S.arrive && !S.presim) updateArrive(dt);
+    updateUlt(dt);
     if(M.me.alive && !S.paused && !S.presim && !(S.cine && S.cine.stage === 2)) playerControl(dt);
     if(M.ult && !S.presim){
       const el = $('#tbBus', S.el), me = M.me;
@@ -2443,7 +2615,7 @@
     const M = S.M, c = S.camera.position;
     const near = (p, r)=>{ const dx = p.x - c.x, dz = p.z - c.z; return dx * dx + dz * dz < r * r; };
     M.pickups.forEach(p=>{ p.mesh.visible = near(p.pos, 75); });
-    M.chests.forEach(ch=>{ ch.mesh.visible = near(ch.pos, 95); });
+    M.chests.forEach(ch=>{ ch.mesh.visible = near(ch.pos, ch.vault != null ? 220 : 95); });
     M.boxes.forEach(b=>{ if(!b.open) b.mesh.visible = near(b.pos, 70); });
     W.cars.forEach(car=>{ if(car.mesh && !M.objs.list.find(o=> o.src === car && o.gone)) car.mesh.visible = near(car, 170); });
     // far-off parts of the world (lost in the haze anyway) aren't drawn: ground tiles, and whole countries' trees
@@ -2701,6 +2873,8 @@
     $('#tbHpB', el).style.width = me.hp + '%'; $('#tbHpN', el).textContent = Math.ceil(me.hp);
     $('#tbShB', el).style.width = me.sh + '%'; $('#tbShN', el).textContent = Math.ceil(me.sh);
     $('#tbAlive', el).textContent = M.alive; $('#tbKills', el).textContent = M.kills;
+    const uk = (M.pass ? runLvOf(M.pass) : 0) + '|' + !!M.anchor + '|' + me.alive + '|' + !!M.runSaved;
+    if(uk !== M.ultKey){ M.ultKey = uk; renderUltChip(); }
     const st = stormTimer(); $('#tbStorm', el).textContent = fmtT(st.secs);
     $('#tbStorm', el).parentNode.classList.toggle('shrink', st.label === 'Shrinking');
     // ammo + weapon name
@@ -2737,7 +2911,7 @@
       const rar = it ? I.RAR[I.itemRar(it)] : null;
       const icon = n === 0 ? I.icon('pickaxe') : it ? I.icon(it.kind === 'weapon' ? it.w : it.c) : '';
       const count = it ? (it.kind === 'weapon' ? it.mag : '×' + it.n) : '';
-      return `<div class="sl${sel ? ' on' : ''}${n === 0 ? ' pick' : ''}${it && I.itemRar(it) === I.MYTHIC ? ' my' : ''}" data-s="${n}" style="${rar ? `--a:${rar.bg[0]};--b:${rar.bg[1]}` : ''}">${icon ? `<img src="${icon}" alt="">` : ''}<span class="k">${n + 1}</span>${count !== '' ? `<span class="c">${count}</span>` : ''}</div>`;
+      return `<div class="sl${sel ? ' on' : ''}${n === 0 ? ' pick' : ''}${it && I.itemRar(it) === I.MYTHIC ? ' my' : ''}${it && I.itemRar(it) === I.ULT ? ' ul' : ''}" data-s="${n}" style="${rar ? `--a:${rar.bg[0]};--b:${rar.bg[1]}` : ''}">${icon ? `<img src="${icon}" alt="">` : ''}<span class="k">${n + 1}</span>${count !== '' ? `<span class="c">${count}</span>` : ''}</div>`;
     };
     el.innerHTML = slot(0, null, me.sel === 0 && !S.build.on) + me.slots.map((it, n)=> slot(n + 1, it, me.sel === n + 1 && !S.build.on)).join('');
     $$('.sl', el).forEach(s=> s.addEventListener('pointerdown', (e)=>{ e.stopPropagation(); select(me, +s.dataset.s); }));
@@ -2797,6 +2971,7 @@
     x.fillStyle = '#2b8ec0'; x.fillRect(0, 0, size, size);
     x.drawImage(img, sx, sz, sw, sw, 0, 0, size, size);
     drawStormOn(x, toPx, size / span);
+    drawVaultsOn(x, toPx, false);
     if(M.bus.mesh.visible){ x.strokeStyle = 'rgba(255,255,255,0.8)'; x.setLineDash([6, 5]); x.lineWidth = 2; x.beginPath(); const a = toPx(M.bus.from.x, M.bus.from.z), b = toPx(M.bus.to.x, M.bus.to.z); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); x.setLineDash([]); const p = toPx(M.bus.mesh.position.x, M.bus.mesh.position.z); x.fillStyle = '#ffd23f'; x.beginPath(); x.arc(p[0], p[1], 5, 0, 7); x.fill(); }
     // you: an arrow the way you face
     const p = toPx(me.pos.x, me.pos.z);
@@ -2826,6 +3001,7 @@
     x.fillStyle = '#2b8ec0'; x.fillRect(0, 0, size, size);
     x.drawImage(S.mini, 0, 0, size, size);
     drawStormOn(x, toPx, size / (2 * MAPR));
+    drawVaultsOn(x, toPx, true);
     x.textAlign = 'center';
     x.font = '800 12px "Nunito Sans", sans-serif';
     W.POIS.forEach(p=>{ const [px, py] = toPx(p.x, p.z); x.lineWidth = 3; x.strokeStyle = 'rgba(0,0,0,0.6)'; x.strokeText(p.name.toUpperCase(), px, py); x.fillStyle = '#fff'; x.fillText(p.name.toUpperCase(), px, py); });
@@ -3023,7 +3199,7 @@
   // counts what you did — just not the match itself or a place.
   function progressFor(M, o){
     const me = M.me;
-    try{ return PG().match({ kills: M.kills, place: o.place || 24, won: !!o.won, left: !!o.left, dmg: me.dmgDealt || 0, chests: M.myChests || 0, builds: me.built || 0, heals: M.myHeals || 0, alive: Math.max(0, M.t - (M.joinedAt || 0)), ult: !!M.ult, online: !!M.net, noXp: !!M.adminUsed }); }catch(e){ return null; }
+    try{ return PG().match({ ended: M.runsEnded || 0, endedXp: M.endedXp || 0, kills: M.kills, place: o.place || 24, won: !!o.won, left: !!o.left, dmg: me.dmgDealt || 0, chests: M.myChests || 0, builds: me.built || 0, heals: M.myHeals || 0, alive: Math.max(0, M.t - (M.joinedAt || 0)), ult: !!M.ult, online: !!M.net, noXp: !!M.adminUsed }); }catch(e){ return null; }
   }
   function xpHtml(M){
     const r = M.prog; if(!r) return '';
@@ -3039,7 +3215,7 @@
     if(!TB.Cine){ netLeave(); disposeMatch(); startMatch({ royale: true }); return; }
     try{
       S.cine = TB.Cine.create({
-        from: 'space', renderer: S.renderer, scene: null, el: S.el, me: null, level: +ls.get('tb_streak', '1'),
+        from: 'space', renderer: S.renderer, scene: null, el: S.el, me: null, level: Math.max(1, runLvOf(runPass())),
         camera: ()=> S.camera, makeRig: ()=> makeRig(false), pose: cinePose,
         audio: { ui: ()=> Audio.ui(), cue: (shot)=> Audio.cine(shot), say: (txt)=> Audio.say(txt) },
         onStage2: cineStage2, prepare: cinePrepare,
@@ -3053,7 +3229,7 @@
     if(!TB.Cine || S.cine) return false;
     try{
       S.cine = TB.Cine.create({
-        renderer: S.renderer, scene: S.scene, el: S.el, me, level: +ls.get('tb_streak', '1'),
+        renderer: S.renderer, scene: S.scene, el: S.el, me, level: Math.max(1, runLvOf(M.gotRoyale || runPass())),
         camera: ()=> S.camera,
         makeRig: ()=> makeRig(false), pose: cinePose,
         burst: ()=>{ if(S.M === M) M.fx.emit('despawn', me.pos.clone().add(new V3(0, 1, 0)), 1); },
@@ -3083,7 +3259,7 @@
     if(typeof Net !== 'undefined' && Net.connected && typeof netSend === 'function' && royalePasses().length){
       S.net = { phase: 'invade' };
       nx.waitInv = setTimeout(()=> soloRun(nx), 4000);
-      netSendNow({ t: 'tb_invade', mode: 'ult' });
+      netSendNow({ t: 'tb_invade', mode: 'ult', lv: runLvOf(runPass()) });
     } else soloRun(nx);
   }
   function bgLive(){ return !!(S && S.cine && S.M && S.M.net && S.cineNext && S.cineNext.live && S.cineNext.ready); }
@@ -3115,8 +3291,9 @@
     for(let n = 0; n < 40; n++) updateStorm(0);
     M.chars.forEach(ch=>{ if(ch.puppet) ch.heardT = M.t; });
     S.silent = false;
-    // you, with your winning loot, out of sight until you come down the beam
-    me.hp = 100; me.sh = clamp((pass && pass.sh) || 0, 0, 100);
+    // you, with your winning loot (and +50 extra shield), out of sight until you come down the beam
+    M.pass = pass || null;
+    me.hp = 100; me.sh = clamp(((pass && pass.sh) || 0) + ULT_SHIELD, 0, 100);
     if(pass){
       me.slots = (pass.slots || []).slice(0, 5).map(it=> it ? Object.assign({}, it) : null); while(me.slots.length < 5) me.slots.push(null);
       Object.keys(me.ammo).forEach(k=> me.ammo[k] = (pass.ammo && pass.ammo[k]) || 0);
@@ -3154,12 +3331,12 @@
     const M = S.M, N = M.net;
     if(N.ids.has(p.id)) return;
     const ch = makeChar('n' + p.id, p.name || 'Invader', false, M.r, remoteRig(p));
-    ch.netId = p.id; ch.puppet = true; ch.human = true; ch.invader = true; ch.addedT = M.t;
+    ch.netId = p.id; ch.puppet = true; ch.human = true; ch.invader = true; ch.addedT = M.t; ch.ultLv = Math.max(1, Math.min(99, Math.floor(p.lv) || 1));
     ch.state = 'wait'; ch.meteorAt = 1e9; ch.rig.group.visible = false;
     addNameTag(ch);
     M.chars.push(ch); N.ids.set(ch.netId, ch); M.alive++;
-    banner('⚠️ AN INVADER IS COMING!', `${p.name || 'Someone'} is on an Ultimate Royale run — and crashing into your match`, 3.6);
-    pushFeed(`⚠️ <b>${esc(p.name || 'An invader')}</b> is invading!`, true);
+    banner('⚠️ AN ULTIMATE IS COMING!', `${p.name || 'Someone'} · Ultimate Level ${ch.ultLv} — crashing into your match. Their arrival opens the Ultimate Vaults!`, 3.6);
+    pushFeed(`⚠️ <b>${esc(p.name || 'An Ultimate')}</b> (👑 LV ${ch.ultLv}) is invading!`, true);
     Audio.stormWarn();
   }
   function invaderBeam(ch, x, z){
@@ -3268,6 +3445,7 @@
         M.fx.emit('despawn', a.at.clone().add(new V3(0, 1, 0)), 1);
         a.el.querySelector('.flash').classList.add('on');
         S.shake = 0.5; Audio.cine('land');
+        ultimateArrives(a.at, runLvOf(M.pass), me);
         arrivePill('', false);
         if(M.invading) later(0.8, ()=> message('⚔️ INVASION', `${M.invading.humans} real player${M.invading.humans === 1 ? '' : 's'} here · ${M.alive - 1} left to beat`, 3));
       }
@@ -3277,12 +3455,13 @@
     const f = 1 - clamp(a.lt / 1.2, 0, 1);
     a.g.children.forEach(m=> m.material.opacity = m.userData.op * f);
     a.spot.concat(a.head).forEach(sp=> sp.material.opacity = sp.userData.op * f * (a.head.includes(sp) ? 0 : 1));
-    const lvl = +ls.get('tb_streak', '1');
+    const lvl = Math.max(1, runLvOf(M.pass)), nv = M.ultIn ? M.ultIn.vaults : vaultsFor(lvl);
     once('p1', 0.6, ()=>{ arrivePill(`<i class="num">${lvl}</i><b>ULTIMATE LEVEL</b>`, true); Audio.say('Level ' + lvl + '.'); });
     once('p2', 3.0, ()=>{ arrivePill('<i class="inf big">∞</i>', true); });
-    once('p3', 3.6, ()=>{ arrivePill(`<i class="num">${lvl}</i><b>LOOT IS BACK!</b>`, true); });
-    once('p4', 5.8, ()=> arrivePill('', false));
-    if(a.lt > 6.2){
+    once('p3', 3.6, ()=>{ arrivePill(`<i class="num">${lvl}</i><b>LOOT IS BACK!<br>+${ULT_SHIELD} SHIELD</b>`, true); });
+    once('p4', 5.6, ()=>{ arrivePill(`<i class="num">${nv}</i><b>ULTIMATE VAULTS<br>OPEN</b>`, true); Audio.say('The vaults are open.'); });
+    once('p5', 7.6, ()=> arrivePill('', false));
+    if(a.lt > 8.0){
       [a.g].concat(a.spot, a.head).forEach(o=>{ S.scene.remove(o); disposeTree(o); });
       a.el.remove(); S.arrive = null;
     }
@@ -3316,7 +3495,7 @@
       ${solo ? '' : '<div class="off">Admin tools only work in <b>Solo</b> matches, so online matches stay fair for everyone.</div>'}
       <div class="sec"><span>WEAPONS</span><div class="rar">${I.RAR.map((x, n)=> `<button data-r="${n}" class="${n === r ? 'on' : ''}" style="--c:${x.color}">${x.name}</button>`).join('')}</div><div class="guns">${guns}</div></div>
       <div class="sec"><span>ITEMS</span><div class="row"><button data-ad="heal">✚ Full health + shield</button><button data-ad="items">💊 Med kits + shields</button><button data-ad="mats">🧱 999 materials</button><button data-ad="ammo">🎒 Max ammo</button></div></div>
-      <div class="sec"><span>POWERS</span><div class="row"><button data-ad="fly" class="${S.fly ? 'on' : ''}">✈️ Fly <i>${S.fly ? 'ON' : 'OFF'}</i></button><button data-ad="god" class="${S.god ? 'on' : ''}">🛡️ God mode <i>${S.god ? 'ON' : 'OFF'}</i></button><button data-ad="inf" class="${S.infAmmo ? 'on' : ''}">♾️ Infinite ammo <i>${S.infAmmo ? 'ON' : 'OFF'}</i></button><button data-ad="storm">🌀 Skip storm phase</button><button data-ad="royale">👑 Get Ultimate Royale pass</button><button data-ad="win" class="win">🏆 Win now</button></div></div>
+      <div class="sec"><span>POWERS</span><div class="row"><button data-ad="fly" class="${S.fly ? 'on' : ''}">✈️ Fly <i>${S.fly ? 'ON' : 'OFF'}</i></button><button data-ad="god" class="${S.god ? 'on' : ''}">🛡️ God mode <i>${S.god ? 'ON' : 'OFF'}</i></button><button data-ad="inf" class="${S.infAmmo ? 'on' : ''}">♾️ Infinite ammo <i>${S.infAmmo ? 'ON' : 'OFF'}</i></button><button data-ad="storm">🌀 Skip storm phase</button><button data-ad="royale">👑 Ultimate run +1 level</button><button data-ad="vaults">🔓 Open the vaults</button><button data-ad="win" class="win">🏆 Win now</button></div></div>
       <div class="sec"><span>TELEPORT</span><div class="row">${W.COUNTRIES.map(c=> `<button data-tp="${c.id}">${c.flag} ${esc(c.name)}</button>`).join('')}</div></div>
       <div class="ft">${note ? esc(note) : 'P or Esc to close · admin matches don\'t pay Thunder+ tokens'}</div></div>`;
     el.classList.toggle('locked', !solo);
@@ -3345,7 +3524,8 @@
     else if(d.ad === 'fly'){ S.fly = !S.fly; note = S.fly ? 'Flying: Space up · Shift down' : 'Flying off'; if(!S.fly) me.vel.set(0, 0, 0); }
     else if(d.ad === 'inf'){ S.infAmmo = !S.infAmmo; note = 'Infinite ammo ' + (S.infAmmo ? 'on' : 'off'); }
     else if(d.ad === 'storm'){ note = skipStorm(); }
-    else if(d.ad === 'royale'){ const a = royalePasses(); a.push({ slots: me.slots.map(it=> it ? Object.assign({}, it) : null), ammo: Object.assign({}, me.ammo), mats: Object.assign({}, me.mats), sh: Math.round(me.sh), kills: 0, at: Date.now() }); saveRoyale(a); note = 'Ultimate Royale pass added (with what you have now)'; }
+    else if(d.ad === 'royale'){ const p0 = runPass(); saveRoyale([{ slots: me.slots.map(it=> it ? Object.assign({}, it) : null), ammo: Object.assign({}, me.ammo), mats: Object.assign({}, me.mats), sh: Math.round(me.sh), kills: 0, at: Date.now(), lv: runLvOf(p0) + 1 }]); note = 'Ultimate run: level ' + (runLvOf(p0) + 1) + ' (with what you have now)'; }
+    else if(d.ad === 'vaults'){ if(M.ultIn) note = 'The Ultimate Vaults are already open'; else { ultimateArrives(me.pos.clone(), 6, null); note = 'An Ultimate (level 6) arrived where you stand: all the vaults are open'; } }
     else if(d.ad === 'win'){
       toggleAdmin(false, true);
       if(me.state !== 'ground') teleport(W.COUNTRIES[0]);
@@ -3391,8 +3571,10 @@
       <div class="grid"><div><b>${M.kills}</b><span>Eliminations</span></div><div><b>${Math.round(me.dmgDealt)}</b><span>Damage dealt</span></div><div><b>${me.built || 0}</b><span>Builds</span></div><div><b>${fmtT(M.t - (M.joinedAt || 0))}</b><span>Time</span></div></div>
       ${xpHtml(M)}
       ${won ? rewardHtml(M) : ''}
-      ${won && M.gotRoyale ? `<div class="tb-unlock"><div class="cr">👑</div><div class="tx"><b>ULTIMATE ROYALE UNLOCKED</b><small>Crash into a match that's already going, with all of this loot</small></div><div class="loot">${loadoutIcons(M.gotRoyale)}</div></div>` : ''}
-      <div class="btns">${won && M.gotRoyale ? '<button class="tb-play small royal" data-r="royale">👑 JOIN IN PROGRESS</button>' : ''}<button class="tb-play small${won && M.gotRoyale ? ' alt' : ''}" data-r="again">PLAY AGAIN</button>${!won && S.spectate ? '<button class="tb-btn" data-r="watch">Spectate</button>' : ''}<button class="tb-btn ghost" data-r="lobby">Lobby</button></div></div>`;
+      ${won && M.gotRoyale ? `<div class="tb-unlock"><div class="cr">👑</div><div class="tx"><b>${runLvOf(M.gotRoyale) > 1 ? 'RUN CONTINUED · ULTIMATE LV ' + runLvOf(M.gotRoyale) : "YOU'RE AN ULTIMATE · LV 1"}</b><small>Continue your run: crash into a match that's already going, with all of this loot and +${ULT_SHIELD} shield</small></div><div class="loot">${loadoutIcons(M.gotRoyale)}</div></div>` : ''}
+      ${!won && M.runSaved ? `<div class="tb-unlock anchor"><div class="cr">⚓</div><div class="tx"><b>RUN SAVED · ULTIMATE LV ${runLvOf(M.pass)}</b><small>The Ultimate Anchor kept your run, your level and the loot you came in with</small></div></div>` : ''}
+      ${!won && M.runOver ? `<div class="tb-unlock over"><div class="cr">💔</div><div class="tx"><b>RUN OVER · ULTIMATE LV ${runLvOf(M.pass)}</b><small>Win a match to start a new run</small></div></div>` : ''}
+      <div class="btns">${won && M.gotRoyale ? '<button class="tb-play small royal" data-r="royale">👑 CONTINUE RUN</button>' : ''}${!won && M.runSaved ? '<button class="tb-play small royal" data-r="royale">⚓ CONTINUE RUN</button>' : ''}<button class="tb-play small${won && M.gotRoyale ? ' alt' : ''}" data-r="again">PLAY AGAIN</button>${!won && S.spectate ? '<button class="tb-btn" data-r="watch">Spectate</button>' : ''}<button class="tb-btn ghost" data-r="lobby">Lobby</button></div></div>`;
     $$('[data-r]', el).forEach(b=> b.addEventListener('click', ()=>{
       const r = b.dataset.r;
       if(r === 'again'){ Audio.ui(); const wasNet = !!M.net; netLeave(); disposeMatch(); if(wasNet) goOnline(); else startMatch({}); }
@@ -3537,7 +3719,7 @@
       shimmerT -= dt;
       if(shimmerT <= 0 && me.alive){
         shimmerT = 0.14;
-        let d = 99; for(const c of M.chests) if(!c.open){ const dd = c.pos.distanceTo(me.pos); if(dd < d) d = dd; }
+        let d = 99; for(const c of M.chests) if(!c.open && !c.sealed){ const dd = c.pos.distanceTo(me.pos); if(dd < d) d = dd; }
         if(d < 16){ const notes = [1568, 1760, 2093, 2349, 2637, 3136]; tone(ac.currentTime, notes[(Math.random() * 6) | 0], 0, 0.25, 'sine', 0.06 * (1 - d / 16), master); }
       }
     };
@@ -3566,6 +3748,13 @@
   TB._assist = (aa, as)=>{ if(S){ S.autoAim = !!aa; S.autoShoot = !!as; renderPlusChip(); } };
   TB._royalePasses = ()=> royalePasses();
   TB._cine = ()=> S && S.cine;
+  TB._urun = {
+    arrive: (lv, at)=>{ if(S && S.M) ultimateArrives(at || S.M.me.pos.clone(), lv || 1, null); },
+    open: (k, who)=>{ if(S && S.M) openChest(who || S.M.me, S.M.chests[k]); },
+    vault: (n, who)=>{ if(S && S.M) openChest(who || S.M.me, S.M.vaults[n]); },
+    vaultsFor: (lv)=> vaultsFor(lv), runLv: ()=> runLvOf(runPass()), runPass: ()=> runPass(),
+    grant: ()=> grantRoyale(), interact: ()=> S && S.M ? nearestInteract(S.M.me) : null,
+  };
   TB._admin = (d)=>{ if(d) adminAction(d); else toggleAdmin(!S.adminOn); };
   TB._s = TB._s || (()=> S);
   TB._royaleLocal = (t)=>{ if(S){ S.royaleLocal = t == null ? null : { t }; S.royaleChose = null; } };

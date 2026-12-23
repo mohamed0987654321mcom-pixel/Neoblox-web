@@ -1,5 +1,6 @@
 // rbx/tb-items.js — Thunder Battle's loot (NeoTB.Items): weapons in six rarities (Mythic is the
-// rare top one — Thunder+ makes it common in what you open), ammo, heals
+// rare top one — Thunder+ makes it common in what you open) plus ULTIMATE, the seventh, found only
+// in the Ultimate Vaults an Ultimate's arrival opens (the same for everyone), ammo, heals
 // and shields, what chests / floor loot / ammo boxes give, and the 3D models and HUD icons for
 // all of it.
 'use strict';
@@ -14,8 +15,9 @@
     { name:'Epic',      color:'#cd6bff', hex:0xcd6bff, bg:['#9645dd', '#4f1d86'] },
     { name:'Legendary', color:'#ffb52e', hex:0xffb52e, bg:['#ec9420', '#8f4b0b'] },
     { name:'Mythic',    color:'#ffe45c', hex:0xffe45c, bg:['#ffd21f', '#a8460a'] },
+    { name:'Ultimate',  color:'#ff5ce1', hex:0xff5ce1, bg:['#ff3fd0', '#3b0f8a'] },
   ];
-  I.MYTHIC = 5;
+  I.MYTHIC = 5; I.ULT = 6;
   // dmg/reload per rarity; spread in radians; struct = damage to builds
   const WEAPONS = I.WEAPONS = {
     ar:     { name:'Assault Rifle',   ammo:'medium',  dmg:[30, 31, 33, 35, 36, 39], rate:5.5,  mag:30, reload:[2.6, 2.5, 2.4, 2.3, 2.2, 2.0],  hip:0.035, ads:0.01,  bloom:0.007, maxBloom:0.05, range:200, head:1.5, struct:30,  auto:true,  rar:[0, 1, 2, 3, 4, 5], zoom:1.4, kick:0.012 },
@@ -34,6 +36,8 @@
     revolver: { name:'Revolver',          ammo:'medium',  dmg:[48, 51, 54, 57, 60, 66], rate:1.4, mag:6, reload:[2.4, 2.3, 2.2, 2.1, 2.0, 1.8], hip:0.028, ads:0.006, bloom:0.02, maxBloom:0.06, range:150, head:2.0, struct:45, auto:false, rar:[0, 1, 2, 3, 4, 5], zoom:1.25, kick:0.06 },
     grenade:  { name:'Grenade Launcher',  ammo:'rockets', dmg:[90, 95, 100, 105, 110, 120], rate:1.2, mag:6, reload:[3.2, 3.1, 3.0, 2.9, 2.8, 2.6], hip:0.02, ads:0, range:250, head:1, struct:260, auto:false, rar:[2, 3, 4, 5], zoom:1.25, projectile:40, gravity:22, fuse:1.6, bounce:0.45, splash:5, kick:0.04 },
   };
+  // ULTIMATE: a step above Mythic (harder hitting, quicker to reload) — vaults only, never rolled
+  Object.keys(WEAPONS).forEach(k=>{ const d = WEAPONS[k]; d.dmg[6] = Math.round(d.dmg[5] * 1.12); d.reload[6] = Math.round(d.reload[5] * 88) / 100; });
   const AMMO = I.AMMO = {
     light:   { name:'Light Bullets',  drop:30, max:999, hex:0x8fd2ff },
     medium:  { name:'Medium Bullets', drop:20, max:999, hex:0x4fd67a },
@@ -89,6 +93,16 @@
     if(r() < 0.66){ const wp = I.weapon(r, plus ? PLUS_FLOOR : FLOOR_RAR); return [wp, I.ammoFor(wp.w)]; }
     return [I.cons(r)];
   };
+  // an ULTIMATE VAULT (opened when an Ultimate crashes into the match): an Ultimate weapon, a
+  // Mythic one at higher Ultimate levels, shields and materials — the same for whoever opens it
+  const VAULT_W = ['ar', 'pump', 'smg', 'burst', 'tac', 'sniper', 'dmr', 'revolver', 'lmg', 'rocket'];
+  I.ultWeapon = (r, w)=>{ w = w || VAULT_W[(r() * VAULT_W.length) | 0]; return { kind:'weapon', w, r: 6, mag: WEAPONS[w].mag }; };
+  I.vault = function(r, lv){
+    const a = I.ultWeapon(r), out = [a, I.ammoFor(a.w), I.ammoFor(a.w)];
+    if(lv >= 3){ const b = I.weapon(r, [[4, 40], [5, 60]]); out.push(b, I.ammoFor(b.w)); }
+    out.push({ kind:'cons', c:'big', n: 2 }, { kind:'mats', m: 'metal', n: 60 });
+    return out;
+  };
   I.ammoBox = function(r){ const keys = Object.keys(AMMO).filter(k=> k !== 'rockets' || r() < 0.3); const a = keys[(r() * keys.length) | 0], b = keys[(r() * keys.length) | 0]; return [{ kind:'ammo', a, n: AMMO[a].drop }, { kind:'ammo', a: b, n: AMMO[b].drop }]; };
 
   // ------------------------------------------------------------------ 3D models (barrel along +z)
@@ -102,8 +116,10 @@
   const cyl = (r, l, m, x, y, z)=>{ const g = new THREE.CylinderGeometry(r, r, l, 10); g.rotateX(Math.PI / 2); const o = new THREE.Mesh(g, m); o.position.set(x || 0, y || 0, z || 0); return o; };
   // Mythic weapons are polished gold with a bright glow
   const mythic = ()=> mat('mythic', ()=> new THREE.MeshStandardMaterial({ color: 0xd9a520, emissive: 0x5a3a00, emissiveIntensity: 0.4, metalness: 1, roughness: 0.22 }));
+  // Ultimate weapons: deep violet metal with hot-pink glowing parts
+  const ultM = ()=> mat('ultM', ()=> new THREE.MeshStandardMaterial({ color: 0x3a1670, emissive: 0x2a0a5a, emissiveIntensity: 0.6, metalness: 1, roughness: 0.2 }));
   I.weaponMesh = function(w, r){
-    const g = new THREE.Group(), a = r === 5 ? mat('accM', ()=> new THREE.MeshStandardMaterial({ color: 0xfff1a0, emissive: 0xffd23f, emissiveIntensity: 1.2, metalness: 0.3, roughness: 0.3 })) : accent(r), d = r === 5 ? mythic() : dark();
+    const g = new THREE.Group(), a = r === 6 ? mat('accU', ()=> new THREE.MeshStandardMaterial({ color: 0xff9af0, emissive: 0xff3fd0, emissiveIntensity: 1.6, metalness: 0.3, roughness: 0.25 })) : r === 5 ? mat('accM', ()=> new THREE.MeshStandardMaterial({ color: 0xfff1a0, emissive: 0xffd23f, emissiveIntensity: 1.2, metalness: 0.3, roughness: 0.3 })) : accent(r), d = r === 6 ? ultM() : r === 5 ? mythic() : dark();
     if(w === 'ar'){ g.add(box(0.13, 0.17, 0.62, d, 0, 0, 0.15), cyl(0.035, 0.42, d, 0, 0.03, 0.66), box(0.1, 0.22, 0.09, grip(), 0, -0.17, 0.06), box(0.08, 0.2, 0.1, a, 0, -0.15, 0.27), box(0.11, 0.15, 0.28, grip(), 0, -0.01, -0.25), box(0.14, 0.05, 0.4, a, 0, 0.1, 0.15), box(0.06, 0.07, 0.14, d, 0, 0.15, 0.1)); }
     else if(w === 'smg'){ g.add(box(0.12, 0.16, 0.42, d, 0, 0, 0.1), cyl(0.03, 0.16, d, 0, 0.02, 0.38), box(0.08, 0.2, 0.08, grip(), 0, -0.15, 0.02), box(0.07, 0.26, 0.08, a, 0, -0.18, 0.18), box(0.13, 0.04, 0.3, a, 0, 0.1, 0.1)); }
     else if(w === 'pistol'){ g.add(box(0.09, 0.12, 0.3, d, 0, 0, 0.1), box(0.08, 0.2, 0.09, grip(), 0, -0.13, 0.0), box(0.1, 0.03, 0.26, a, 0, 0.075, 0.1)); }
@@ -154,7 +170,7 @@
     const g = new THREE.Group(), r = I.itemRar(it);
     const m = I.itemMesh(it); m.position.y = 0.55; m.rotation.y = Math.random() * 6; g.add(m); g.userData.spin = m;
     if(it.kind === 'weapon' || it.kind === 'cons'){
-      const my = r === 5, bh = my ? 4.4 : 2.6;
+      const my = r >= 5, bh = r === 6 ? 6.5 : my ? 4.4 : 2.6;
       const beam = new THREE.Mesh(new THREE.CylinderGeometry(my ? 0.3 : 0.22, my ? 0.3 : 0.22, bh, 10, 1, true), new THREE.MeshBasicMaterial({ color: RAR[r].hex, map: beamTex(), transparent: true, opacity: my ? 0.8 : 0.55, depthWrite: false, side: THREE.DoubleSide }));
       beam.position.y = bh / 2; g.add(beam);
       if(my) g.userData.mythic = beam;
@@ -175,6 +191,36 @@
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffcf5a, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }));
     glow.scale.set(2.6, 2.0, 1); glow.position.y = 0.6; g.add(glow); g.userData.glow = glow;
     g.traverse(o=>{ if(o.isMesh){ o.castShadow = true; } });
+    return g;
+  };
+  // an ULTIMATE VAULT: a big violet chest with pink bands; sealed (a glowing lock) until an
+  // Ultimate crashes into the match. The Anchor Vault is gold-trimmed.
+  I.vaultMesh = function(anchor){
+    const g = new THREE.Group();
+    const body = mat('vaultB', ()=> new THREE.MeshStandardMaterial({ color: 0x2c1458, emissive: 0x16072e, emissiveIntensity: 0.5, metalness: 0.85, roughness: 0.28 }));
+    const band = anchor ? mat('gold', ()=> new THREE.MeshStandardMaterial({ color: 0xf0b43c, emissive: 0x8a5a10, emissiveIntensity: 0.55, metalness: 0.7, roughness: 0.3 }))
+      : mat('vaultP', ()=> new THREE.MeshStandardMaterial({ color: 0xff7ae6, emissive: 0xff3fd0, emissiveIntensity: 1.1, metalness: 0.4, roughness: 0.3 }));
+    g.add(box(1.9, 0.95, 1.2, body, 0, 0.475, 0), box(2.0, 0.14, 1.3, band, 0, 0.07, 0), box(2.0, 0.14, 1.3, band, 0, 0.88, 0), box(0.12, 0.95, 1.3, band, -0.7, 0.475, 0), box(0.12, 0.95, 1.3, band, 0.7, 0.475, 0));
+    const lid = new THREE.Group(); lid.position.set(0, 0.95, -0.6);
+    const lidM = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 1.9, 14, 1, false, 0, Math.PI), body); lidM.rotation.z = Math.PI / 2; lidM.position.set(0, 0, 0.6);
+    const lb = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.16, 14, 1, false, 0, Math.PI), band); lb.rotation.z = Math.PI / 2; lb.position.set(0, 0, 0.6);
+    lid.add(lidM, lb); g.add(lid); g.userData.lid = lid;
+    // the seal: a glowing lock on the front
+    const lock = new THREE.Group();
+    lock.add(box(0.36, 0.3, 0.1, band, 0, 0, 0), new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.035, 8, 16, Math.PI), band));
+    lock.children[1].position.y = 0.15; lock.position.set(0, 0.62, 0.66); g.add(lock); g.userData.lock = lock;
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: anchor ? 0xffd25a : 0xff5ce1, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }));
+    glow.scale.set(4.2, 3.0, 1); glow.position.y = 0.9; g.add(glow); g.userData.glow = glow;
+    g.traverse(o=>{ if(o.isMesh){ o.castShadow = true; } });
+    return g;
+  };
+  // the tall beam over an open vault, seen from across the island
+  I.vaultBeam = function(anchor){
+    const g = new THREE.Group();
+    [[0.35, 0xffffff, 0.75], [1.1, anchor ? 0xffd25a : 0xff5ce1, 0.35], [2.4, 0x7fd8ff, 0.12]].forEach(([r, col, op])=>{
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 220, 16, 1, true), new THREE.MeshBasicMaterial({ color: col, map: beamTex(), transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      m.position.y = 110; m.userData.op = op; g.add(m);
+    });
     return g;
   };
   I.ammoBoxMesh = function(){

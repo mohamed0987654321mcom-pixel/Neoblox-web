@@ -14,7 +14,8 @@ const BASE = 'http://localhost:' + PORT;
 const ROOT = path.join(__dirname, '..');
 // run a copy of the app in a temp folder so the real ./data is never touched
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'neoblox-test-'));
-for(const f of ['server.js','accounts.js','market.js','ugc.js','neoconnect.js','package.json']) fs.copyFileSync(path.join(ROOT, f), path.join(TMP, f));
+// (every server module: server.js requires them all)
+for(const f of fs.readdirSync(ROOT).filter(f=> f.endsWith('.js') || f === 'package.json')) fs.copyFileSync(path.join(ROOT, f), path.join(TMP, f));
 fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(TMP, 'node_modules'), 'dir');
 fs.mkdirSync(path.join(TMP, 'public'));
 
@@ -541,14 +542,14 @@ async function ugcUpload(token, fields, glb, png){
       await wait(200);
       assert.equal(b.inbox.filter(m => m.t === 'lobby_event').pop().phase, 'done');
       assert.equal(JSON.parse(fs.readFileSync(path.join(TMP, 'data', 'lobby_event.json'), 'utf8')).phase, 'done');
-      // presence anims (swim / boat / plane) pass through, but short
+      // presence anims (swim / boat / plane) pass through, but only real-looking names
       a.send({ t:'presence', x:1, y:1, z:1, ry:0, anim:'boat'.repeat(20), world:'lobby' });
       b.send({ t:'presence', x:2, y:1, z:2, ry:0, anim:'idle', world:'lobby' });
       await wait(200);
       a.send({ t:'presence', x:1, y:1, z:1, ry:0, anim:'boat'.repeat(20), world:'lobby' });
       await wait(200);
       const pr = b.inbox.filter(m => m.t === 'presence').pop();
-      assert.equal(pr.anim.length, 16);
+      assert.equal(pr.anim, 'idle');   // (too long to be a real animation name: dropped)
       a.send({ t:'lobby_event_admin', action:'reset' });
       await wait(200);
       assert.equal((await api('GET', '/api/lobby-event')).data.phase, 'idle');

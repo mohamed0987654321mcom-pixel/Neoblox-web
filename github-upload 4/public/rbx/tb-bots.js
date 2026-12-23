@@ -141,7 +141,7 @@
         // loot: a chest or a better weapon nearby
         let lt = null, ld = 1e9;
         const wantWeapon = b.slots.filter(n=> n && n.kind === 'weapon').length < 2 || !anyWeapon(b);
-        for(const c of M.chests){ if(c.open) continue; const d = c.pos.distanceTo(b.pos); if(d < 50 && d < ld && Math.abs(c.pos.y - b.pos.y) < 6){ ld = d; lt = { kind: 'chest', obj: c, pos: c.pos }; } }
+        for(const c of M.chests){ if(c.open || c.sealed) continue; const d = c.pos.distanceTo(b.pos); if(d < 50 && d < ld && Math.abs(c.pos.y - b.pos.y) < 6){ ld = d; lt = { kind: 'chest', obj: c, pos: c.pos }; } }
         for(const p of M.pickups){
           if(p.vel || p.ignore) continue;
           const it2 = p.it, d = p.pos.distanceTo(b.pos);

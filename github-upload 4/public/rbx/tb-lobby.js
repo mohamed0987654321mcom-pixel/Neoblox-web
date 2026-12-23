@@ -76,10 +76,13 @@
       ult: finished && r.ult ? 1 : 0, online: finished && r.online ? 1 : 0 };
     s.stats.matches += add.matches; s.stats.top10 += add.top10; s.stats.dmg += add.dmg; s.stats.chests += add.chests;
     s.stats.builds += add.builds; s.stats.heals += add.heals; s.stats.time += Math.round(r.alive || 0);
+    s.stats.ended = (s.stats.ended || 0) + (r.ended | 0);
     let xp = 0;
     if(!r.noXp){
       xp += add.kills * 40 + Math.min(150, Math.floor(add.dmg / 20));
       if(finished){ xp += 80; if(r.place <= 10) xp += (11 - r.place) * 15; if(r.won) xp += 300; }
+      // ending an Ultimate's run (more for a higher level)
+      xp += Math.max(0, Math.min(3000, r.endedXp | 0));
       s.quests.forEach(q=>{
         if(q.done) return;
         const def = QBY[q.id];

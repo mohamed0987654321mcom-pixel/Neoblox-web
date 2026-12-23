@@ -29,7 +29,7 @@ module.exports = function({ players, send, onCheat, partyOf }){
   const WEAPON_KEYS = new Set(['ar', 'smg', 'pistol', 'pump', 'sniper', 'rocket', 'burst', 'lmg', 'minigun', 'tac', 'hunting', 'dmr', 'revolver', 'grenade']);
   const CONS_KEYS = new Set(['bandage', 'medkit', 'small', 'big']), AMMO_KEYS = new Set(['light', 'medium', 'heavy', 'shells', 'rockets']), MAT_KEYS = new Set(['wood', 'brick', 'metal']);
   const PIECES = new Set(['wall', 'floor', 'ramp', 'cone']);
-  const MAX_HIT = 340;           // the hardest single hit there is (a Mythic sniper headshot)
+  const MAX_HIT = 380;           // the hardest single hit there is (an Ultimate sniper headshot)
   const num = (v)=> typeof v === 'number' && isFinite(v);
   const isBotId = (v)=> typeof v === 'string' && /^b\d{1,3}$/.test(v);
   function cheat(player, what, detail){ if(onCheat) try{ onCheat(player, what, detail); }catch(e){} }
@@ -40,7 +40,7 @@ module.exports = function({ players, send, onCheat, partyOf }){
   }
   function itemOk(it){
     if(!it || typeof it !== 'object') return false;
-    if(it.kind === 'weapon') return WEAPON_KEYS.has(it.w) && Number.isInteger(it.r) && it.r >= 0 && it.r <= 5 && (it.mag === undefined || (Number.isInteger(it.mag) && it.mag >= 0 && it.mag <= 200));
+    if(it.kind === 'weapon') return WEAPON_KEYS.has(it.w) && Number.isInteger(it.r) && it.r >= 0 && it.r <= 6 && (it.mag === undefined || (Number.isInteger(it.mag) && it.mag >= 0 && it.mag <= 200));
     if(it.kind === 'ammo') return AMMO_KEYS.has(it.a) && Number.isInteger(it.n) && it.n > 0 && it.n <= 999;
     if(it.kind === 'mats') return MAT_KEYS.has(it.m) && Number.isInteger(it.n) && it.n > 0 && it.n <= 999;
     if(it.kind === 'cons') return CONS_KEYS.has(it.c) && Number.isInteger(it.n) && it.n > 0 && it.n <= 15;
@@ -58,7 +58,7 @@ module.exports = function({ players, send, onCheat, partyOf }){
           const by = e[5], dmg = e[2];
           if(!(by === player.id || (host && isBotId(by)))){ cheat(player, 'hit_as_someone_else', by); continue; }
           if(!num(dmg) || dmg <= 0 || dmg > MAX_HIT){ cheat(player, 'impossible_damage', dmg); continue; }
-          // no weapon deals more than ~700 damage a second (a Mythic minigun is about 400)
+          // no weapon deals more than ~700 damage a second (an Ultimate minigun is about 430)
           const b = st.dmg[by] = st.dmg[by] || {};
           if(!bucket(b, 700, 1100, dmg)){ cheat(player, 'damage_too_fast', by); continue; }
           break;
@@ -205,7 +205,9 @@ module.exports = function({ players, send, onCheat, partyOf }){
         room.invaded = player.id;
         room.members.push(player.id);
         roomOf.set(player.id, room.id);
-        toRoom(room, { t:'tb_invader', p: info(player) }, player.id);
+        // (their Ultimate level: how many vaults their arrival opens)
+        const lv = Math.max(1, Math.min(99, Math.floor(+msg.lv) || 1));
+        toRoom(room, { t:'tb_invader', p: Object.assign(info(player), { lv }) }, player.id);
         send(player.ws, { t:'tb_inv_go', id: room.id, seed: room.seed, host: room.host, settings: room.settings, roster: room.roster,
           elapsed: room.tmAt ? room.tm * 1000 + (Date.now() - room.tmAt) : Date.now() - room.startedAt, log: room.log, al: room.al, snaps: [...room.snaps.values()], taken: [...room.taken],
           humans: members(room).filter(p => p.id !== player.id).map(info) });

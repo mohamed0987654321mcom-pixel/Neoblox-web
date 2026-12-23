@@ -44,11 +44,23 @@
     leafy trees and pines, lumpy mossy rocks, glossy cars, deep water with moving waves, builds
     that look like real wood planks, brick and corrugated metal, sharper shadows, muzzle flashes
     that light things up, and a picture pass (bloom, colour grade, vignette) on High graphics.
-  - **Ultimate Royale** — every win earns a pass (kept on your device, up to 5) that saves your
-    winning loot: weapons, items, ammo, materials and shield. *Join in progress* (on the results
-    screen or the lobby) skips ahead into a match that has already been going for a few minutes —
-    bots landed, looted and fought, the storm is closing — and drops you in by purple meteor,
-    inside the safe zone, with all of it.
+  - **Ultimate Royale: your run** — win a match and you become an **Ultimate**: your *run*
+    starts at **Ultimate Level 1** and saves your winning loot (weapons, items, ammo, materials,
+    shield; kept on your device). Every win after that is a level up. *Continue run* (on the
+    results screen or the lobby) crashes you into a match that has already been going for a few
+    minutes — bots landed, looted and fought, the storm is closing — with all of it and **+50
+    extra shield**. *Pause run* keeps it for later. Eliminated on a run: it's over (back to
+    starting a new one). One run at a time; 👑 ULTIMATE LV on your HUD while you're on one.
+  - **The Ultimate's arrival changes the match** — every match has 8 sealed **Ultimate Vaults**
+    across the five lands (the same spots on every screen). When an Ultimate lands, a
+    **shockwave** knocks back anyone close and the vaults open: 3 at level 1, one more per level,
+    up to all 8 (beams of light, pink diamonds on the map). Inside: an **ULTIMATE**-rarity weapon
+    (a new rarity above Mythic, vault-only, the same for everyone — Thunder+ doesn't change it),
+    plus a Mythic/Legendary one from level 3. Every chest holds better loot after the arrival.
+    Vault #0 is the **Anchor Vault**: whoever opens it takes the **Ultimate Anchor** — an Ultimate
+    holding it keeps their run (level and the loot they came in with) if they're eliminated.
+  - **Ending a run** — eliminate an Ultimate and their run is over: *🏆 RUN ENDED!* and bonus XP
+    (300 + 100 per level, up to 1,500). Career shows your best run and the runs you've ended.
   - **The winner's cutscene** (win an ULTIMATE match) — your run carries on. Right away, while you
     keep running, the **#1 ULTIMATE ROYALE** badge swooshes in, the screen flushes pink, *RUN
     CONTINUED!* and your **Ultimate Level** ticks up, you light up and the announcer calls it; then
@@ -63,14 +75,14 @@
     results) replays the cutscene from the space part and brings you down the beam again.
   - **Invasions** — carrying on a run first looks for a real **online** match that's already
     going: if there is one, you invade it (with your loot) instead of a match with bots. The
-    players in it get a warning — *⚠️ AN INVADER IS COMING!* — and see a pillar of light where
+    players in it get a warning — *⚠️ AN ULTIMATE IS COMING!* (with their level) — and see a pillar of light where
     you'll land. To keep it fair: one invader per match, only after the drop is over and not in
     the last few minutes (40 s to 6:40 in), only while at least 4 are still in, and auto aim never
     locks onto real players. If nobody's playing online, it's a match with bots as before. The
     server (`tbmatch.js`) remembers what has happened in each match — chests opened, loot
     dropped, builds, who's out, where everyone is, the match clock — so the invader's screen
-    catches up the moment they arrive. The next match is built while the cutscene plays. Your level (wins in a row)
-    is kept on your device and resets when you're eliminated. All drawn with three.js in
+    catches up the moment they arrive. The next match is built while the cutscene plays. Your Ultimate Level
+    is your run's (kept on your device) and ends with the run. All drawn with three.js in
     `tb-cine.js`; the announcer uses the browser's own voice.
   - **Weapons** — Assault Rifle, Burst Rifle (3-round bursts), SMG, Light Machine Gun (100-round
     mag), Minigun (spins up the longer you hold it), Pump and Tactical Shotguns, Pistol, Revolver,
