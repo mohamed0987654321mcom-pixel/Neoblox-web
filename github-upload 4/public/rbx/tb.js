@@ -11,11 +11,12 @@
 //  - Pickaxe trees, rocks, cars and houses for wood, brick and metal; BUILD walls, floors, ramps
 //    and roofs on the grid (they build up over time, can be shot down)
 //  - The storm closes in over six phases; last one standing wins
-//  - Third-person over-the-shoulder camera, aim down sights, sniper scope, reload, bloom, headshots,
+//  - Third-person over-the-shoulder camera or FIRST PERSON (T), aim down sights, sniper scope, reload, bloom, headshots,
 //    fall damage, damage numbers, kill feed, minimap + full map, results, spectating
 // Keys: WASD move · Space jump · Shift walk · mouse aim · left click fire/use/place · right click
 // aim (in build mode: change material) · R reload · E open/pick up · 1 pickaxe · 2-6 slots ·
-// wheel cycle · Q build (Q wall, X floor, C ramp, V roof, also F1-F4) · M map · Esc pause.
+// wheel cycle · Q build (Q wall, X floor, C ramp, V roof, also F1-F4) · T first/third person ·
+// M map · Esc pause.
 // Phones: joystick, drag to look, on-screen buttons.
 'use strict';
 (function(){
@@ -128,6 +129,7 @@
           <div class="tl-sec">CONTROLS</div>
           <div class="tb-help">
             <div><b>WASD</b> move · <b>Space</b> jump · <b>Shift</b> walk</div>
+            <div><b>T</b> first / third person (👁 on a phone)</div>
             <div><b>Click</b> shoot / place · <b>Right click</b> aim</div>
             <div><b>R</b> reload · <b>E</b> open / pick up · <b>M</b> map</div>
             <div><b>Q</b> build · <b>Q X C V</b> wall floor ramp roof</div>
@@ -150,6 +152,7 @@
           <label class="tb-ult tb-duo"><input type="checkbox" id="tbDuo"><span class="sw"><i></i></span><span class="tx"><b>📱 THE iPHONE DUO EVENT</b><small>Fight on a giant iPhone Duo in space · win and it sucks you in</small></span></label>
           <label class="tb-ult"><input type="checkbox" id="tbUlt"><span class="sw"><i></i></span><span class="tx"><b>THUNDER BATTLE ULTIMATE</b><small>Drop in by purple meteor · ultra-realistic island</small></span></label>
           <div class="tb-seg tb-botlv" id="tbBotLv"><span>BOTS</span><button data-b="none" class="onlyon">🚫 None</button><button data-b="easy">😴 Easy</button><button data-b="normal">🙂 Normal</button><button data-b="hard">😤 Hard</button><button data-b="insane">💀 Insane</button></div>
+          <div class="tb-gfx tb-view"><span>View</span><button data-view="third">Third person</button><button data-view="first">First person</button></div>
           <div class="tb-gfx"><span>Graphics</span><button data-gfx="high">High</button><button data-gfx="low">Fast</button></div>
           <button class="tb-play small" data-x>DONE</button>
         </div></div>
@@ -199,6 +202,7 @@
           <button class="tb-tb reload" data-t="reload">↻</button>
           <button class="tb-tb use" data-t="use">E</button>
           <button class="tb-tb map" data-t="map">🗺</button>
+          <button class="tb-tb view" data-t="view" aria-label="First or third person">👁</button>
           <button class="tb-tb pause" data-t="pause">❚❚</button>
         </div>
       </div>
@@ -207,6 +211,7 @@
         <button data-a="resume">Resume</button>
         <label>Look sensitivity <input type="range" id="tbSens" min="2" max="40"></label>
         <label>Volume <input type="range" id="tbVol" min="0" max="100"></label>
+        <button data-a="view">👁 View: Third person</button>
         <button data-a="gfx">Graphics: High</button>
         <button data-a="aa" class="plusonly">⚡ Auto aim: On</button>
         <button data-a="as" class="plusonly">⚡ Auto shoot: On</button>
@@ -237,6 +242,7 @@
       el, canvas, renderer, touch, gfx, mode: 'lobby', t: 0, keys: {}, mouse: { l: false, r: false }, tin: { mx: 0, mz: 0, fire: false, aim: false },
       sens: +ls.get('tb_sens', '12'), vol: +ls.get('tb_vol', '80'), onClose: opts.onClose || null, from: opts.from || 'home',
       ult: ls.get('tb_ult', '0') === '1', duo: ls.get('tb_duo', '0') === '1',
+      fp: ls.get('tb_fp', '0') === '1', fpK: 0,
       autoAim: ls.get('tb_aa', '1') === '1', autoShoot: ls.get('tb_as', '1') === '1',
       online: ls.get('tb_online', '0') === '1', botLevel: ls.get('tb_bots', 'normal'), netBots: ls.get('tb_bots_online', 'none'), net: null,
     };
@@ -462,6 +468,7 @@
     $('#tbUlt', el).addEventListener('change', (e)=> setUlt(!!e.target.checked));
     $('#tbDuo', el).addEventListener('change', (e)=> setDuo(!!e.target.checked));
     $('#tbRoyale', el).addEventListener('click', ()=>{ if(!royalePasses().length) return; Audio.resume(); Audio.ui(); continueRun(); });
+    $$('[data-view]', el).forEach(b=> b.addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); setView(b.dataset.view === 'first'); }));
     $$('[data-gfx]', el).forEach(b=> b.addEventListener('click', ()=>{ ls.set('tb_gfx', b.dataset.gfx); S.gfx = b.dataset.gfx; refreshLobby(); applyGfx(); }));
     $('#tbOpts', el).addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); openPop('mode'); });
     $$('.tl-pop', el).forEach(p=> p.addEventListener('click', (e)=>{ if(e.target === p || e.target.closest('[data-x]')) closePop(); }));
@@ -573,6 +580,7 @@
     if(!S) return;
     const el = S.el, u = acct(), pr = PG().level();
     $$('[data-gfx]', el).forEach(b=> b.classList.toggle('on', b.dataset.gfx === S.gfx));
+    renderView();
     $('#tbAdminTag', el).hidden = !isAdmin();
     el.classList.toggle('ult', !!S.ult); el.classList.toggle('duo', !!S.duo);
     // the top bar
@@ -2125,7 +2133,7 @@
       if(S.M.net && !ch.puppet) netEv(['sh', ch.netId, it.w, it.r, rnd(muzzle.x), rnd(muzzle.y), rnd(muzzle.z), ends]);
     }
     ch.bloom = Math.min(def.maxBloom || 0.08, ch.bloom + (def.bloom || 0.01));
-    M_fx('flash', muzzle); flashAt(ch, muzzle);
+    M_fx(ch === S.M.me && fpShown() ? 'flashfp' : 'flash', muzzle); flashAt(ch, muzzle);
     Audio.shot(it.w, muzzle, ch === S.M.me);
     if(!ch.isBot){ S.pitch += def.kick * (ch.ads ? 0.6 : 1); S.kickT = 0.08; }
     if(it.mag <= 0 && hasAmmo(ch, it)) later(0.25, ()=>{ if(curWeapon(ch) === it && it.mag <= 0) startReload(ch); });
@@ -2133,6 +2141,7 @@
   }
   function flashAt(ch, at){ const M = S.M; if(M.real && ch === M.me){ M.flashL.position.copy(at); S.mflash = 0.05; } }
   function muzzleOf(ch, dir){
+    if(ch === S.M.me && fpShown()) return fpMuzzle();
     const g = ch.gun;
     if(g && g.visible){ g.updateMatrixWorld(); return new V3(0, 0.05, 0.75).applyMatrix4(g.matrixWorld); }
     return ch.pos.clone().add(new V3(0, 1.45, 0)).addScaledVector(dir, 0.6);
@@ -2707,12 +2716,13 @@
 
   // ------------------------------------------------------------------ poses: walking, aiming, skydiving, gliding
   function poseAll(dt){
-    const M = S.M;
+    const M = S.M, fp = fpShown();
+    if(M.fpArms) M.fpArms.visible = false;
     M.chars.forEach(ch=>{
       const rig = ch.rig, g = rig.group;
       if(!ch.alive || offPlay(ch)){ g.visible = false; if(ch.gun) ch.gun.visible = false; ch.pick.visible = false; return; }
       const far = ch !== M.me && ch.pos.distanceTo(S.camera.position) > 260;
-      g.visible = !far && !(ch === M.me && S.scoped);
+      g.visible = !far && !(ch === M.me && (S.scoped || fp));
       g.position.copy(ch.pos);
       g.rotation.y = ch.yaw;
       if(rig.duoSkin && !far) rig.duoSkin.update(dt, ch);
@@ -2763,6 +2773,7 @@
       }
       syncSkinPose(rig, t, {}); skinPose(rig);
       placeHeld(ch, it, building, pitch);
+      if(ch === M.me && fp) fpHeld(ch, it, building, dt);
     });
   }
   function placeHeld(ch, it, building, pitch){
@@ -2773,6 +2784,8 @@
       if(key){ ch.gun = it.kind === 'weapon' ? I.weaponMesh(it.w, it.r) : I.consMesh(it.c); S.scene.add(ch.gun); }
       ch.gunKey = key;
     }
+    if(ch.gun && ch.gun.userData.fp){ ch.gun.userData.fp = false; ch.gun.scale.setScalar(1); }
+    if(ch.pick.userData.fp){ ch.pick.userData.fp = false; ch.pick.scale.setScalar(1); }
     const hand = handWorld(rig, _v);
     if(ch.sel === 0 && !building){
       ch.pick.visible = true; if(ch.gun) ch.gun.visible = false;
@@ -2794,6 +2807,97 @@
     } else { _e.set(0, ch.yaw, 0, 'YXZ'); ch.gun.quaternion.setFromEuler(_e); }
   }
 
+  // ------------------------------------------------------------------ FIRST PERSON (T · the 👁 button · the menus; remembered on this device)
+  // While you're on your feet the camera sits at your eyes, and you see your arms and what you're
+  // holding. Falling, gliding, the winner's cutscene and spectating stay in third person. It's only
+  // your own picture: everyone else sees you as always, and aiming and damage work the same.
+  const FP_EYE = 1.74, FP_FOV = 74, FP_S = 0.5;   // (FP_S: what you hold is drawn half as big and half as far — it looks the same, but doesn't poke into walls)
+  function setView(first){
+    S.fp = !!first; ls.set('tb_fp', S.fp ? '1' : '0');
+    renderView();
+  }
+  function toggleView(){
+    setView(!S.fp); Audio.ui();
+    const me = S.M && S.M.me, back = S.touch ? 'Tap 👁 to switch back' : 'Press T to switch back';
+    if(me && me.alive) message(S.fp ? '👁 FIRST PERSON' : '👁 THIRD PERSON', S.fp && me.state !== 'ground' ? 'From the moment you land' : back, 1.4);
+  }
+  function renderView(){
+    $$('[data-view]', S.el).forEach(b=> b.classList.toggle('on', (b.dataset.view === 'first') === !!S.fp));
+    $('#tbPause [data-a=view]', S.el).textContent = '👁 View: ' + (S.fp ? 'First person' : 'Third person');
+    $('#tbTouch [data-t=view]', S.el).classList.toggle('on', !!S.fp);
+  }
+  function fpWant(){
+    const me = S.M && S.M.me;
+    return !!(S.fp && me && me.alive && me.state === 'ground' && S.mode === 'match' && !S.celebrate && !S.cine && !(S.arrive && !S.arrive.landed));
+  }
+  const fpShown = ()=> S.fpK > 0.5 && !!S.M && S.M.me.alive && S.M.me.state === 'ground';
+  // your arms, in your avatar's colours (gloves if you wear a skin; none if you're an iPhone Duo)
+  function fpArms(){
+    const M = S.M;
+    if(M.fpArms) return M.fpArms;
+    const av = typeof myAvatarProfile === 'function' ? myAvatarProfile() : {}, gl = !!av.customSkin;
+    const sleeve = new THREE.MeshStandardMaterial({ color: gl ? 0x232a38 : new THREE.Color(av.shirt || '#4dabf7'), roughness: 0.8 }), skin = new THREE.MeshStandardMaterial({ color: gl ? 0x3d4860 : new THREE.Color(av.skin || '#f0b98d'), roughness: 0.75 });
+    const arm = ()=>{
+      const a = new THREE.Group();   // (the hand at the origin, the arm running back from it)
+      const h = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 0.2), skin), s = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.17, 0.75), sleeve);
+      h.position.z = -0.06; s.position.z = -0.53; a.add(h, s); return a;
+    };
+    const g = M.fpArms = new THREE.Group(); g.userData.r = arm(); g.userData.l = arm();
+    g.add(g.userData.r, g.userData.l); g.scale.setScalar(FP_S); S.scene.add(g);
+    return g;
+  }
+  const _vmQ = new THREE.Quaternion(), _turn = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), Math.PI), _lq = new THREE.Quaternion(), _le = new THREE.Euler(), _FWD = new V3(0, 0, 1);
+  // what you hold, placed from the camera. (In this space +z is ahead, +y up, and your right is -x.)
+  function fpHeld(me, it, building, dt){
+    const M = S.M, cam = S.camera, st = M.fpSt || (M.fpSt = { ads: 0, bob: 0, amp: 0, sx: 0, sy: 0, yaw: S.yaw, pitch: S.pitch, off: new V3(-0.27, -0.27, 0.62) });
+    const A = fpArms(), duo = !!me.rig.duoSkin, ease = (k)=> 1 - Math.exp(-dt * k);
+    // a bob as you run, a little lag as you turn, a kick when you fire
+    st.amp = lerp(st.amp, me.onGround ? clamp(me.speed / RUN, 0, 1) : 0, ease(10)); st.bob += dt * 10.5 * (0.4 + st.amp);
+    st.sx = lerp(st.sx, clamp(angDiff(S.yaw, st.yaw) * 1.6, -0.09, 0.09), ease(14)); st.sy = lerp(st.sy, clamp((S.pitch - st.pitch) * 1.6, -0.07, 0.07), ease(14)); st.yaw = S.yaw; st.pitch = S.pitch;
+    st.ads = lerp(st.ads, me.ads ? 1 : 0, ease(18));
+    const nw = clamp(cam.aspect / 1.35, 0.4, 1);   // (a phone held upright: closer to the middle)
+    const calm = 1 - st.ads * 0.85, kick = S.kickT > 0 ? S.kickT / 0.08 : 0;
+    const bx = (Math.sin(st.bob) * 0.022 * st.amp - st.sx) * calm, by = (-Math.abs(Math.cos(st.bob)) * 0.026 * st.amp - st.sy) * calm;
+    _vmQ.copy(cam.quaternion).multiply(_turn);
+    const put = (o, x, y, z, rx, ry, rz)=>{ o.position.set(x, y, z).multiplyScalar(FP_S).applyQuaternion(_vmQ).add(cam.position); o.quaternion.copy(_vmQ).multiply(_lq.setFromEuler(_le.set(rx || 0, ry || 0, rz || 0))); o.scale.setScalar(FP_S); o.userData.fp = true; o.visible = true; };
+    const reach = (arm, x, y, z, ex, ey, ez)=>{ arm.visible = true; arm.position.set(x, y, z); arm.quaternion.setFromUnitVectors(_FWD, new V3(x - ex, y - ey, z - ez).normalize()); };
+    A.position.copy(cam.position); A.quaternion.copy(_vmQ);
+    const R = A.userData.r, L = A.userData.l; R.visible = L.visible = false;
+    if(S.scoped || building){ if(me.gun) me.gun.visible = false; me.pick.visible = false; return; }
+    if(me.sel === 0){
+      // the pickaxe: up at your side; a swing brings it over and down in front of you
+      const s = me.swing > 0 ? 1 - me.swing / 0.52 : 1, w = me.swing > 0 ? Math.sin(Math.min(1, s * 1.5) * Math.PI) : 0;
+      const x = (-0.5 + w * 0.3) * nw + bx, y = -0.62 + w * 0.16 + by, z = 1.02 + w * 0.1;
+      put(me.pick, x, y, z, 0.15 + w * 1.15, 0.5 - w * 0.4, -0.3 + w * 0.15);
+      reach(R, x, y, z, -0.8, -1.15, 0.2); A.visible = !duo;
+      return;
+    }
+    if(!me.gun || !it){ return; }
+    if(it.kind === 'weapon'){
+      // (aiming: every gun just below the crosshair, however tall its sights are, so you see what you aim at)
+      if(me.gun.userData.top === undefined){ const q0 = me.gun.quaternion.clone(), p0 = me.gun.position.clone(), s0 = me.gun.scale.x; me.gun.position.set(0, 0, 0); me.gun.quaternion.identity(); me.gun.scale.setScalar(1); me.gun.updateMatrixWorld(true); me.gun.userData.top = new THREE.Box3().setFromObject(me.gun).max.y; me.gun.position.copy(p0); me.gun.quaternion.copy(q0); me.gun.scale.setScalar(s0); }
+      const rl = me.reload ? Math.sin(clamp(1 - me.reload.t / me.reload.total, 0, 1) * Math.PI) : 0;
+      const x = lerp(-0.27 * nw, 0, st.ads) + bx, y = lerp(-0.27, -me.gun.userData.top - 0.035, st.ads) + by - rl * 0.16, z = lerp(0.62, 0.56, st.ads) - kick * 0.07;
+      st.off.set(x, y, z);
+      put(me.gun, x, y, z, -kick * 0.05 + rl * 0.35, 0, rl * 0.6);
+      reach(R, x, y - 0.17, z + 0.02, -0.55, -0.85, 0.0);
+      reach(L, x + 0.02, y - 0.1 - rl * 0.12, z + 0.34 - rl * 0.2, 0.42, -0.8, 0.15);
+    } else {
+      // a heal or shield: held up in front of you, and brought closer while you use it
+      const u = me.using ? 1 : 0, sh = u * Math.sin(S.t * 8) * 0.02, x = lerp(-0.42, -0.1, u) * nw + bx, y = -0.52 + u * 0.12 + by + sh, z = 1.25 - u * 0.2;
+      put(me.gun, x, y, z, 0.1, 0.3, 0);
+      reach(R, x - 0.06, y + 0.02, z - 0.16, -0.75, -1.1, 0.2); if(u) reach(L, x + 0.22, y + 0.06, z - 0.04, 0.6, -1.05, 0.2);
+    }
+    A.visible = !duo;
+  }
+  // the end of the barrel you see (never on the far side of a wall you're up against)
+  function fpMuzzle(){
+    const M = S.M, cam = S.camera, off = M.fpSt ? M.fpSt.off : new V3(-0.27, -0.27, 0.62);
+    _vmQ.copy(cam.quaternion).multiply(_turn);
+    const v = new V3(off.x, off.y + 0.05, off.z + 0.75).applyQuaternion(_vmQ), len = v.length(), d = v.clone().divideScalar(len), h = trace(cam.position.clone(), d, len, M.me);
+    return cam.position.clone().addScaledVector(d, h ? Math.max(0.1, h.dist - 0.15) : len);
+  }
+
   // ------------------------------------------------------------------ camera
   function updateCamera(dt){
     const M = S.M, cam = S.camera, me = M.me;
@@ -2806,6 +2910,8 @@
     const right = new V3(-Math.cos(yaw), 0, Math.sin(yaw));
     let fov = 78, want;
     S.scoped = false;
+    // first person: in and out over a fifth of a second
+    S.fpK = clamp((S.fpK || 0) + (fpWant() ? dt : -dt) / 0.2, 0, 1);
     if(S.arrive && !S.arrive.landed && target === me){
       const a = S.arrive;
       // (a little ahead of the beam, so it runs up from the bottom of the screen to where you'll land)
@@ -2851,8 +2957,13 @@
       want = shoulder.clone().addScaledVector(dir, Math.max(0.3, cut));
       cam.position.copy(want);
       if(target !== me){ cam.position.lerp(target.pos.clone().add(new V3(0, 3, 0)).addScaledVector(f, -6), 0.5); }
-      cam.lookAt(cam.position.clone().add(f));
       fov = ads ? 78 / def.zoom : 78;
+      if(target === me){
+        // (your eyes glide up steps and ramps instead of jumping)
+        const ey = S.fpY != null && Math.abs(me.pos.y - S.fpY) < 1 && me.onGround ? lerp(S.fpY, me.pos.y, 1 - Math.exp(-dt * 20)) : me.pos.y; S.fpY = ey;
+        if(S.fpK > 0){ const k = S.fpK * S.fpK * (3 - 2 * S.fpK); cam.position.lerp(_v2.set(me.pos.x, ey + FP_EYE, me.pos.z), k); fov = lerp(fov, ads ? FP_FOV / def.zoom : FP_FOV, k); }
+      }
+      cam.lookAt(cam.position.clone().add(f));
       S.camTarget = target.pos;
     } else {
       // nobody to watch: slowly circle the last place
@@ -2868,7 +2979,7 @@
     const fog = S.scene.fog, fk = 1 - Math.exp(-dt * 4);
     S.stormK = lerp(S.stormK || 0, storm ? 1 : 0, fk);
     if(fog.isFogExp2){
-      fog.color.lerp(_fogC.setHex(storm ? 0x5a3896 : TB.Real.horizon.getHex()), fk);
+      fog.color.lerp(_fogC.setHex(storm ? 0x5a3896 : M.arena ? 0x060a1c : TB.Real.horizon.getHex()), fk);
       // (thinner haze when you're high up, so you can see where you're falling)
       fog.density = lerp(fog.density, storm ? 0.024 : 0.0021 * clamp(1.15 - cam.position.y / 320, 0.35, 1), fk);
     } else {
@@ -2901,6 +3012,7 @@
     const api = {
       emit(kind, at, n, color){
         if(kind === 'hit'){ for(let k = 0; k < 6; k++) spawn(at, rv(4), 0.25, 0.25, color || 0xffffff, 0); }
+        else if(kind === 'flashfp'){ spawn(at, new V3(), 0.05, 0.3, 0xffe08a, 0); spawn(at, new V3(), 0.04, 0.16, 0xffffff, 0); }   // (right in front of your eyes: a small one)
         else if(kind === 'flash'){ spawn(at, new V3(), 0.06, 0.9, 0xffe08a, 0); spawn(at, new V3(), 0.05, 0.5, 0xffffff, 0); }
         else if(kind === 'wood' || kind === 'brick' || kind === 'metal' || kind === 'dirt'){
           const c = color || (kind === 'wood' ? 0xb07a43 : kind === 'brick' ? 0xb85a40 : kind === 'metal' ? 0xffe39a : 0x9c8461);
@@ -3114,6 +3226,7 @@
     if(S.paused) return;
     const me = S.M.me;
     if(e.code === 'KeyM' || e.code === 'Tab'){ toggleMap(); return; }
+    if(e.code === 'KeyT'){ toggleView(); return; }
     if(e.code === 'Space') S.jumpPressed = true;
     if(!me.alive) return;
     if(BUILD_KEYS[e.code]){
@@ -3202,6 +3315,7 @@
     else if(kind === 'build') setBuild(!S.build.on);
     else if(kind === 'reload' && me) startReload(me);
     else if(kind === 'map') toggleMap();
+    else if(kind === 'view') toggleView();
     else if(kind === 'pause') setPaused(true);
   }
   function installInput(){
@@ -3222,7 +3336,7 @@
   function setPaused(on){
     if(S.mode !== 'match') return;
     S.paused = on;
-    if(on) renderPauseAssist();
+    if(on){ renderPauseAssist(); renderView(); }
     $('#tbPause', S.el).hidden = !on;
     $('#tbPause [data-a=gfx]', S.el).textContent = 'Graphics: ' + (S.gfx === 'high' ? 'High' : 'Fast');
     S.mouse.l = S.mouse.r = false; S.keys = {};
@@ -3232,6 +3346,7 @@
   function pauseAction(a){
     if(a === 'resume'){ setPaused(false); if(!S.touch) try{ S.canvas.requestPointerLock(); }catch(e){} }
     else if(a === 'aa' || a === 'as') setAssist(a);
+    else if(a === 'view'){ Audio.ui(); setView(!S.fp); }
     else if(a === 'admin'){ $('#tbPause', S.el).hidden = true; toggleAdmin(true); }
     else if(a === 'gfx'){ S.gfx = S.gfx === 'high' ? 'low' : 'high'; ls.set('tb_gfx', S.gfx); applyGfx(); $('#tbPause [data-a=gfx]', S.el).textContent = 'Graphics: ' + (S.gfx === 'high' ? 'High' : 'Fast'); }
     else if(a === 'leave'){ if(S.M && !S.M.recorded && S.M.me){ S.M.recorded = true; progressFor(S.M, { left: true }); } S.paused = false; $('#tbPause', S.el).hidden = true; ls.set('tb_streak', '0'); Audio.pause(false); Audio.bus(false); Audio.sky(false); Audio.meteor(false); netLeave(); enterLobby(); }
@@ -3834,6 +3949,7 @@
   TB._assist = (aa, as)=>{ if(S){ S.autoAim = !!aa; S.autoShoot = !!as; renderPlusChip(); } };
   TB._royalePasses = ()=> royalePasses();
   TB._cine = ()=> S && S.cine;
+  TB._fp = ()=> S && { on: S.fp, k: S.fpK, shown: fpShown(), muzzle: S.M ? fpMuzzle() : null };
   TB._duoSkin = (ch)=> S && S.M && duoSkin(ch || S.M.me);
   TB._urun = {
     arrive: (lv, at)=>{ if(S && S.M) ultimateArrives(at || S.M.me.pos.clone(), lv || 1, null); },

@@ -199,6 +199,7 @@ body.tb-on #partyDock, body.tb-on #musicDock, body.tb-on #tokenDock, body.tb-on 
 .tb.touch .tb-tb.use{ right:172px; bottom:136px; width:48px; height:48px; }
 .tb.touch .tb-tb.map{ right:auto; left:calc(100vw - 186px); top:12px; width:40px; height:40px; }
 .tb.touch .tb-tb.pause{ left:12px; top:12px; width:42px; height:42px; }
+.tb.touch .tb-tb.view{ right:auto; left:calc(100vw - 186px); top:60px; width:40px; height:40px; font-size:16px; } .tb-tb.view.on{ background:rgba(60,120,255,.75); border-color:#fff; }
 .tb.touch .tb-mini{ width:128px; height:128px; }
 .tb.touch .tb-stats .st{ font-size:12px; padding:2px 6px; }
 .tb.touch .tb-msg b{ font-size:24px; } .tb.touch .tb-msg.banner b{ font-size:28px; } .tb.touch .tb-msg{ top:30%; }

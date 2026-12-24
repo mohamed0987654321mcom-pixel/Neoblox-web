@@ -22,6 +22,12 @@
   minimap and full map (M). The storm closes in over six phases; bots drop, loot, fight each other
   and you, throw up walls when shot, heal and run from the storm. Last one standing gets the
   **#1 VICTORY**; results, spectating, Play Again. Touch controls on phones.
+  - **First person** — press **T** (👁 on a phone), or pick it in the lobby's mode pop-up or the
+    match menu; it's remembered on your device. The camera sits at your eyes and you see your arms
+    (in your avatar's colours) and what you're holding: every gun, the pickaxe, heals and shields,
+    with a run bob, recoil, reloading and aiming down sights. Falling, gliding, the winner's
+    cutscene and spectating stay in third person. It only changes your own picture: others see you
+    as always, and aiming and damage are the same in both views.
   - **The world (World Update 2)** — Thunder Isle in the middle and four whole countries round it,
     each its own island joined to Thunder Isle by a long metal bridge (or swim — deep water is swum
     across, slower, with no weapons or building): 🇦🇪 **Emirates** (desert dunes, the 117 m Sky Spire
