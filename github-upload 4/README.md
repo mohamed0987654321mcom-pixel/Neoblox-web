@@ -28,6 +28,8 @@
     with a run bob, recoil, reloading and aiming down sights. Falling, gliding, the winner's
     cutscene and spectating stay in third person. It only changes your own picture: others see you
     as always, and aiming and damage are the same in both views.
+  - **On a phone** — the match menu and the admin tools answer to touch and scroll (a new menu over
+    the match goes in `TOUCH_MENUS` in `tb.js`, or its taps are lost); admins fly with ⤒ and ⤓.
   - **The world (World Update 2)** — Thunder Isle in the middle and four whole countries round it,
     each its own island joined to Thunder Isle by a long metal bridge (or swim — deep water is swum
     across, slower, with no weapons or building): 🇦🇪 **Emirates** (desert dunes, the 117 m Sky Spire

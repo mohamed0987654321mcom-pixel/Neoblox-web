@@ -422,7 +422,7 @@
   function renderAdminTab(body){
     const A = window.NeoAdmin;
     body.innerHTML = `
-      <div class="rbx-set-row"><div><div class="lab">✈️ Fly</div><div class="sub">Space to go up, Shift to go down — through walls too</div></div><button class="rbx-switch${A.fly?' on':''}" id="rbxFly"></button></div>
+      <div class="rbx-set-row"><div><div class="lab">✈️ Fly</div><div class="sub">${isTouchDevice() ? 'Hold ▲ to go up, ▼ to go down' : 'Space to go up, Shift to go down'} — through walls too</div></div><button class="rbx-switch${A.fly?' on':''}" id="rbxFly"></button></div>
       <div class="rbx-set-row"><div><div class="lab">📣 Reports</div><div class="sub">What players have reported — ban, kick or dismiss</div></div><button class="rbx-small-btn" id="rbxReports">Review reports</button></div>
       <div class="rbx-set-row"><div><div class="lab">🔨 Bans</div><div class="sub">Who's banned, for how long — and unban</div></div><button class="rbx-small-btn" id="rbxBans">Bans</button></div>`;
     body.querySelector('#rbxFly').addEventListener('click', (e)=>{ A.setFly(!A.fly); e.currentTarget.classList.toggle('on', A.fly); });

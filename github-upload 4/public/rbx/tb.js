@@ -76,7 +76,7 @@
           <kbd class="tl-key">E</kbd>
           <span class="tl-coins" id="tbCoins"></span>
           <span class="tl-grow"></span>
-          <button class="tb-admintag" id="tbAdminTag" hidden title="Admin: live events">🛡️ ADMIN</button>
+          <button class="tb-admintag" id="tbAdminTag" hidden title="Admin: live events" aria-label="Admin">🛡️<span> ADMIN</span></button>
           <button class="tl-partybtn" id="tbPartyBtn" title="Party">👥<b id="tbPartyN"></b></button>
           <button class="tl-me" id="tbMeChip" title="Locker"><i id="tbMeAv"></i><span class="on"></span></button>
         </div>
@@ -168,7 +168,7 @@
         <div class="tb-stormmsg" id="tbStormMsg"></div>
         <div class="tb-pluschip" id="tbPlusChip" hidden></div>
         <div class="tb-ultchip" id="tbUltChip" hidden></div>
-        <button class="tb-adminchip" id="tbAdminChip" hidden>🛡️ ADMIN <small>P</small></button>
+        <button class="tb-adminchip" id="tbAdminChip" hidden aria-label="Admin tools">🛡️<span> ADMIN <small>P</small></span></button>
         <div class="tb-feed" id="tbFeed"></div>
         <div class="tb-cross" id="tbCross"><i></i><i></i><i></i><i></i><b></b></div>
         <div class="tb-hit" id="tbHit"></div>
@@ -199,6 +199,7 @@
           <button class="tb-tb aim" data-t="aim">◎</button>
           <button class="tb-tb jump" data-t="jump">⤒</button>
           <button class="tb-tb build" data-t="build">🧱</button>
+          <button class="tb-tb down" data-t="down" hidden aria-label="Fly down">⤓</button>
           <button class="tb-tb reload" data-t="reload">↻</button>
           <button class="tb-tb use" data-t="use">E</button>
           <button class="tb-tb map" data-t="map">🗺</button>
@@ -936,6 +937,7 @@
     el.hidden = !(M && M.plus);
     if(!el.hidden) el.innerHTML = `⚡ THUNDER+${S.autoAim ? ' · 🎯 AIM' : ''}${S.autoShoot ? ' · 🔫 SHOOT' : ''}`;
     const ac = $('#tbAdminChip', S.el); if(ac) ac.hidden = !(M && isAdmin());
+    $('#tbTouch .down', S.el).hidden = !(S.fly && adminOK());
     renderUltChip();
   }
   // the win reward: the server checks this match's ticket and pays it once
@@ -2460,7 +2462,7 @@
     const speed = me.using ? USE_SPEED : me.ads || k.ShiftLeft || k.ShiftRight ? WALK : RUN;
     if(S.fly && adminOK()){
       // (admin: flying — no gravity, Space up, Shift down, fast)
-      const fs = RUN * 2.4, up = ((k.Space || tin.jump) ? 1 : 0) - ((k.ShiftLeft || k.ShiftRight) ? 1 : 0);
+      const fs = RUN * 2.4, up = ((k.Space || tin.jump) ? 1 : 0) - ((k.ShiftLeft || k.ShiftRight || tin.down) ? 1 : 0);
       me.pos.x += wx * fs * dt; me.pos.z += wz * fs * dt;
       me.pos.y = Math.min(400, Math.max(groundY(me.pos.x, me.pos.z, me.pos.y + 0.5), me.pos.y + up * fs * dt));
       me.vel.set(wx * fs, up * fs, wz * fs); me.onGround = false; me.fallTop = me.pos.y; me.airT = 0;
@@ -3263,24 +3265,28 @@
     if(S && S.mode === 'match' && !S.touch && document.pointerLockElement !== S.canvas && !S.mapOn && !S.paused && !S.adminOn && S.M && S.M.me.alive && !S.manual) setPaused(true);
   }
   const ctx = (e)=>{ if(S) e.preventDefault(); };
-  // touch: a joystick on the left, drag anywhere else to look, buttons on the right
+  // touch: a joystick on the left, drag anywhere else to look, buttons on the right.
+  // (touches on a menu belong to the menu: cancelling them would kill its taps, sliders and scrolling)
+  const TOUCH_MENUS = '.tb-pause, .tb-admin, .tb-adminchip, .tb-map, .tb-results, .tb-spec';
+  const onMenu = (t)=> !!(t.target.closest && t.target.closest(TOUCH_MENUS));
   function onTouchStart(e){
     if(!S || S.mode !== 'match') return;
     Audio.resume();
+    if([...e.changedTouches].every(onMenu)) return;
     for(const t of e.changedTouches){
       const btn = t.target.closest && t.target.closest('.tb-tb');
       if(btn){ touchButton(btn.dataset.t, true, t.identifier); if(btn.dataset.t === 'fire' || btn.dataset.t === 'aim') S.lookId = S.lookId == null ? t.identifier : S.lookId; S.lastLook = { x: t.clientX, y: t.clientY, id: t.identifier }; continue; }
       // a hotbar slot: switch to it right here too (some phones' browsers are slow to send the tap on)
       const sl = t.target.closest && t.target.closest('#tbHotbar .sl');
       if(sl && S.M && S.M.me.alive){ select(S.M.me, +sl.dataset.s); continue; }
-      if(t.target.closest && (t.target.closest('.tb-hotbar') || t.target.closest('.tb-buildbar') || t.target.closest('.tb-pause') || t.target.closest('.tb-results'))) continue;
+      if(t.target.closest && (t.target.closest('.tb-hotbar') || t.target.closest('.tb-buildbar') || onMenu(t))) continue;
       if(t.clientX < innerWidth * 0.42 && S.stickId == null){ S.stickId = t.identifier; S.stick0 = { x: t.clientX, y: t.clientY }; const st = $('#tbStick', S.el); st.style.left = t.clientX + 'px'; st.style.top = t.clientY + 'px'; st.classList.add('on'); }
       else if(S.lookId == null){ S.lookId = t.identifier; S.lastLook = { x: t.clientX, y: t.clientY, id: t.identifier }; }
     }
     e.preventDefault();
   }
   function onTouchMove(e){
-    if(!S || S.mode !== 'match') return;
+    if(!S || S.mode !== 'match' || [...e.changedTouches].every(onMenu)) return;
     for(const t of e.changedTouches){
       if(t.identifier === S.stickId){
         const dx = t.clientX - S.stick0.x, dy = t.clientY - S.stick0.y, d = Math.hypot(dx, dy), m = 55, k = Math.min(1, d / m);
@@ -3310,6 +3316,7 @@
     if(kind === 'fire') S.tin.fire = down;
     else if(kind === 'aim'){ if(down) S.tin.aim = !S.tin.aim; }
     else if(kind === 'use') S.tin.use = down;
+    else if(kind === 'down') S.tin.down = down;
     else if(!down) return;
     else if(kind === 'jump') S.jumpPressed = true;
     else if(kind === 'build') setBuild(!S.build.on);
@@ -3691,14 +3698,16 @@
     const el = $('#tbAdmin', S.el), M = S.M, solo = !M.net;
     const r = S.adminRar == null ? 5 : S.adminRar;
     const guns = Object.keys(I.WEAPONS).map(w=> `<button data-g="${w}" title="${esc(I.WEAPONS[w].name)}" style="--c:${I.RAR[r].color}"><img src="${I.icon(w)}" alt=""><span>${esc(I.WEAPONS[w].name)}</span></button>`).join('');
+    const at = el.firstElementChild ? el.firstElementChild.scrollTop : 0;
     el.innerHTML = `<div class="tb-apanel">
-      <div class="hd"><b>🛡️ ADMIN TOOLS</b><button data-ad="close">✕</button></div>
+      <div class="hd"><b>🛡️ ADMIN TOOLS</b><button data-ad="close" aria-label="Close">✕</button></div>
       ${solo ? '' : '<div class="off">Admin tools only work in <b>Solo</b> matches, so online matches stay fair for everyone.</div>'}
       <div class="sec"><span>WEAPONS</span><div class="rar">${I.RAR.map((x, n)=> `<button data-r="${n}" class="${n === r ? 'on' : ''}" style="--c:${x.color}">${x.name}</button>`).join('')}</div><div class="guns">${guns}</div></div>
       <div class="sec"><span>ITEMS</span><div class="row"><button data-ad="heal">✚ Full health + shield</button><button data-ad="items">💊 Med kits + shields</button><button data-ad="mats">🧱 999 materials</button><button data-ad="ammo">🎒 Max ammo</button></div></div>
       <div class="sec"><span>POWERS</span><div class="row"><button data-ad="fly" class="${S.fly ? 'on' : ''}">✈️ Fly <i>${S.fly ? 'ON' : 'OFF'}</i></button><button data-ad="god" class="${S.god ? 'on' : ''}">🛡️ God mode <i>${S.god ? 'ON' : 'OFF'}</i></button><button data-ad="inf" class="${S.infAmmo ? 'on' : ''}">♾️ Infinite ammo <i>${S.infAmmo ? 'ON' : 'OFF'}</i></button><button data-ad="storm">🌀 Skip storm phase</button><button data-ad="royale">👑 Ultimate run +1 level</button><button data-ad="vaults">🔓 Open the vaults</button><button data-ad="win" class="win">🏆 Win now</button></div></div>
       <div class="sec"><span>TELEPORT</span><div class="row">${W.COUNTRIES.map(c=> `<button data-tp="${c.id}">${c.flag} ${esc(c.name)}</button>`).join('')}</div></div>
-      <div class="ft">${note ? esc(note) : 'P or Esc to close · admin matches don\'t pay Thunder+ tokens'}</div></div>`;
+      <div class="ft">${note ? '✅ ' + esc(note) : (S.touch ? '✕ to close' : 'P or Esc to close') + ' · admin matches don\'t pay Thunder+ tokens'}</div></div>`;
+    el.firstElementChild.scrollTop = at;   // (a tap doesn't throw you back to the top)
     el.classList.toggle('locked', !solo);
     $$('button', el).forEach(b=> b.addEventListener('click', (e)=>{ e.stopPropagation(); adminAction(b.dataset); }));
   }
@@ -3722,7 +3731,7 @@
     else if(d.ad === 'mats'){ Object.keys(me.mats).forEach(k=> me.mats[k] = MAT_MAX); note = '999 wood, brick and metal'; }
     else if(d.ad === 'ammo'){ Object.keys(me.ammo).forEach(k=> me.ammo[k] = I.AMMO[k].max); note = 'All ammo full'; }
     else if(d.ad === 'god'){ S.god = !S.god; note = 'God mode ' + (S.god ? 'on' : 'off'); }
-    else if(d.ad === 'fly'){ S.fly = !S.fly; note = S.fly ? 'Flying: Space up · Shift down' : 'Flying off'; if(!S.fly) me.vel.set(0, 0, 0); }
+    else if(d.ad === 'fly'){ S.fly = !S.fly; note = !S.fly ? 'Flying off' : S.touch ? 'Flying: hold ⤒ to go up, ⤓ to go down' : 'Flying: Space up · Shift down'; S.tin.down = false; if(!S.fly) me.vel.set(0, 0, 0); renderPlusChip(); }
     else if(d.ad === 'inf'){ S.infAmmo = !S.infAmmo; note = 'Infinite ammo ' + (S.infAmmo ? 'on' : 'off'); }
     else if(d.ad === 'storm'){ note = skipStorm(); }
     else if(d.ad === 'royale'){ const p0 = runPass(); saveRoyale([{ slots: me.slots.map(it=> it ? Object.assign({}, it) : null), ammo: Object.assign({}, me.ammo), mats: Object.assign({}, me.mats), sh: Math.round(me.sh), kills: 0, at: Date.now(), lv: runLvOf(p0) + 1 }]); note = 'Ultimate run: level ' + (runLvOf(p0) + 1) + ' (with what you have now)'; }

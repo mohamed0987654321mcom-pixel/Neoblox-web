@@ -21,12 +21,24 @@
   };
 
   // ------------------------------------------------------------------ flying (admins)
+  const touch = ()=> typeof isTouchDevice === 'function' && isTouchDevice();
+  // on a phone: a ▼ button next to ▲ (jump) to fly down with
+  function downButton(){
+    const box = document.getElementById('touchControls'); let b = document.getElementById('touchDownBtn');
+    if(b && !A.fly){ b.remove(); App.input.down = false; }
+    if(b || !box || !A.fly || !touch()) return;
+    b = document.createElement('button'); b.id = 'touchDownBtn'; b.className = 'touch-jump-btn touch-down-btn interactive'; b.textContent = '▼'; b.setAttribute('aria-label', 'Fly down');
+    b.addEventListener('pointerdown', (e)=>{ App.input.down = true; e.preventDefault(); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(k=> b.addEventListener(k, ()=>{ App.input.down = false; }));
+    box.appendChild(b);
+  }
   A.fly = false;
   A.setFly = function(on){
     if(on && !isAdmin()){ toast('🔒 Flying is admin-only'); return; }
     A.fly = !!on;
     if(typeof App !== 'undefined' && App.player && App.player.vel) App.player.vel.y = 0;
-    toast(A.fly ? '✈️ Flying — Space to go up, Shift to go down, /fly to land' : '🛬 Flying off');
+    downButton();
+    toast(!A.fly ? '🛬 Flying off' : touch() ? '✈️ Flying — hold ▲ to go up, ▼ to go down' : '✈️ Flying — Space to go up, Shift to go down, /fly to land');
     if(S.el) render();
   };
 
@@ -68,15 +80,19 @@
       body = `<form class="banform"><b>Ban an account</b><input name="u" placeholder="username" maxlength="24" autocomplete="off"><select name="d">${dayOpts(7)}</select><input name="r" placeholder="why (they'll see this)" maxlength="200"><button>🔨 Ban</button></form>` +
         (S.bans.length ? S.bans.map(b=> `<div class="ban"><div><b>${esc(b.username)}</b> <span class="sm">${b.until ? 'until ' + esc(when(b.until)) : 'for good'}</span><div class="sm">${esc(b.reason || 'no reason given')} · by ${esc(b.by)} · ${esc(ago(b.at))}</div></div><button data-unban="${esc(b.username)}">Unban</button></div>`).join('') : '<div class="empty">Nobody is banned.</div>');
     } else {
-      body = `<div class="power"><div><b>✈️ Fly</b><div class="sm">Fly anywhere in Neoblox games and the lobby (through walls too). Space up · Shift down · or type /fly</div></div><button class="sw${A.fly ? ' on' : ''}" data-fly="1"><i></i></button></div>
-        <div class="power"><div><b>🛑 Kick · 🔨 Ban from the player list</b><div class="sm">In a game, press Esc → Players: every player has Kick and Ban buttons for you.</div></div></div>
+      body = `<div class="power"><div><b>✈️ Fly</b><div class="sm">Fly anywhere in Neoblox games and the lobby (through walls too). ${touch() ? 'Hold ▲ to go up, ▼ to go down' : 'Space up · Shift down'} · or type /fly</div></div><button class="sw${A.fly ? ' on' : ''}" data-fly="1"><i></i></button></div>
+        <div class="power"><div><b>🛑 Kick · 🔨 Ban from the player list</b><div class="sm">In a game, ${touch() ? 'tap the menu button' : 'press Esc'} → Players: every player has Kick and Ban buttons for you.</div></div></div>
         <div class="power"><div><b>⌨️ Chat commands</b><div class="sm">/kick name · /ban name [days] [why] · /unban name · /bans · /reports · /fly · /ultimate (start [seconds] · skip · reset)</div></div></div>`;
     }
+    const old = S.el.querySelector('.body'), at = old && S.shown === S.tab ? old.scrollTop : 0; S.shown = S.tab;
     S.el.innerHTML = `<div class="nb-apanel" role="dialog" aria-label="Admin">
-      <div class="hd"><b>🛡️ ADMIN</b><button class="x" data-x="1">✕</button></div>
+      <div class="hd"><b>🛡️ ADMIN</b><button class="x" data-x="1" aria-label="Close">✕</button></div>
       <div class="tabs">${tabs.map(([k, t])=> `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${t}</button>`).join('')}</div>
       ${S.msg ? `<div class="msg ${S.msgOk ? 'ok' : 'bad'}">${esc(S.msg)}</div>` : ''}
       <div class="body">${body}</div></div>`;
+    S.el.querySelector('.body').scrollTop = at;   // (a tap doesn't throw you back to the top)
+    const bar = S.el.querySelector('.tabs'), on = bar.querySelector('.on');   // (the tab you're on stays in sight)
+    if(on) bar.scrollLeft = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2;
     const q = (s)=> S.el.querySelectorAll(s);
     q('[data-x]').forEach(b=> b.onclick = A.close);
     q('[data-tab]').forEach(b=> b.onclick = ()=>{ S.tab = b.dataset.tab; S.msg = ''; refresh(); render(); });
