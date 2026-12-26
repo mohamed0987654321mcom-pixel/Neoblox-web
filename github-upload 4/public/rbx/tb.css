@@ -145,8 +145,8 @@ body.tb-on #partyDock, body.tb-on #musicDock, body.tb-on #tokenDock, body.tb-on 
 .tb-map{ position:absolute; inset:0; background:rgba(5,8,20,.82); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; pointer-events:auto; }
 .tb-map canvas{ width:min(88vmin, 900px); height:min(88vmin, 900px); border-radius:10px; border:3px solid rgba(255,255,255,.85); }
 .tb-maphint{ font-weight:800; font-size:12px; opacity:.7; }
-.tb-pause{ position:absolute; inset:0; background:rgba(5,8,20,.7); display:flex; align-items:center; justify-content:center; }
-.tb-panel{ background:#161a2e; border:1px solid rgba(255,255,255,.14); border-radius:16px; padding:20px; width:min(340px, 90vw); display:flex; flex-direction:column; gap:10px; }
+.tb-pause{ position:absolute; inset:0; background:rgba(5,8,20,.7); display:flex; }
+.tb-panel{ margin:auto; background:#161a2e; border:1px solid rgba(255,255,255,.14); border-radius:16px; padding:20px; width:min(340px, 90vw); display:flex; flex-direction:column; gap:10px; }
 .tb-panel h2{ margin:0 0 6px; font-weight:900; font-style:italic; letter-spacing:.06em; }
 .tb-panel button{ border:none; border-radius:10px; padding:12px; font-weight:900; font-size:15px; background:rgba(255,255,255,.1); color:#fff; }
 .tb-panel button:hover{ background:rgba(255,255,255,.18); }
@@ -327,8 +327,8 @@ body.tb-on #partyDock, body.tb-on #musicDock, body.tb-on #tokenDock, body.tb-on 
 .tb-adminchip{ position:absolute; top:12px; left:50%; transform:translateX(-50%); border:none; border-radius:999px; padding:5px 12px; font-weight:900; font-size:12px; letter-spacing:.05em; color:#fff; background:linear-gradient(135deg,#ff4f7a,#a33bff); pointer-events:auto; cursor:pointer; }
 .tb-adminchip small{ opacity:.7; margin-left:4px; padding:1px 5px; border-radius:4px; background:rgba(0,0,0,.25); }
 .tb-admin{ position:absolute; inset:0; background:rgba(5,8,20,.72); display:flex; align-items:center; justify-content:center; z-index:30; }
-.tb-apanel{ width:min(720px, 94vw); max-height:90vh; overflow:auto; background:#141830; border:1px solid rgba(255,90,140,.35); border-radius:18px; padding:16px 18px; display:flex; flex-direction:column; gap:12px; box-shadow:0 20px 60px rgba(0,0,0,.5); }
-.tb-apanel .hd{ display:flex; align-items:center; justify-content:space-between; }
+.tb-apanel{ width:min(720px, 100%); max-height:100%; overflow:auto; background:#141830; border:1px solid rgba(255,90,140,.35); border-radius:18px; padding:0 18px; display:flex; flex-direction:column; gap:12px; box-shadow:0 20px 60px rgba(0,0,0,.5); }
+.tb-apanel .hd{ position:sticky; top:0; z-index:2; margin:0 -18px -4px; padding:14px 18px 8px; background:#141830; display:flex; align-items:center; justify-content:space-between; }
 .tb-apanel .hd b{ font-size:20px; font-weight:900; font-style:italic; letter-spacing:.05em; }
 .tb-apanel .hd button{ border:none; background:rgba(255,255,255,.1); color:#fff; width:34px; height:34px; border-radius:10px; font-size:16px; cursor:pointer; }
 .tb-apanel .off{ padding:10px 12px; border-radius:10px; background:rgba(255,180,40,.14); color:#ffd27a; font-weight:700; font-size:14px; }
@@ -346,7 +346,7 @@ body.tb-on #partyDock, body.tb-on #musicDock, body.tb-on #tokenDock, body.tb-on 
 .tb-apanel .row button.on{ background:#3fd27a; color:#06240f; }
 .tb-apanel .row button i{ font-style:normal; opacity:.75; margin-left:4px; }
 .tb-apanel .row button.win{ background:linear-gradient(135deg,#ffd23f,#ff9f1c); color:#241400; }
-.tb-apanel .ft{ font-size:12px; color:#9aa3c7; font-weight:700; }
+.tb-apanel .ft{ position:sticky; bottom:0; margin:0 -18px; padding:9px 18px 11px; background:#141830; border-top:1px solid rgba(255,255,255,.08); font-size:12px; color:#9aa3c7; font-weight:700; }
 .tb-admin.locked .guns, .tb-admin.locked .row{ opacity:.35; pointer-events:none; }
 
 /* ---------------------------------------------------------------- the winner's cutscene */
@@ -589,7 +589,7 @@ body.tb-on #partyDock, body.tb-on #musicDock, body.tb-on #tokenDock, body.tb-on 
 .tl-page .tb-world{ margin-top:0; }
 /* pop-ups: choose a mode, the party */
 .tl-pop{ position:absolute; inset:0; z-index:5; display:flex; align-items:center; justify-content:center; background:rgba(5,4,20,.5); pointer-events:auto; }
-.tl-popin{ width:min(480px, 92vw); max-height:88vh; overflow:auto; display:flex; flex-direction:column; gap:12px; padding:16px; border-radius:16px; background:#1b1440; border:1px solid rgba(255,255,255,.16); box-shadow:0 20px 60px rgba(0,0,0,.55); animation:tlFade .25s ease-out; }
+.tl-popin{ width:min(480px, 92vw); max-height:calc(100% - 24px); overflow:auto; display:flex; flex-direction:column; gap:12px; padding:16px; border-radius:16px; background:#1b1440; border:1px solid rgba(255,255,255,.16); box-shadow:0 20px 60px rgba(0,0,0,.55); animation:tlFade .25s ease-out; }
 .tl-popin .hd{ display:flex; align-items:center; justify-content:space-between; }
 .tl-popin .hd b{ font-weight:900; font-style:italic; font-size:20px; letter-spacing:.03em; }
 .tl-popin .x{ border:none; width:32px; height:32px; border-radius:8px; background:rgba(255,255,255,.12); color:#fff; font-size:15px; font-weight:900; }
@@ -730,3 +730,31 @@ body.tb-outfit #lockerOverlay{ position:fixed; z-index:9000; }
 .tb-cine .duocap b{ font-size:clamp(30px, 5.5vw, 60px); font-weight:900; font-style:italic; text-shadow:0 0 28px rgba(120,190,255,.95), 0 4px 0 rgba(40,20,120,.6); }
 .tb-cine .duocap span{ font-weight:800; font-size:15px; letter-spacing:.04em; margin-top:2px; }
 @keyframes tbDuoCap{ from{ opacity:0; transform:translate(-50%, 12px) scale(.9); } to{ opacity:1; transform:translate(-50%, 0) scale(1); } }
+
+/* ================================================================ menus on phones and tablets */
+/* (.tb turns the browser's own scrolling off for the game: the menus need it back) */
+.tb-pause, .tb-apanel, .tl-popin, .tl-page{ touch-action:pan-y; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+.tl-tabs{ touch-action:pan-x; }
+/* clear of the notch, and never taller than what you can see: scroll if it has to */
+.tb-pause, .tb-admin{ overflow-y:auto; padding:max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
+.tb.touch .tb-panel button{ min-height:44px; padding:8px 12px; }
+.tb.touch .tb-panel input[type=range]{ width:100%; height:32px; margin:0; }
+.tb.touch .tb-apanel .hd button{ width:44px; height:44px; font-size:18px; }
+.tb.touch .tb-apanel .rar button{ min-height:38px; padding:5px 12px; }
+.tb.touch .tb-apanel .row button{ min-height:44px; }
+.tb.touch .tb-apanel .guns{ grid-template-columns:repeat(auto-fill, minmax(88px, 1fr)); }
+.tb.touch .tb-apanel .guns img{ width:44px; height:44px; }
+.tb.touch .tl-popin .x{ width:44px; height:44px; flex:none; }
+.tb.touch .tl-admrow .tb-btn{ min-height:44px; }
+/* a phone on its side: two columns, so the whole match menu fits */
+@media (max-height:520px){
+  .tb-panel{ width:min(620px, 100%); display:grid; grid-template-columns:1fr 1fr; gap:8px 10px; padding:12px 14px; }
+  .tb-panel h2{ align-self:center; margin:0 0 0 4px; font-size:20px; }
+  .tb-panel [data-a=admin][hidden] + [data-a=leave]{ grid-column:1 / -1; }
+}
+/* the ADMIN chip: a round button by the map, off your health bar */
+.tb.touch .tb-adminchip{ left:calc(100vw - 234px); top:12px; transform:none; width:40px; height:40px; padding:0; border-radius:50%; font-size:18px; }
+.tb.touch .tb-adminchip span{ display:none; }
+.tb.touch .tb-tb.down{ right:172px; bottom:80px; width:48px; height:48px; background:rgba(163,59,255,.6); }
+@media (orientation:portrait){ .tb.touch .tb-adminchip{ left:calc(100vw - 186px); top:108px; } .tb.touch .tb-tb.down{ right:112px; bottom:76px; } }
+@media (max-width:760px){ .tb-admintag span{ display:none; } .tb-admintag{ flex:none; font-size:16px; } }
