@@ -17,7 +17,7 @@
 // aim (in build mode: change material) · R reload · E open/pick up · 1 pickaxe · 2-6 slots ·
 // wheel cycle · Q build (Q wall, X floor, C ramp, V roof, also F1-F4) · T first/third person ·
 // M map · Esc pause.
-// Phones: joystick, drag to look, on-screen buttons. VR (Meta Quest browser): tb-vr.js.
+// Phones: joystick, drag to look, on-screen buttons. VR (Meta Quest browser): tb-vr.js, tb-vr-reload.js.
 'use strict';
 (function(){
   const TB = window.NeoTB = window.NeoTB || {};
@@ -1515,7 +1515,7 @@
   }
   function heldKey(ch){ const it = held(ch); return !it ? '' : it.kind === 'weapon' ? 'w' + it.w + ':' + it.r : it.kind === 'cons' ? 'c' + it.c : ''; }
   function snap(ch){
-    const f = (ch.onGround ? 1 : 0) | (ch.reload ? 2 : 0) | (ch.using ? 4 : 0) | ((ch === S.M.me && S.build.on) ? 8 : 0) | (ch.swing > 0.3 ? 16 : 0) | (ch.swim ? 32 : 0);
+    const f = (ch.onGround ? 1 : 0) | (ch.reload || (ch === S.M.me && inVR() && inVR().reloading()) ? 2 : 0) | (ch.using ? 4 : 0) | ((ch === S.M.me && S.build.on) ? 8 : 0) | (ch.swing > 0.3 ? 16 : 0) | (ch.swim ? 32 : 0);
     return [ch.netId, rnd(ch.pos.x), rnd(ch.pos.y), rnd(ch.pos.z), rnd(ch.vel.x), rnd(ch.vel.y), rnd(ch.vel.z), rnd(ch.yaw, 1000), rnd(ch === S.M.me ? S.pitch : ch.pitch || 0, 1000), ST.indexOf(ch.state), heldKey(ch), Math.round(ch.hp), Math.round(ch.sh), f];
   }
   function applySnap(ch, a){
@@ -1968,7 +1968,7 @@
   }
   // put an item in someone's inventory; returns what's left (null = all taken)
   function give(ch, it){
-    if(it.kind === 'ammo'){ ch.ammo[it.a] = Math.min(I.AMMO[it.a].max, ch.ammo[it.a] + it.n); return null; }
+    if(it.kind === 'ammo'){ ch.ammo[it.a] = Math.max(ch.ammo[it.a], Math.min(I.AMMO[it.a].max, ch.ammo[it.a] + it.n)); return null; }
     if(it.kind === 'mats'){ ch.mats[it.m] = Math.min(MAT_MAX, ch.mats[it.m] + it.n); return null; }
     if(it.kind === 'cons'){
       const def = I.CONS[it.c];
@@ -2101,6 +2101,7 @@
     if(!it || (ch.fireCd > 0 && !cont) || ch.using || ch.swim) return false;
     const def = I.WEAPONS[it.w];
     if(ch.reload){ if(def.perShell && it.mag > 0) ch.reload = null; else return false; }
+    if(ch === S.M.me && inVR() && !inVR().ready(it)){ ch.burstLeft = 0; return false; }
     if(it.mag <= 0){ ch.burstLeft = 0; startReload(ch); if(!ch.isBot) Audio.empty(); return false; }
     it.mag--;
     if(ch === S.M.me && S.infAmmo && adminOK()) it.mag++;   // (admin: infinite ammo)
@@ -2159,6 +2160,7 @@
   function hasAmmo(ch, it){ return ch.ammo[I.WEAPONS[it.w].ammo] > 0; }
   function startReload(ch){
     const it = curWeapon(ch); if(!it || ch.reload) return;
+    if(ch === S.M.me && inVR() && inVR().byHand()) return;   // (in the headset you do it yourself)
     const def = I.WEAPONS[it.w];
     if(it.mag >= def.mag || !hasAmmo(ch, it)) return;
     ch.reload = { it, t: def.reload[it.r], total: def.reload[it.r] };
@@ -3901,6 +3903,15 @@
     A.reload = ()=>{ if(!ok()) return; const t = ac.currentTime; noise(t + 0.05, 0.04, 'highpass', 2500, 1, 0.35, master); noise(t + 0.35, 0.05, 'highpass', 1800, 1, 0.4, master); };
     A.shell = ()=>{ if(!ok()) return; noise(ac.currentTime, 0.05, 'bandpass', 1600, 2, 0.35, master); };
     A.empty = ()=>{ if(!ok()) return; noise(ac.currentTime, 0.03, 'highpass', 3000, 1, 0.3, master); };
+    // reloading by hand in VR: a magazine out / in, a slide back / home, a hand on it
+    A.gun = (k)=>{
+      if(!ok()) return; const t = ac.currentTime, d = master;
+      if(k === 'out'){ noise(t, 0.035, 'highpass', 2600, 1, 0.35, d); noise(t + 0.04, 0.12, 'bandpass', 900, 1.5, 0.3, d); }
+      else if(k === 'in'){ noise(t, 0.05, 'bandpass', 700, 1.2, 0.5, d); noise(t + 0.05, 0.03, 'highpass', 2400, 1, 0.5, d); tone(t + 0.05, 210, 120, 0.06, 'square', 0.12, d); }
+      else if(k === 'back'){ noise(t, 0.09, 'bandpass', 1900, 2, 0.45, d); noise(t + 0.07, 0.03, 'highpass', 3200, 1, 0.35, d); }
+      else if(k === 'rack'){ noise(t, 0.04, 'bandpass', 1500, 1.5, 0.55, d); noise(t + 0.035, 0.05, 'highpass', 2000, 1, 0.5, d); tone(t + 0.035, 320, 170, 0.07, 'square', 0.14, d); }
+      else noise(t, 0.05, 'bandpass', k === 'grab' ? 500 : 1400, 1, 0.25, d);
+    };
     A.hit = (shield, head)=>{ if(!ok()) return; const t = ac.currentTime; if(head) tone(t, 1800, 2400, 0.12, 'sine', 0.3, master); else if(shield) tone(t, 2600, 2200, 0.08, 'sine', 0.2, master); else tone(t, 900, 700, 0.06, 'triangle', 0.22, master); };
     A.hurt = (shield)=>{ if(!ok()) return; const t = ac.currentTime; if(shield){ tone(t, 1500, 900, 0.12, 'sine', 0.2, master); noise(t, 0.1, 'highpass', 3500, 1, 0.12, master); } else tone(t, 160, 70, 0.18, 'sine', 0.5, master); };
     A.elim = ()=>{ if(!ok()) return; const t = ac.currentTime; tone(t, 988, 988, 0.12, 'triangle', 0.3, master); tone(t + 0.1, 1480, 1480, 0.3, 'triangle', 0.3, master); };
@@ -3960,7 +3971,7 @@
   // you came here from Neoblox's own VR: it ends, and this says how to carry on
   TB._vrHint = ()=>{ if(S) toast('🥽 Press <b>PLAY IN VR</b> to jump into the battle'); };
   // VR (tb-vr.js): what it may use
-  if(TB.VR) TB.VR.init({ S: ()=> S, frame, applyGfx, resize, toast, trace, curWeapon, curSpread, select, setBuild, cycleMat, startReload, swingPickaxe, setPaused, pauseAction, toggleAdmin, toggleMap, updateHud, stormTimer, fmtT, isAdmin, adminOK });
+  if(TB.VR) TB.VR.init({ S: ()=> S, frame, applyGfx, resize, toast, trace, curWeapon, curSpread, select, setBuild, cycleMat, startReload, swingPickaxe, setPaused, pauseAction, toggleAdmin, toggleMap, updateHud, stormTimer, fmtT, isAdmin, adminOK, audio: Audio, dirty: hotbarDirty });
 
   // ------------------------------------------------------------------ test hooks
   TB._manual = (on)=>{ if(S) S.manual = !!on; };
