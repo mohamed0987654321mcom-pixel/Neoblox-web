@@ -7,7 +7,8 @@
 //   left trigger  open / pick up                  right trigger shoot · swing · heal · place
 //   left grip     aim steady (hold the barrel:    right grip    open / pick up (flying: down)
 //                 two hands), look down a scope   A             jump · leave the bus
-//   X             reload (building: material)     B             build on / off
+//   X             drop the magazine (building:    B             build on / off
+//                 material)
 //   Y             menu    stick click: map        swing the pickaxe for real, too
 //
 // - Your play space is a group (`rig`) that is put where your character is, every frame. Your height is
@@ -15,6 +16,7 @@
 // - Nothing on the page can be seen in a headset: what matters is drawn on panels — a board to point
 //   at (lobby, menu, results; many of its buttons press the page's own), your stats over your free hand,
 //   and messages in front of you. Cutscenes play on a big screen, so the camera never flies you around.
+// - You reload by hand, the way that gun is really loaded: tb-vr-reload.js. (Settings: or with X.)
 // - Comfort: snap turning, no shaking camera, edges that darken while you move (all can be changed).
 'use strict';
 (function(){
@@ -23,7 +25,7 @@
   const EYE = 1.74, SNAP = Math.PI / 6, SMOOTH = 2.1, DEAD = 0.18, GUN = 0.64, FONT = '"Nunito Sans", system-ui, sans-serif';
   const clamp = (v, a, b)=> v < a ? a : v > b ? b : v, lerp = (a, b, t)=> a + (b - a) * t, ease = (dt, k)=> 1 - Math.exp(-dt * k);
   const wrap = (a)=> Math.atan2(Math.sin(a), Math.cos(a));
-  const set = Object.assign({ hand: 'right', turn: 'snap', dim: true }, (()=>{ try{ return JSON.parse(localStorage.getItem('tb_vr')) || {}; }catch(e){ return {}; } })());
+  const set = Object.assign({ hand: 'right', turn: 'snap', dim: true, reload: 'real' }, (()=>{ try{ return JSON.parse(localStorage.getItem('tb_vr')) || {}; }catch(e){ return {}; } })());
   const save = ()=>{ try{ localStorage.setItem('tb_vr', JSON.stringify(set)); }catch(e){} };
 
   let G = null;                                    // tb.js: its state and the few functions used here
@@ -39,6 +41,12 @@
   VR.active = ()=> !!session;
   VR.supported = ()=> supported;
   VR.init = (api)=>{ G = api; };
+  // reloading by hand
+  const hit = (h, n)=> !!(h && h.now[n] && !h.was[n]), down = (h, n)=> !!(h && h.now[n]);
+  const RL = TB.VRReload({ G: ()=> G, rig, head, aim, set, GUN, hit, down, main: ()=> main(), other: ()=> other(), buzz: (h, s, ms)=> buzz(h, s, ms), floor: ()=> floor });
+  VR.byHand = ()=> RL.on();
+  VR.ready = (it)=> RL.ready(it);
+  VR.reloading = ()=> RL.working(G.curWeapon(G.S().M.me));
   function check(){
     if(!navigator.xr || !navigator.xr.isSessionSupported) return;
     navigator.xr.isSessionSupported('immersive-vr').then((ok)=>{ supported = !!ok; VR.buttons(); }).catch(()=>{});
@@ -78,13 +86,13 @@
   function restore(S){ if(!S || !keep) return; S.touch = keep.touch; if(keep.gfx === 'high' && S.gfx !== 'high'){ S.gfx = 'high'; G.applyGfx(); } keep = null; }
   function stopped(closing){
     if(!session) return;
-    session = null; const S = G.S();
+    session = null; const S = G.S(); if(!S || closing === true) RL.stop();
     if(rig.parent) rig.parent.remove(rig);
     [reticle, beam, lens, tag].concat(nums).forEach(o=>{ if(o && o.parent) o.parent.remove(o); });
     if(R){ if(raw) R.render = raw; raw = null; R.xr.enabled = false; R.setAnimationLoop(null); }
     hands.forEach(h=> rig.remove(h.ray, h.grip, h.mesh, h.laser)); hands.length = 0; jobs.forEach(j=> j.done()); jobs = [];
     if(!S || closing === true){ keep = null; return; }
-    if(S.M && S.M.me) wing(S.M.me, false);
+    RL.stop(S.M && S.M.me && S.M.me.gun); if(S.M && S.M.me) wing(S.M.me, false);
     Object.assign(S.tin, { mx: 0, mz: 0, fire: false, aim: false, use: false, jump: false, down: false });
     restore(S); S.last = performance.now(); S.fpK = 0; if(S.mapOn) G.toggleMap(false);
     calm(); G.resize(); VR.buttons();
@@ -205,7 +213,6 @@
       h.mesh.visible = h.ok; h.mesh.position.copy(h.src && h.src.gripSpace ? h.grip.position : h.ray.position); h.mesh.quaternion.copy(h.ray.quaternion);
     });
   }
-  const hit = (h, n)=> !!(h && h.now[n] && !h.was[n]), down = (h, n)=> !!(h && h.now[n]);
   // before tb.js moves the world on: read the controllers, press buttons, and pass the rest on as a phone's would be
   let spinning = false, snapOK = true, flickOK = true, uiHeld = false;
   function before(dt){
@@ -224,15 +231,16 @@
     const T = S.tin, play = S.mode === 'match' && M && M.me.alive && !S.paused && !S.adminOn, me = play ? M.me : null;
     if(!down(m, 0)) uiHeld = false;
     if(S.mode === 'match' && !S.adminOn && hit(o, 5)){ page = 'main'; G.setPaused(!S.paused); }
-    if(!play){ Object.assign(T, { mx: 0, mz: 0, fire: false, aim: false, use: false, jump: false, down: false }); head.last = null; return; }
+    if(!play){ Object.assign(T, { mx: 0, mz: 0, fire: false, aim: false, use: false, jump: false, down: false }); head.last = null; RL.rest(); return; }
+    RL.tick(dt, S, me, m, o);
     T.mx = o ? o.x : 0; T.mz = o ? -o.y : 0;
-    T.fire = down(m, 0) && !uiHeld; T.aim = down(o, 1); T.jump = down(m, 4);
+    T.fire = down(m, 0) && !uiHeld; T.aim = down(o, 1) && !RL.busy(); T.jump = down(m, 4);
     const fly = S.fly && G.adminOK(); T.down = fly && down(m, 1); T.use = down(o, 0) && !overUI.off || (!fly && down(m, 1));
     if(hit(m, 4)) S.jumpPressed = true;
     if(hit(o, 3)) G.toggleMap();
     if(me.state === 'ground'){
       if(hit(m, 5)) G.setBuild(!S.build.on);
-      if(hit(o, 4)){ if(S.build.on) G.cycleMat(); else G.startReload(me); }
+      if(hit(o, 4)){ if(S.build.on) G.cycleMat(); else if(RL.on()) RL.release(me); else G.startReload(me); }
       if(m && Math.abs(m.y) > 0.7 && Math.abs(m.y) > Math.abs(m.x) * 1.4 && flickOK){ flickOK = false; next(S, me, m.y > 0 ? 1 : -1); buzz(m, 0.25, 18); }
       if(!m || Math.abs(m.y) < 0.35) flickOK = true;
       // walking round your room walks your character (walls stop it, and you)
@@ -309,6 +317,7 @@
       if(it.kind === 'weapon'){
         const rl = me.reload ? Math.sin(clamp(1 - me.reload.t / me.reload.total, 0, 1) * Math.PI) : 0;
         put(o, _q.setFromEuler(new THREE.Euler(kick * 0.1 - rl * 0.5, 0, rl * 0.5)).multiply(BACK), _b.set(0, kick * 0.01, kick * 0.05), GUN);
+        RL.dress(o, it);
       } else put(o, _q.copy(BACK), _b.set(0, -0.02, -0.08), 0.5);
     }
     // where it'll hit: a ring on the spot, and a faint line to it
@@ -326,11 +335,13 @@
     if(!def) return;
     const mz = VR.muzzle(); beam.visible = !scoped; beam.position.copy(mz); beam.quaternion.setFromUnitVectors(FWD, r.d); beam.scale.set(1, 1, Math.max(0.1, Math.min(14, l - 0.7))); beam.material.color.setHex(col);
     // ammo, by the sights
-    const s = wpn.mag + '|' + me.ammo[def.ammo] + '|' + !!me.reload;
+    const step = me.reload ? null : RL.step(), s = wpn.mag + '|' + me.ammo[def.ammo] + '|' + !!me.reload + '|' + (step && step.t);
     if(s !== tag.key){
       tag.key = s; const x = tag.x; x.clearRect(0, 0, 256, 96); x.textAlign = 'center'; x.lineWidth = 8; x.strokeStyle = 'rgba(0,0,0,.75)';
-      const T = (t, f, X, Y, c)=>{ x.font = f; x.strokeText(t, X, Y); x.fillStyle = c; x.fillText(t, X, Y); };
-      if(me.reload) T('RELOADING', '900 40px ' + FONT, 128, 62, '#ffd23f'); else { T(String(wpn.mag), '900 74px ' + FONT, 92, 72, wpn.mag <= def.mag * 0.25 ? '#ff6a5a' : '#fff'); T('/ ' + me.ammo[def.ammo], '800 34px ' + FONT, 192, 70, '#cfd6ea'); }
+      const T = (t, f, X, Y, c)=>{ x.font = f; x.strokeText(t, X, Y, 246); x.fillStyle = c; x.fillText(t, X, Y, 246); };
+      if(me.reload) T('RELOADING', '900 40px ' + FONT, 128, 62, '#ffd23f');
+      else if(step){ T(step.t, '900 38px ' + FONT, 128, 42, '#ffd23f'); T(wpn.mag + ' / ' + me.ammo[def.ammo], '800 32px ' + FONT, 128, 84, '#cfd6ea'); }
+      else { T(String(wpn.mag), '900 74px ' + FONT, 92, 72, wpn.mag <= def.mag * 0.25 ? '#ff6a5a' : '#fff'); T('/ ' + me.ammo[def.ammo], '800 34px ' + FONT, 192, 70, '#cfd6ea'); }
       tag.tex.needsUpdate = true;
     }
     tag.visible = !scoped; tag.quaternion.copy(aim.q); tag.scale.setScalar(scale); tag.position.copy(aim.p).add(_c.set(0, 0.15, 0.06).multiplyScalar(scale).applyQuaternion(aim.q));
@@ -444,12 +455,14 @@
     return { t: '⚙️ VR SETTINGS', r: [
       [{ t: '✋ Left-handed', on: set.hand === 'left', act: ()=>{ set.hand = 'left'; aim.fresh = true; save(); } }, { t: '🤚 Right-handed', on: set.hand === 'right', act: ()=>{ set.hand = 'right'; aim.fresh = true; save(); } }],
       [{ t: '↪️ Snap turning', on: set.turn === 'snap', act: ()=>{ set.turn = 'snap'; save(); } }, { t: '🔄 Smooth turning', on: set.turn === 'smooth', act: ()=>{ set.turn = 'smooth'; save(); } }],
+      [{ t: '🔫 Reload by hand', on: RL.on(), act: ()=>{ set.reload = 'real'; RL.forget(); save(); } }, { t: '🔘 Reload with ' + (set.hand === 'right' ? 'X' : 'A'), on: !RL.on(), act: ()=>{ set.reload = 'easy'; RL.forget(); save(); } }],
       [{ t: '😌 Dark edges while moving: ' + (set.dim ? 'ON' : 'OFF'), on: set.dim, act: ()=>{ set.dim = !set.dim; save(); } }],
       [{ t: '📏 Measure my height again', act: ()=>{ measured = false; board.placed = false; } }, go('‹ Back', 'main')]] };
   }
   function helpPage(){
     const R1 = set.hand === 'right', A = R1 ? 'A' : 'X', B = R1 ? 'B' : 'Y', X = R1 ? 'X' : 'A', Y = R1 ? 'Y' : 'B', m = R1 ? 'Right' : 'Left', o = R1 ? 'Left' : 'Right';
-    return { t: '🎮 CONTROLS', l: [`${o} stick: move · ${m} stick: turn, up/down: next weapon`, `${m} trigger: shoot, swing, heal, place`, `${o} trigger (or ${m.toLowerCase()} grip): open chests, pick up`, `${o} grip: aim steady — put that hand on the barrel to hold the gun with both. Snipers: look into the scope`, `${A}: jump, leave the bus · ${B}: build on / off`, `${X}: reload (building: wood, brick, metal) · ${Y}: menu`, `Click the ${o.toLowerCase()} stick: map`, 'You can swing the pickaxe for real, and walk round your room'], r: [[go('‹ Back', 'main')]] };
+    return { t: '🎮 CONTROLS', l: [`${o} stick: move · ${m} stick: turn, up/down: next weapon`, `${m} trigger: shoot, swing, heal, place`, `${o} trigger (or ${m.toLowerCase()} grip): open chests, pick up`, `${o} grip: aim steady — put that hand on the barrel to hold the gun with both. Snipers: look into the scope`, `${A}: jump, leave the bus · ${B}: build on / off`, RL.on() ? `Reload: ${X} drops the magazine, your ${o.toLowerCase()} hand takes a new one from the pouch on your hip (grip), push it in — and if it was empty, pull the slide back` : `${X}: reload`,
+      `${X} while building: wood, brick, metal · ${Y}: menu`, `Click the ${o.toLowerCase()} stick: map`, 'You can swing the pickaxe for real, and walk round your room'], r: [[go('‹ Back', 'main')]] };
   }
   function spec(S){
     if(S.cine && S.cine.stage === 2) return { low: true, l: ['.lvl', '.cap', '.duocap', '.note span'].map(q=> $('.tb-cine ' + q)).filter(e=> e && !e.closest('[hidden]')).map(text), r: [mirror('.tb-cine .btns button')] };
@@ -530,7 +543,7 @@
   const pic = (k)=>{ if(!pics[k]){ const u = TB.Items.icon(k); if(typeof u !== 'string') pics[k] = u; else { pics[k] = new Image(); pics[k].onload = ()=>{ stats.key = ''; }; pics[k].src = u; } } return pics[k]; };
   const paint = (x, k, X, Y, W, H)=>{ const i = pic(k); if(i && (i.width || i.naturalWidth) && i.complete !== false) x.drawImage(i, X, Y, W, H); };
   function drawStats(dt, S){
-    const M = S.M, me = M && M.me, o = other(), on = !!(me && me.alive && S.mode === 'match' && !board.visible && o && !(S.tin.aim && G.curWeapon(me)) && !S.cine);
+    const M = S.M, me = M && M.me, o = other(), on = !!(me && me.alive && S.mode === 'match' && !board.visible && o && !(S.tin.aim && G.curWeapon(me)) && !RL.close(G.curWeapon(me), o) && !S.cine);
     stats.visible = on; if(!on){ stats.btns = []; return; }
     stats.position.copy(o.mesh.position).add(_a.set(0, 0.18, 0)); facing(stats, stats.position);
     if((stats.t = (stats.t || 0) - dt) > 0 && stats.key) return; stats.t = 0.2;
@@ -567,6 +580,7 @@
       if(msg.classList.contains('on')) [...msg.children].forEach((e, n)=> say(e, n ? '#fff' : '#ffe27a', n ? 28 : 46));
       if(me.using) say($('#tbUseT'), '#9ff0c0', 34);
       else if(!pr.hidden && !S.build.on){ const it = pr.querySelector('.it'), lock = pr.querySelector('.lock'), c = it ? getComputedStyle(it).getPropertyValue('--c').trim() : ''; say(pr.querySelector('.it b'), c || '#fff', 38); L.push([(lock ? '🔒 ' : 'GRIP · ') + text(pr.querySelector('.it small')) + (pr.querySelector('em') ? ' · ' + text(pr.querySelector('em')) : ''), '#dfe4ff', 27]); }
+      if(RL.lesson()){ note.x.font = '900 34px ' + FONT; wrapText(note.x, '🔫 ' + RL.lesson(), 700).forEach(t=> L.push([t, '#8ff0ff', 34])); }
       if(mine) say(mine, '#ffb0a0', 27);
       if(hands.some(h=> h.ok && h.src.hand)) L.push(['🎮 Pick up your controllers to play', '#ffe27a', 38]);
       if(S.stormK > 0.5) L.push(['🌀 IN THE STORM — GET TO THE SAFE ZONE', '#d59bff', 30]);
@@ -574,7 +588,7 @@
     note.visible = L.length > 0; if(!L.length){ note.key = ''; return; }
     // (it drifts round after you, so it isn't stuck to your face)
     const off = wrap(head.local - (note.a == null ? head.local : note.a)); note.a = note.a == null || Math.abs(off) > 1.4 ? head.local : note.a + off * ease(dt, Math.abs(off) > 0.3 ? 4 : 0.6);
-    const dist = 1.6 / scale; note.position.set(head.p.x + Math.sin(note.a) * dist, head.p.y - 0.5, head.p.z + Math.cos(note.a) * dist); facing(note, note.position);
+    const dist = 1.6 / scale; note.position.set(head.p.x + Math.sin(note.a) * dist, head.p.y - (RL.lesson() ? 0.12 : 0.5), head.p.z + Math.cos(note.a) * dist); facing(note, note.position);
     const key = JSON.stringify(L); if(key === note.key) return; note.key = key;
     const x = note.x; x.clearRect(0, 0, 1000, 300); x.textAlign = 'center'; x.textBaseline = 'alphabetic'; let y = 8;
     L.slice(0, 6).forEach(([t, c, s])=>{ y += s + 6; x.font = '900 ' + s + 'px ' + FONT; x.lineJoin = 'round'; x.lineWidth = s / 5; x.strokeStyle = 'rgba(8,8,24,.85)'; x.strokeText(t, 500, y, 960); x.fillStyle = c; x.fillText(t, 500, y, 960); });
@@ -584,6 +598,7 @@
   // ------------------------------------------------------------------ test hooks
   VR._state = ()=>({ yaw, scale, where: typeof where === 'string' ? where : where ? 'match' : null, head: head.w.toArray(), aim: aim.d.toArray(), gun: aim.p.toArray(), two: aim.two, set, page, dim: dim && dim.k, tint: dim && dim.tint, film: !!(film && film.mesh.visible), lens: !!(lens && lens.visible), reticle: !!(reticle && reticle.visible), note: note && note.visible ? JSON.parse(note.key || '[]').map(l=> l[0]) : [], stats: !!(stats && stats.visible), board: board && board.visible ? { at: board.position.toArray(), q: board.quaternion.toArray(), w: board.w, h: board.h, W: board.c.width, H: board.c.height, btns: board.btns.map(b=>({ x: b.x, y: b.y, w: b.w, h: b.h, t: b.t })), says: board.says } : null });
   VR._stats = ()=> stats && stats.visible ? { at: stats.position.toArray(), q: stats.quaternion.toArray(), w: stats.w, h: stats.h, W: stats.c.width, H: stats.c.height, btns: stats.btns.map(b=>({ x: b.x, y: b.y, w: b.w, h: b.h })) } : null;
+  VR._reload = ()=> RL._state(G.curWeapon(G.S().M.me));
   VR._press = (t)=>{ const p = spec(G.S()), b = p && [].concat(...(p.r || []).filter(Boolean)).find(q=> q.t.indexOf(t) >= 0); if(b) b.act(); return !!b; };
   check();
   if(navigator.xr && navigator.xr.addEventListener) navigator.xr.addEventListener('devicechange', check);

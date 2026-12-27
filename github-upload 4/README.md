@@ -31,10 +31,18 @@
   - **In VR** (`public/rbx/tb-vr.js`, Meta Quest browser) — **🥽 PLAY IN VR** in the lobby, or in the
     match menu. You're in your character's shoes and the gun is in your hand: left stick moves, right
     stick turns (up/down: next weapon), right trigger shoots, left grip on the barrel steadies it (snipers
-    have a working scope), A jumps, B builds, X reloads, Y is the menu; swing the pickaxe for real. Your
+    have a working scope), A jumps, B builds, Y is the menu; swing the pickaxe for real. Your
     stats float over your free hand, cutscenes play on a big screen. Left-handed, smooth turning and the
     dark edges while moving are in its settings. `tb.js` asks `tb-vr.js` only where a headset differs
     (`inVR()`); a new on-screen button or message isn't seen in VR until its `spec()` or `drawNote()` shows it.
+  - **Reloading by hand in VR** (`public/rbx/tb-vr-reload.js`) — nothing reloads by itself. Your ammo is in a
+    pouch on the hip of your free hand (reach down, hold the grip). *Magazine guns*: X drops the old
+    magazine, push a new one in, and if it had run dry pull the slide / handle back and let go. *Shotguns*:
+    push shells in from below, then pump if it was empty. *Sniper, hunting rifle*: a bullet, then the bolt.
+    *Revolver*: X opens it, bullets in, flick it shut. *Rocket*: into the front. A ring and a few words on
+    the gun show the next step. Ammo counts are the normal ones, and online it's never ready sooner than
+    that gun's normal reload. Settings → **Reload with X** brings the one-button reload back. A new gun
+    needs a line in its `GUNS` table (where the magazine or port and the slide are).
   - **On a phone** — the match menu and the admin tools answer to touch and scroll (a new menu over
     the match goes in `TOUCH_MENUS` in `tb.js`, or its taps are lost); admins fly with ⤒ and ⤓.
   - **The world (World Update 2)** — Thunder Isle in the middle and four whole countries round it,
@@ -736,7 +744,7 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
   run by `tbmatch.js` on the server), the island
   (`tb-world.js`), the Ultimate island's realistic look and the meteors (`tb-real.js`), the
   winner's cutscene (`tb-cine.js`), building + physics (`tb-build.js`), weapons and loot (`tb-items.js`) and the
-  bots (`tb-bots.js`), the lobby and your XP/quests (`tb-lobby.js`), the Ultimate Royale live event (`tb-event.js`), the iPhone Duo event (`tb-duo.js`), VR (`tb-vr.js`) — the start screen (`start.js/css`) and VR for the Meta Quest browser
+  bots (`tb-bots.js`), the lobby and your XP/quests (`tb-lobby.js`), the Ultimate Royale live event (`tb-event.js`), the iPhone Duo event (`tb-duo.js`), VR (`tb-vr.js`, reloading by hand `tb-vr-reload.js`) — the start screen (`start.js/css`) and VR for the Meta Quest browser
   (`vr.js`).
 - `public/race/cars/` — the NeoNitro cars (`.glb`, compressed with meshopt; the decoder is
   `public/vendor/meshopt_decoder.js`) and `public/race/thumb.jpg`.
