@@ -218,7 +218,9 @@
   VR.tick = function(dt){
     showButton();
     if(!session) return;
-    // VR is for games, the lobby and the VR Home room (the menu): Thunder Battle and NeoStudio end it
+    // Thunder Battle has its own VR (rbx/tb-vr.js), started from its lobby: this one steps aside
+    if(window.NeoTB && NeoTB.active()){ if(NeoTB._vrHint) NeoTB._vrHint(); VR.exit(); return; }
+    // VR is for games, the lobby and the VR Home room (the menu): NeoStudio ends it
     if(App.mode === 'boot') enterHome();
     else if(App.mode !== 'play' && App.mode !== 'lobby'){
       if(App.mode === 'battle' || App.mode === 'studio') showToast('🥽 VR is for games and the lobby — this one is on the screen for now');

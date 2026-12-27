@@ -17,7 +17,7 @@
 // aim (in build mode: change material) · R reload · E open/pick up · 1 pickaxe · 2-6 slots ·
 // wheel cycle · Q build (Q wall, X floor, C ramp, V roof, also F1-F4) · T first/third person ·
 // M map · Esc pause.
-// Phones: joystick, drag to look, on-screen buttons.
+// Phones: joystick, drag to look, on-screen buttons. VR (Meta Quest browser): tb-vr.js.
 'use strict';
 (function(){
   const TB = window.NeoTB = window.NeoTB || {};
@@ -60,6 +60,7 @@
   let S = null;
   TB.active = ()=> !!S;
   TB._s = ()=> S;
+  const inVR = ()=> TB.VR && TB.VR.active() ? TB.VR : null;   // (tb-vr.js, while you're wearing the headset)
   const ls = { get(k, d){ try{ const v = localStorage.getItem(k); return v == null ? d : v; }catch(e){ return d; } }, set(k, v){ try{ localStorage.setItem(k, v); }catch(e){} } };
 
   // ------------------------------------------------------------------ UI
@@ -92,6 +93,7 @@
               <button class="tl-opts" id="tbOpts"><span class="ic">⚙</span><b id="tbOptsT"></b><span class="ch">▾</span></button>
               <button class="tb-play" id="tbPlay">PLAY</button>
             </div>
+            <button class="tb-vrbtn tb-vronly" id="tbVrBtn" hidden>🥽 PLAY IN VR</button>
             <div class="tb-onmsg" id="tbOnMsg" hidden></div>
           </div>
           <div class="tl-br">
@@ -214,6 +216,7 @@
         <label>Volume <input type="range" id="tbVol" min="0" max="100"></label>
         <button data-a="view">👁 View: Third person</button>
         <button data-a="gfx">Graphics: High</button>
+        <button data-a="vr" class="tb-vronly" hidden>🥽 Play in VR</button>
         <button data-a="aa" class="plusonly">⚡ Auto aim: On</button>
         <button data-a="as" class="plusonly">⚡ Auto shoot: On</button>
         <button data-a="admin" class="adminonly" hidden>🛡️ Admin tools</button>
@@ -233,7 +236,7 @@
     const canvas = $('#tbCanvas', el);
     const touch = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
     const gfx = ls.get('tb_gfx', touch ? 'low' : 'high');
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: !touch && gfx === 'high', powerPreference: 'high-performance' });
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: (!touch && gfx === 'high') || !!(TB.VR && TB.VR.supported()), powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, gfx === 'high' ? 1.5 : 1));
     // same colour handling as the rest of Neoblox, so avatars and colours look the way they're picked
     renderer.outputEncoding = THREE.LinearEncoding;
@@ -259,8 +262,9 @@
     Audio.init();
     wireLobby();
     enterLobby();
+    if(TB.VR) TB.VR.buttons();
     S.last = performance.now();
-    const loop = ()=>{ if(!S) return; S.raf = requestAnimationFrame(loop); frame(); };
+    const loop = ()=>{ if(!S) return; S.raf = requestAnimationFrame(loop); if(!inVR()) frame(); };   // (in VR the headset asks for the frames)
     S.raf = requestAnimationFrame(loop);
     if(opts.quick) startMatch(opts.quick);
   };
@@ -307,6 +311,7 @@
   };
   TB.close = function(){
     if(!S) return;
+    if(TB.VR) TB.VR.close();
     cancelAnimationFrame(S.raf);
     netLeave();
     window.removeEventListener('resize', resize);
@@ -329,7 +334,7 @@
   function resize(){
     if(!S) return;
     const w = window.innerWidth, h = window.innerHeight;
-    S.renderer.setSize(w, h, false);
+    if(!S.renderer.xr.isPresenting) S.renderer.setSize(w, h, false);   // (the headset has its own size)
     S.canvas.style.width = w + 'px'; S.canvas.style.height = h + 'px';
     [S.camera, S.lobby && S.lobby.camera, S.ev && S.ev.camera].forEach(c=>{ if(c){ c.aspect = w / h; c.updateProjectionMatrix(); } });
     if(S.post){ const pr = S.renderer.getPixelRatio(); S.post.setSize(w * pr, h * pr); }
@@ -471,6 +476,7 @@
     $('#tbRoyale', el).addEventListener('click', ()=>{ if(!royalePasses().length) return; Audio.resume(); Audio.ui(); continueRun(); });
     $$('[data-view]', el).forEach(b=> b.addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); setView(b.dataset.view === 'first'); }));
     $$('[data-gfx]', el).forEach(b=> b.addEventListener('click', ()=>{ ls.set('tb_gfx', b.dataset.gfx); S.gfx = b.dataset.gfx; refreshLobby(); applyGfx(); }));
+    $('#tbVrBtn', el).addEventListener('click', ()=>{ TB.VR.enter(); Audio.resume(); });
     $('#tbOpts', el).addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); openPop('mode'); });
     $$('.tl-pop', el).forEach(p=> p.addEventListener('click', (e)=>{ if(e.target === p || e.target.closest('[data-x]')) closePop(); }));
     $('#tbPartyBtn', el).addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); openPop('party'); });
@@ -2135,7 +2141,8 @@
       if(S.M.net && !ch.puppet) netEv(['sh', ch.netId, it.w, it.r, rnd(muzzle.x), rnd(muzzle.y), rnd(muzzle.z), ends]);
     }
     ch.bloom = Math.min(def.maxBloom || 0.08, ch.bloom + (def.bloom || 0.01));
-    M_fx(ch === S.M.me && fpShown() ? 'flashfp' : 'flash', muzzle); flashAt(ch, muzzle);
+    M_fx(ch === S.M.me && (inVR() || fpShown()) ? 'flashfp' : 'flash', muzzle); flashAt(ch, muzzle);
+    if(ch === S.M.me && inVR()) TB.VR.kick(def);
     Audio.shot(it.w, muzzle, ch === S.M.me);
     if(!ch.isBot){ S.pitch += def.kick * (ch.ads ? 0.6 : 1); S.kickT = 0.08; }
     if(it.mag <= 0 && hasAmmo(ch, it)) later(0.25, ()=>{ if(curWeapon(ch) === it && it.mag <= 0) startReload(ch); });
@@ -2143,6 +2150,7 @@
   }
   function flashAt(ch, at){ const M = S.M; if(M.real && ch === M.me){ M.flashL.position.copy(at); S.mflash = 0.05; } }
   function muzzleOf(ch, dir){
+    if(ch === S.M.me && inVR()) return TB.VR.muzzle();
     if(ch === S.M.me && fpShown()) return fpMuzzle();
     const g = ch.gun;
     if(g && g.visible){ g.updateMatrixWorld(); return new V3(0, 0.05, 0.75).applyMatrix4(g.matrixWorld); }
@@ -2421,6 +2429,7 @@
     renderBuildBar(); Audio.ui();
   }
   function aimRay(){
+    if(inVR()) return TB.VR.aimRay();   // (the gun in your hand)
     const cam = S.camera, o = cam.position.clone(), d = new V3(); cam.getWorldDirection(d);
     // start the ray level with the player so things between the camera and you don't count
     const me = S.M.me, chest = me.pos.clone().add(new V3(0, 1.4, 0));
@@ -2469,11 +2478,12 @@
       me.speed = Math.hypot(wx, wz) * fs;
     } else moveGround(me, dt, wx, wz, speed, S.jumpPressed || k.Space);
     S.jumpPressed = false;
-    me.yaw = S.yaw; me.pitch = S.pitch;
+    const vr = inVR();
+    me.yaw = vr ? vr.aimYaw() : S.yaw; me.pitch = vr ? vr.aimPitch() : S.pitch;
     // build mode
     const b = S.build;
     if(b.on){
-      const spec = buildSpec(me, b.piece, S.yaw, S.pitch, b.mat);
+      const spec = buildSpec(me, b.piece, me.yaw, me.pitch, b.mat);
       const ok = canPlace(me, spec);
       M.ghost.show(spec, ok);
       b.cd -= dt;
@@ -2491,7 +2501,8 @@
       const def = I.WEAPONS[it.w], tgt = assistTarget(me, def);
       if(tgt){
         S.lock = tgt.ch;
-        if(S.autoAim){
+        if(S.autoAim && vr) vr.bend(tgt.ch);
+        else if(S.autoAim){
           const k = 1 - Math.exp(-dt * (S.ads ? 16 : 11));
           S.yaw += angDiff(tgt.yaw, S.yaw) * k; S.pitch += (tgt.pitch - S.pitch) * k;
           me.yaw = S.yaw; me.pitch = S.pitch;
@@ -2516,8 +2527,8 @@
   }
   // who auto aim goes for: the enemy you can actually see that's closest to your crosshair
   function assistTarget(me, def){
-    const M = S.M, cam = S.camera.position;
-    const f = new V3(Math.sin(S.yaw) * Math.cos(S.pitch), Math.sin(S.pitch), Math.cos(S.yaw) * Math.cos(S.pitch));
+    const M = S.M, vr = inVR(), cam = vr ? vr.eye() : S.camera.position, Y = me.yaw, P = me.pitch;
+    const f = new V3(Math.sin(Y) * Math.cos(P), Math.sin(P), Math.cos(Y) * Math.cos(P));
     const reach = def.pellets ? 34 : def.scope ? 320 : def.name === 'SMG' ? 75 : Math.min(def.range, 150);
     const cone = S.ads ? 0.42 : 0.62;   // how far off the crosshair (radians) it'll still turn to
     let best = null, bs = 1e9;
@@ -2531,7 +2542,7 @@
       const score = ang + dist / 900;
       if(score >= bs) continue;
       // only someone you can see (not behind a wall, a tree or a hill)
-      const dir = dv.clone().divideScalar(dist), from = cam.clone().addScaledVector(dir, Math.max(0, me.pos.distanceTo(cam) - 0.6));
+      const dir = dv.clone().divideScalar(dist), from = cam.clone().addScaledVector(dir, vr ? 0 : Math.max(0, me.pos.distanceTo(cam) - 0.6));
       const h = trace(from, dir, dist + 1, me);
       if(!h || h.ch !== c) continue;
       bs = score; best = { ch: c, yaw: Math.atan2(dv.x, dv.z), pitch: Math.atan2(dv.y, Math.hypot(dv.x, dv.z)), reach };
@@ -2623,7 +2634,7 @@
       bus.t += dt;
       const k = Math.min(1, bus.t * BUS_SPEED / bus.len);
       bus.mesh.position.lerpVectors(bus.from, bus.to, k);
-      bus.mesh.position.y += Math.sin(bus.t * 1.3) * 0.5;
+      if(!inVR()) bus.mesh.position.y += Math.sin(bus.t * 1.3) * 0.5;   // (in VR you stand on it)
       (bus.mesh.userData.flames || []).forEach((f, n)=> f.scale.setScalar(2.2 + Math.sin(S.t * 30 + n) * 0.4));
       // everyone still on board is pushed off near the end
       if(k > 0.93) M.chars.forEach(ch=>{ if(ch.state === 'bus' && !ch.puppet) jumpOut(ch); });
@@ -2673,7 +2684,7 @@
     cullFar(dt);
     countrySign(dt);
     poseAll(dt);
-    updateHud(dt);
+    if(inVR()) TB.VR.hud(dt); else updateHud(dt);
     // keep the shadows around where you are
     // (high up in a meteor or the sky, the shadows that matter are on the ground below)
     M.sky.children[0].position.set(S.camera.position.x, 0, S.camera.position.z);
@@ -2711,14 +2722,15 @@
     M.boxes.forEach(b=>{ if(!b.open) b.mesh.visible = near(b.pos, 70); });
     W.cars.forEach(car=>{ if(car.mesh && !M.objs.list.find(o=> o.src === car && o.gone)) car.mesh.visible = near(car, 170); });
     // far-off parts of the world (lost in the haze anyway) aren't drawn: ground tiles, and whole countries' trees
-    const far = (M.real ? 900 : 720) + Math.max(0, c.y) * 2.5;
+    // (in VR, with everything drawn for two eyes, less far — the haze is thicker to match — and nothing behind you)
+    const vr = !!inVR(), far = (vr ? 400 : M.real ? 900 : 720) + Math.max(0, c.y) * 2.5;
     M.terrain.children.forEach(t=>{ const bs = t.geometry.boundingSphere; t.visible = Math.hypot(bs.center.x - c.x, bs.center.z - c.z) - bs.radius < far; });
-    M.nature.children.forEach(n=>{ if(n.isInstancedMesh) n.visible = Math.hypot(n.position.x - c.x, n.position.z - c.z) - n.geometry.boundingSphere.radius < far; });
+    M.nature.children.forEach(n=>{ if(n.isInstancedMesh) n.frustumCulled = vr; if(n.isInstancedMesh) n.visible = Math.hypot(n.position.x - c.x, n.position.z - c.z) - n.geometry.boundingSphere.radius < far; });
   }
 
   // ------------------------------------------------------------------ poses: walking, aiming, skydiving, gliding
   function poseAll(dt){
-    const M = S.M, fp = fpShown();
+    const M = S.M, vr = inVR(), fp = vr || fpShown();
     if(M.fpArms) M.fpArms.visible = false;
     M.chars.forEach(ch=>{
       const rig = ch.rig, g = rig.group;
@@ -2775,7 +2787,7 @@
       }
       syncSkinPose(rig, t, {}); skinPose(rig);
       placeHeld(ch, it, building, pitch);
-      if(ch === M.me && fp) fpHeld(ch, it, building, dt);
+      if(ch === M.me && fp) (vr ? vr.held : fpHeld)(ch, it, building, dt);
     });
   }
   function placeHeld(ch, it, building, pitch){
@@ -2903,6 +2915,8 @@
   // ------------------------------------------------------------------ camera
   function updateCamera(dt){
     const M = S.M, cam = S.camera, me = M.me;
+    // in VR your head is the camera (no shaking, no zooming)
+    if(inVR()){ S.scoped = false; S.fpK = 0; S.shake = 0; if(S.kickT > 0) S.kickT -= dt; TB.VR.camera(dt); haze(dt); return; }
     let target = me, mode = me.state;
     if(!me.alive){ target = S.spectate && S.spectate.alive ? S.spectate : null; mode = target ? target.state : 'orbit'; }
     if(S.kickT > 0){ S.kickT -= dt; }
@@ -2976,18 +2990,22 @@
     if(S.shake > 0){ const k = S.shake * S.shake * 0.35; cam.position.x += (Math.random() - 0.5) * k; cam.position.y += (Math.random() - 0.5) * k; cam.position.z += (Math.random() - 0.5) * k; S.shake = Math.max(0, S.shake - dt * 1.5); }
     if(Math.abs(cam.fov - fov) > 0.01){ cam.fov = lerp(cam.fov, fov, 1 - Math.exp(-dt * 14)); cam.updateProjectionMatrix(); }
     $('#tbScope', S.el).hidden = !S.scoped;
-    // purple tint when you're in the storm
-    const storm = inStorm(cam.position);
+    haze(dt);
+  }
+  // the haze in the distance — purple, and all around you, when you're in the storm
+  function haze(dt){
+    const M = S.M, cam = S.camera, vr = inVR(), storm = inStorm(cam.position);
     const fog = S.scene.fog, fk = 1 - Math.exp(-dt * 4);
     S.stormK = lerp(S.stormK || 0, storm ? 1 : 0, fk);
     if(fog.isFogExp2){
       fog.color.lerp(_fogC.setHex(storm ? 0x5a3896 : M.arena ? 0x060a1c : TB.Real.horizon.getHex()), fk);
       // (thinner haze when you're high up, so you can see where you're falling)
-      fog.density = lerp(fog.density, storm ? 0.024 : 0.0021 * clamp(1.15 - cam.position.y / 320, 0.35, 1), fk);
+      fog.density = lerp(fog.density, storm ? 0.024 : (vr ? 0.0032 : 0.0021) * clamp(1.15 - cam.position.y / 320, 0.35, 1), fk);
     } else {
       fog.color.lerp(_fogC.setHex(storm ? 0x6a3fb0 : 0xcfe6fb), fk);
-      fog.near = lerp(fog.near, storm ? 4 : 170, fk);
-      fog.far = lerp(fog.far, storm ? 95 : 560, fk);
+      const up = vr ? Math.max(0, cam.position.y) * 2 : 0;
+      fog.near = lerp(fog.near, storm ? 4 : vr ? 130 + up : 170, fk);
+      fog.far = lerp(fog.far, storm ? 95 : vr ? 400 + up : 560, fk);
     }
     $('#tbStormFx', S.el).classList.toggle('on', storm);
   }
@@ -3140,6 +3158,7 @@
   }
   const dmgs = [];
   function dmgNumber(at, n, shield, head){
+    if(inVR()){ TB.VR.dmg(at, n, shield, head); return; }
     const d = document.createElement('div'); d.className = 'tb-dn' + (shield ? ' sh' : '') + (head ? ' hd' : '');
     d.textContent = n; $('#tbDmgs', S.el).appendChild(d);
     dmgs.push({ d, at: at.clone().add(new V3((Math.random() - 0.5) * 0.8, 0, (Math.random() - 0.5) * 0.8)), t: 0 });
@@ -3153,8 +3172,8 @@
       e.d.style.opacity = String(Math.min(1, (0.9 - e.t) * 4));
     }
   }
-  function hitMarker(kill){ const el = $('#tbHit', S.el); el.className = 'tb-hit on' + (kill ? ' kill' : ''); clearTimeout(S.hitT); S.hitT = setTimeout(()=> el.className = 'tb-hit', kill ? 380 : 140); }
-  function hurtFlash(kind){ const el = $('#tbHurt', S.el); el.className = 'tb-hurt on ' + kind; clearTimeout(S.hurtT); S.hurtT = setTimeout(()=> el.className = 'tb-hurt', 260); if(kind !== 'storm') Audio.hurt(kind === 'shield'); }
+  function hitMarker(kill){ if(inVR()) TB.VR.hit(kill); const el = $('#tbHit', S.el); el.className = 'tb-hit on' + (kill ? ' kill' : ''); clearTimeout(S.hitT); S.hitT = setTimeout(()=> el.className = 'tb-hit', kill ? 380 : 140); }
+  function hurtFlash(kind){ if(inVR()) TB.VR.hurt(kind); const el = $('#tbHurt', S.el); el.className = 'tb-hurt on ' + kind; clearTimeout(S.hurtT); S.hurtT = setTimeout(()=> el.className = 'tb-hurt', 260); if(kind !== 'storm') Audio.hurt(kind === 'shield'); }
   // minimap: north up, centred on you
   function drawMini(){
     const cv = $('#tbMini', S.el), x = cv.getContext('2d'), M = S.M, me = M.me;
@@ -3355,6 +3374,7 @@
     else if(a === 'aa' || a === 'as') setAssist(a);
     else if(a === 'view'){ Audio.ui(); setView(!S.fp); }
     else if(a === 'admin'){ $('#tbPause', S.el).hidden = true; toggleAdmin(true); }
+    else if(a === 'vr') TB.VR.enter();
     else if(a === 'gfx'){ S.gfx = S.gfx === 'high' ? 'low' : 'high'; ls.set('tb_gfx', S.gfx); applyGfx(); $('#tbPause [data-a=gfx]', S.el).textContent = 'Graphics: ' + (S.gfx === 'high' ? 'High' : 'Fast'); }
     else if(a === 'leave'){ if(S.M && !S.M.recorded && S.M.me){ S.M.recorded = true; progressFor(S.M, { left: true }); } S.paused = false; $('#tbPause', S.el).hidden = true; ls.set('tb_streak', '0'); Audio.pause(false); Audio.bus(false); Audio.sky(false); Audio.meteor(false); netLeave(); enterLobby(); }
   }
@@ -3936,6 +3956,11 @@
     return A;
   })();
   TB.Audio = Audio;
+
+  // you came here from Neoblox's own VR: it ends, and this says how to carry on
+  TB._vrHint = ()=>{ if(S) toast('🥽 Press <b>PLAY IN VR</b> to jump into the battle'); };
+  // VR (tb-vr.js): what it may use
+  if(TB.VR) TB.VR.init({ S: ()=> S, frame, applyGfx, resize, toast, trace, curWeapon, curSpread, select, setBuild, cycleMat, startReload, swingPickaxe, setPaused, pauseAction, toggleAdmin, toggleMap, updateHud, stormTimer, fmtT, isAdmin, adminOK });
 
   // ------------------------------------------------------------------ test hooks
   TB._manual = (on)=>{ if(S) S.manual = !!on; };

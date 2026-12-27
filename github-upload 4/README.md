@@ -28,6 +28,13 @@
     with a run bob, recoil, reloading and aiming down sights. Falling, gliding, the winner's
     cutscene and spectating stay in third person. It only changes your own picture: others see you
     as always, and aiming and damage are the same in both views.
+  - **In VR** (`public/rbx/tb-vr.js`, Meta Quest browser) — **🥽 PLAY IN VR** in the lobby, or in the
+    match menu. You're in your character's shoes and the gun is in your hand: left stick moves, right
+    stick turns (up/down: next weapon), right trigger shoots, left grip on the barrel steadies it (snipers
+    have a working scope), A jumps, B builds, X reloads, Y is the menu; swing the pickaxe for real. Your
+    stats float over your free hand, cutscenes play on a big screen. Left-handed, smooth turning and the
+    dark edges while moving are in its settings. `tb.js` asks `tb-vr.js` only where a headset differs
+    (`inVR()`); a new on-screen button or message isn't seen in VR until its `spec()` or `drawNote()` shows it.
   - **On a phone** — the match menu and the admin tools answer to touch and scroll (a new menu over
     the match goes in `TOUCH_MENUS` in `tb.js`, or its taps are lost); admins fly with ⤒ and ⤓.
   - **The world (World Update 2)** — Thunder Isle in the middle and four whole countries round it,
@@ -437,7 +444,8 @@ notifications, and Neoblox's buy window — and the triggers are laser pointers 
 and for ClickDetector parts. Scripts get `UserInputService.VREnabled` and the controller buttons
 as `Enum.KeyCode.ButtonA/B/X/Y`, `ButtonL1/R1` (grips), `ButtonL2/R2` (triggers). In VR there are
 no shadows and the edges are drawn with less detail (foveation) to keep the frame rate up. Thunder
-Battle, NeoStudio and the menus stay on the screen (VR ends if you go there).
+Battle has its own VR (`tb-vr.js`): this one ends when you go there, and its lobby has **🥽 PLAY IN VR**.
+NeoStudio and the menus stay on the screen.
 
 *VR Home room:* Home has a 🥽 VR button too. In the headset, Home is a place: you stand on a
 floating island of grass blocks in the sky with block clouds and colourful blocks drifting around,
@@ -728,7 +736,7 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
   run by `tbmatch.js` on the server), the island
   (`tb-world.js`), the Ultimate island's realistic look and the meteors (`tb-real.js`), the
   winner's cutscene (`tb-cine.js`), building + physics (`tb-build.js`), weapons and loot (`tb-items.js`) and the
-  bots (`tb-bots.js`), the lobby and your XP/quests (`tb-lobby.js`), the Ultimate Royale live event (`tb-event.js`), the iPhone Duo event (`tb-duo.js`) — the start screen (`start.js/css`) and VR for the Meta Quest browser
+  bots (`tb-bots.js`), the lobby and your XP/quests (`tb-lobby.js`), the Ultimate Royale live event (`tb-event.js`), the iPhone Duo event (`tb-duo.js`), VR (`tb-vr.js`) — the start screen (`start.js/css`) and VR for the Meta Quest browser
   (`vr.js`).
 - `public/race/cars/` — the NeoNitro cars (`.glb`, compressed with meshopt; the decoder is
   `public/vendor/meshopt_decoder.js`) and `public/race/thumb.jpg`.

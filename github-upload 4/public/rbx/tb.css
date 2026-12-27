@@ -731,6 +731,9 @@ body.tb-outfit #lockerOverlay{ position:fixed; z-index:9000; }
 .tb-cine .duocap span{ font-weight:800; font-size:15px; letter-spacing:.04em; margin-top:2px; }
 @keyframes tbDuoCap{ from{ opacity:0; transform:translate(-50%, 12px) scale(.9); } to{ opacity:1; transform:translate(-50%, 0) scale(1); } }
 
+/* the way into VR (only shown in a browser that can do it) */
+.tb-vrbtn{ width:100%; margin-top:8px; border:none; border-radius:12px; padding:11px 12px; font-weight:900; font-style:italic; font-size:18px; letter-spacing:.04em; color:#06240f; background:linear-gradient(135deg,#4de3ff,#3fd27a); }
+
 /* ================================================================ menus on phones and tablets */
 /* (.tb turns the browser's own scrolling off for the game: the menus need it back) */
 .tb-pause, .tb-apanel, .tl-popin, .tl-page{ touch-action:pan-y; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
