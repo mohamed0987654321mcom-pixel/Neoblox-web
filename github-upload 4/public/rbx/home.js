@@ -363,9 +363,10 @@
     wireTiles($('#nhRecommended'));
   }
   function whereLabel(world){
-    if(!world) return 'On the home page';
+    if(!world || world==='home') return 'On the home page';
     if(world==='lobby') return 'In the Lobby';
-    if(world==='battle') return 'In Thunder Battle';
+    if(world==='battle' || world==='tb') return 'In Thunder Battle';
+    if(world==='race') return 'Racing in NeoNitro';
     if(world==='studio') return 'Creating in NeoStudio';
     if(String(world).indexOf('play:')===0){ const g = gameByKey(String(world).slice(5)); return 'Playing ' + (g ? g.name : 'a world'); }
     return 'Online';
@@ -379,8 +380,8 @@
     box.innerHTML = peers.slice(0, 30).map(p=>{
       const a = p.avatar || {};
       const prof = { skin:a.skin||'#f0b98d', shirt:a.shirt||'#4dabf7', pants:a.pants||'#2a3350', accessories:a.accessories||[], face:a.face||null, customSkin:a.customSkin||null };
-      const inGame = p.world && p.world!=='lobby';
-      const g = p.world && String(p.world).indexOf('play:')===0 ? String(p.world).slice(5) : (p.world==='battle' ? 'battle' : p.world==='lobby' ? 'lobby' : null);
+      const inGame = p.world && p.world!=='lobby' && p.world!=='home';
+      const g = p.world && String(p.world).indexOf('play:')===0 ? String(p.world).slice(5) : (p.world==='battle' || p.world==='tb' ? 'battle' : p.world==='lobby' || p.world==='race' ? p.world : null);
       const msg = p.ck && window.NeoConnect ? `<button class="nc-msgbtn" data-chat="${esc(p.ck)}" title="Message ${esc(p.name||'Player')}" aria-label="Message"><svg viewBox="0 0 24 24" width="100%" height="100%"><path fill="currentColor" d="M20 2H4a2 2 0 0 0-1.99 2L2 22l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z"/></svg></button>` : '';
       return `<div class="nh-friend"${g ? ` data-join="${esc(g)}" style="cursor:pointer" title="Join them"` : ''}>${msg}<div class="av"><img alt="" src="${headshot(prof, 120)}"><span class="st${inGame?' game':''}"></span></div>
         <div class="nm">${esc(p.name||'Player')}</div><div class="wh">${esc(whereLabel(p.world))}</div></div>`;

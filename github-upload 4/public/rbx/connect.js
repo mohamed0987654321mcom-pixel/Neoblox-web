@@ -87,7 +87,8 @@
   function where(world){ try{ return window.NeoHome && NeoHome.whereLabel ? NeoHome.whereLabel(world) : ''; }catch(e){ return ''; } }
   function joinKey(world){
     if(!world) return null;
-    if(world === 'lobby' || world === 'battle') return world;
+    if(world === 'tb') return 'battle';
+    if(world === 'lobby' || world === 'battle' || world === 'race') return world;
     if(String(world).indexOf('play:') === 0) return String(world).slice(5);
     return null;
   }

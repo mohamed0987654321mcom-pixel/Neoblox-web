@@ -1,0 +1,219 @@
+// rbx/lobby-avenue-gen.js — the Neoblox continent (NeoAvenueGen): 9,000 × 9,000 km of one unbroken land,
+// every metre of it worked out from its coordinates. Nothing is stored: ask for any spot and the same
+// coast, mountain, highway, airfield and tree come back — on the page, in the background worker
+// (lobby-avenue-worker.js) and in the tests. So this file knows nothing about three.js or the page.
+//
+//  - Coordinates are metres, x east, z south, in 64-bit numbers. (0, 0) is the plaza on Lobby Avenue, at
+//    the head of a gulf that reaches up from the south coast. The sea is at height 0.
+//  - One land, no islands: the coast is the edge of one simple shape, bent and roughened by noise that is
+//    never steep enough to tear a piece off (test/avenue.test.js floods the map to check).
+//  - Every height is "lowland" (gentle, 8 km and wider) + "relief" (hills, canyons, peaks). Relief fades to
+//    nothing next to highways and airfields, so roads run through valleys and runways are flat.
+'use strict';
+(function(root, make){
+  const G = make();
+  if(typeof module === 'object' && module.exports) module.exports = G; else root.NeoAvenueGen = G;
+})(typeof self !== 'undefined' ? self : this, function(){
+  const G = {}, SEED = 7331;
+  const HALF = G.HALF = 4500000; G.SIZE = HALF * 2; G.SEA = 0;
+  const TOP = G.TOP = 2.2;                                     // the height of Lobby Avenue (and of all the paving round it)
+  const TILE = G.TILE = 64, TN = 32, GRID = G.GRID = TILE / TN;
+  const imul = Math.imul, floor = Math.floor, abs = Math.abs, sqrt = Math.sqrt, min = Math.min, max = Math.max, cos = Math.cos, sin = Math.sin, PI = Math.PI;
+  const clamp = G.clamp = (v, a, b)=> v < a ? a : v > b ? b : v, lerp = G.lerp = (a, b, t)=> a + (b - a) * t;
+  const sm = G.sm = (a, b, v)=>{ let t = (v - a) / (b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };   // (works downhill too: sm(9, 4, v))
+  function hash(ix, iz, s){ let h = (imul(ix, 374761393) + imul(iz, 668265263) + imul(s ^ SEED, 1442695041)) | 0; h = imul(h ^ (h >>> 13), 1274126177); h = imul(h ^ (h >>> 15), 0x2c1b3c6d); return (h ^ (h >>> 16)) >>> 0; }
+  G.hash = hash; G.rand = (a, b, s)=> hash(a, b, s) / 4294967296;
+  G.rng = function(seed){ let a = seed >>> 0; return ()=>{ a = (a + 0x6D2B79F5) | 0; let t = imul(a ^ (a >>> 15), 1 | a); t = (t + imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+  const GX = [], GZ = []; for(let i = 0; i < 16; i++){ GX.push(cos(i * PI / 8)); GZ.push(sin(i * PI / 8)); }
+  // gradient noise, about -1..1, on a grid turned a little so nothing lines up with the map
+  function N(px, pz, wl, s){
+    const x = (px * 0.8 - pz * 0.6) / wl, z = (px * 0.6 + pz * 0.8) / wl, ix = floor(x), iz = floor(z), fx = x - ix, fz = z - iz;
+    const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10), v = fz * fz * fz * (fz * (fz * 6 - 15) + 10), a = hash(ix, iz, s) & 15, b = hash(ix + 1, iz, s) & 15, c = hash(ix, iz + 1, s) & 15, d = hash(ix + 1, iz + 1, s) & 15;
+    const va = GX[a] * fx + GZ[a] * fz, vb = GX[b] * (fx - 1) + GZ[b] * fz, vc = GX[c] * fx + GZ[c] * (fz - 1), vd = GX[d] * (fx - 1) + GZ[d] * (fz - 1);
+    return (va + (vb - va) * u + (vc - va) * v + (va - vb - vc + vd) * u * v) * 1.6;
+  }
+  G.noise = N;
+
+  // ================================================================== the coast
+  // the straight shore of the metropolis: from the airport's headland to past the last place a district can be
+  const C0 = -13000, C1 = 47000, MID = (C0 + C1) / 2, HW = (C1 - C0) / 2, GULF = 500000;
+  G.CITY = { x0: -5400, x1: 45000, z0: -640, z1: 60 };         // the flat, built-up strip (districts can fill all of it)
+  const headland = (x)=> 630 * sm(-5500, -4750, x) * (1 - sm(-640, -190, x));
+  const gulfZ = (x)=>{ const q = max(0, abs(x - MID) - HW) / GULF; return q > 0 ? 4400000 * Math.pow(q, 1.55) : 0; };
+  const shoreZ = G.shoreZ = (x)=> 92 + headland(x) + 9 * sin(x / 530) + 5 * sin(x / 210 + 1) + gulfZ(x);
+  // bays that cut in from the open sea: where they end, which way they open, how long and how wide
+  const BAYS = [[-2900000, -300000, PI, 1500000, 420000], [-1500000, -3250000, -1.9, 1200000, 330000], [3050000, -900000, -0.25, 1500000, 380000], [2050000, 3350000, 1.3, 1200000, 360000], [-3000000, 3150000, 2.5, 1500000, 300000]].map(b=> [b[0], b[1], cos(b[2]), sin(b[2]), b[3], b[4]]);
+  function bays(X, Z){ let d = 1e9; for(const b of BAYS){ const x = X - b[0], z = Z - b[1], t = x * b[2] + z * b[3], l = abs(-x * b[3] + z * b[2]), h = sqrt(b[4] * b[4] + b[5] * b[5]), c = b[4] / h, n = b[5] / h, e = (t * c + l * n < 0 ? sqrt(t * t + l * l) : l * c - t * n) - 14000; if(e < d) d = e; } return d; }
+  const WL = [2600000, 900000, 300000, 100000, 31000, 9400, 2700, 700];
+  // how far inland a spot is, in metres (about; below 0 it's the sea)
+  G.coast = function(x, z, step){
+    const cx = max(0, abs(x - MID) - HW + 4000), cz = max(0, abs(z) - 3000), dc = sqrt(cx * cx + cz * cz); let X = x, Z = z;
+    if(dc > 0){ for(let i = 0; i < 3; i++){ const w = i ? i === 1 ? 800000 : 260000 : 2400000, k = 0.10 * w * sm(0, w * 0.8, dc); if(k > 1){ X += k * N(x, z, w, 21 + i); Z += k * N(x, z, w, 31 + i); } } }
+    const ax = abs(X) / 4330000, az = abs(Z) / 4330000, a2 = ax * ax, b2 = az * az, out = 4330000 * (1 - Math.pow(a2 * a2 * ax + b2 * b2 * az, 0.2)); 
+    const e = 4, sh = shoreZ(X), g0 = gulfZ(X), kn = (shoreZ(X + e) - sh) / e, kf = (gulfZ(X + e) - g0) / e, k = lerp(kn, kf, sm(500, 2500, abs(sh - Z))); let g = (sh - Z) / sqrt(1 + k * k);
+    if(Z < 0 && g0 > 0){ const u = abs(X - MID) - HW; g = lerp(g, sqrt(u * u + Z * Z), sm(0, 60000, -Z)); }
+    let s = min(out, g, bays(X, Z)); if(dc > 0) for(let i = 0; i < 8; i++){ const w = WL[i]; if(step && w < step * 2) break; if(abs(s) > w * 6 && i > 3) break; s += 0.047 * w * sm(0, w * 0.8, dc) * N(X, Z, w, 41 + i); }
+    return s;
+  };
+
+  // ================================================================== airfields: the big one on the headland, and eight outposts
+  // a runs along the main runway (the way you take off), b across it towards the apron
+  G.AIRFIELDS = [
+    { key: 'intl', name: 'Neoblox International', x: -2560, z: 430, hdg: PI, len: 4000, big: true, code: 'NBX' },
+    { key: 'sunspire', name: 'Sunspire Dunes', x: 1420000, z: -260000, hdg: 0.35, len: 3600, code: 'SUN' },
+    { key: 'redrock', name: 'Redrock Mesa', x: 2860000, z: 820000, hdg: -0.5, len: 3600, code: 'RED' },
+    { key: 'frostcrest', name: 'Frostcrest Base', x: 260000, z: -2300000, hdg: 1.9, len: 3400, code: 'FRO' },
+    { key: 'glacier', name: 'Glacier Gate', x: 2150000, z: -2950000, hdg: 2.6, len: 3400, code: 'GLA' },
+    { key: 'emerald', name: 'Emerald Ridge', x: -1650000, z: -760000, hdg: -0.9, len: 3400, code: 'EME' },
+    { key: 'redwood', name: 'Redwood Landing', x: -3050000, z: -2050000, hdg: 0.8, len: 3400, code: 'RWD' },
+    { key: 'golden', name: 'Golden Bay', x: -980000, z: 2350000, hdg: 1.2, len: 3600, code: 'GLD' },
+    { key: 'aurora', name: 'Cape Aurora', x: 3500000, z: 3150000, hdg: -2.2, len: 3600, code: 'AUR' },
+  ];
+  G.AIRFIELDS.forEach((f, i)=>{ f.i = i; f.ux = cos(f.hdg); f.uz = sin(f.hdg); f.vx = -f.uz; f.vz = f.ux; f.a0 = -f.len / 2 - 260; f.a1 = f.len / 2 + 260; f.b0 = f.big ? -100 : -110; f.b1 = f.big ? 440 : 430; });
+  G.toWorld = (f, a, b)=> ({ x: f.x + f.ux * a + f.vx * b, z: f.z + f.uz * a + f.vz * b });
+  G.toLocal = (f, x, z)=>{ const dx = x - f.x, dz = z - f.z; return { a: dx * f.ux + dz * f.uz, b: dx * f.vx + dz * f.vz }; };
+  G.airfield = (k)=> G.AIRFIELDS.find(f=> f.key === k) || null;
+  G.nearestAirfield = function(x, z){ let best = null, bd = Infinity; for(const f of G.AIRFIELDS){ const d = Math.hypot(f.x - x, f.z - z); if(d < bd){ bd = d; best = f; } } return { f: best, d: bd }; };
+
+  // ================================================================== highways: 250 m pieces of long curves between the avenue and every outpost
+  const RD = { x: [], z: [], s: [], r: [] }, STEP = 250, CELL = 8192, cells = new Map(); G.ROUTES = [];
+  G.ROAD_W = 13;                                               // half the paved width
+  const cellKey = (i, k)=> i * 1000003 + k;
+  function spline(P){                                          // through the points, evenly, as [x, z] every STEP metres
+    const out = []; let left = 0; for(let i = 0; i < P.length - 1; i++){ const p0 = P[max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[min(P.length - 1, i + 2)], L = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]), l0 = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || L, l1 = Math.hypot(p3[0] - p2[0], p3[1] - p2[1]) || L, kt = 0.5;
+      const m1 = [0, 1].map(c=> kt * (p2[c] - p0[c]) * 2 * L / (L + l0)), m2 = [0, 1].map(c=> kt * (p3[c] - p1[c]) * 2 * L / (L + l1)), n = max(2, Math.ceil(L / 60)); let px = p1[0], pz = p1[1]; if(!out.length) out.push([px, pz]);
+      for(let q = 1; q <= n; q++){ const t = q / n, a = 2 * t * t * t - 3 * t * t + 1, b = t * t * t - 2 * t * t + t, c = -2 * t * t * t + 3 * t * t, d = t * t * t - t * t, x = a * p1[0] + b * m1[0] + c * p2[0] + d * m2[0], z = a * p1[1] + b * m1[1] + c * p2[1] + d * m2[1]; let l = Math.hypot(x - px, z - pz); while(left + l >= STEP){ const k = (STEP - left) / l; px += (x - px) * k; pz += (z - pz) * k; out.push([px, pz]); l = Math.hypot(x - px, z - pz); left = 0; } left += l; px = x; pz = z; } }
+    const e = P[P.length - 1]; out.push([e[0], e[1]]); return out;
+  }
+  // along the shore, about `off` metres inland
+  function alongCoast(x, z, dir, n, off){ const P = []; for(let i = 0; i < n; i++){ const e = 400, gx = (G.coast(x + e, z, 9000) - G.coast(x - e, z, 9000)) / (2 * e), gz = (G.coast(x, z + e, 9000) - G.coast(x, z - e, 9000)) / (2 * e), l = Math.hypot(gx, gz) || 1; x += -gz / l * 3000 * dir * -1; z += gx / l * 3000 * dir * -1; for(let q = 0; q < 3; q++){ const c = G.coast(x, z, 9000) - off; x -= gx / l * c * 0.8; z -= gz / l * c * 0.8; } P.push([x, z]); } return P; }
+  const gate = (k)=>{ const f = G.airfield(k), p = G.toWorld(f, 0, f.b1 + 60), q = G.toWorld(f, 0, f.b1 + 1200); return { p: [p.x, p.z], q: [q.x, q.z] }; };
+  function route(name, pts, calm){                             // calm: how far it follows the points exactly before the bends start
+    const P = spline(pts), id = G.ROUTES.length, start = RD.x.length; let len = (P.length - 1) * STEP;
+    P.forEach((p, i)=>{ // long, sweeping bends (none near either end)
+      const s = i * STEP, q = min(sm(calm || 9000, (calm || 9000) + 31000, s), sm(9000, 40000, len - s)), a = P[max(0, i - 1)], b = P[min(P.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, o = q * (430 * sin(s / 1700 + id) * (0.6 + 0.4 * sin(s / 23000)) + 1500 * sin(s / 5200 + id * 2.1)); RD.x.push(p[0] - dz / l * o); RD.z.push(p[1] + dx / l * o); RD.s.push(s); RD.r.push(id); });
+    G.ROUTES.push({ id, name, i0: start, i1: RD.x.length - 1, len });
+  }
+  (function network(){
+    const E = alongCoast(50000, G.shoreZ(50000) - 700, -1, 46, 700), W = alongCoast(-13500, G.shoreZ(-13500) - 700, 1, 42, 700), eE = E[E.length - 1], eW = W[W.length - 1], g = {}; G.AIRFIELDS.slice(1).forEach(f=> g[f.key] = gate(f.key));
+    const leg = (a, b)=>{ const n = max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 180000)), P = []; for(let i = 1; i < n; i++){ const t = i / n, w = 26000 * sin(t * PI); P.push([lerp(a[0], b[0], t) + w * N(i * 7.3, a[0] / 1e5, 3, 71), lerp(a[1], b[1], t) + w * N(i * 5.1, b[0] / 1e5, 3, 72)]); } return P; };
+    const link = (name, A, B)=> route(name, [A.p, A.q].concat(leg(A.q, B.q), [B.q, B.p]));
+    route('Avenue East', [[240, 30], [2000, 30], [12000, 30], [30000, 30], [44000, 30], [47000, -10]].concat(E, leg(eE, g.sunspire.q), [g.sunspire.q, g.sunspire.p]), 215000);
+    route('Avenue West', [[-262, 14], [-262, -160], [-285, -330], [-430, -440], [-900, -456], [-2600, -455], [-5200, -455], [-9500, -470], [-12800, G.shoreZ(-12800) - 640]].concat(W, leg(eW, g.golden.q), [g.golden.q, g.golden.p]), 165000);
+    route('Ridgeline', [[-5200, -455], [-7600, -900], [-12000, -5200], [-30000, -30000]].concat(leg([-30000, -30000], g.emerald.q), [g.emerald.q, g.emerald.p]));
+    link('Redwood Run', g.emerald, g.redwood); link('Canyon Highway', g.sunspire, g.redrock); link('Cape Road', g.redrock, g.aurora); link('Snow Line', g.emerald, g.frostcrest); link('Glacier Way', g.frostcrest, g.glacier); link('Sunrise Pass', g.sunspire, g.glacier);
+    RD.x = Float64Array.from(RD.x); RD.z = Float64Array.from(RD.z);
+    for(const r of G.ROUTES) for(let i = r.i0; i < r.i1; i++){ const a = floor((RD.x[i] + RD.x[i + 1]) / 2 / CELL), b = floor((RD.z[i] + RD.z[i + 1]) / 2 / CELL); for(let q = -1; q <= 1; q++) for(let w = -1; w <= 1; w++){ const k = cellKey(a + q, b + w); let c = cells.get(k); if(!c) cells.set(k, c = []); c.push(i); } }
+  })();
+  G.RD = RD; G.roadStep = STEP;
+  const NONE = []; let lastK = NaN, lastC = NONE;
+  const near = (x, z)=>{ const k = cellKey(floor(x / CELL), floor(z / CELL)); if(k !== lastK){ lastK = k; lastC = cells.get(k) || NONE; } return lastC; };
+  G.roadsNear = near;
+  // the nearest highway within about 8 km: [distance, x and z of the middle there, how far along, route, which side (metres), direction x, z] or null
+  const rq = new Float64Array(8);
+  G.road = function(x, z){
+    const L = near(x, z); if(!L.length) return null; let bd = 6.7e7, bi = -1, bt = 0; for(let n = 0; n < L.length; n++){ const i = L[n], ax = RD.x[i], az = RD.z[i], dx = RD.x[i + 1] - ax, dz = RD.z[i + 1] - az, l = dx * dx + dz * dz || 1, t = clamp(((x - ax) * dx + (z - az) * dz) / l, 0, 1), ex = ax + dx * t - x, ez = az + dz * t - z, d = ex * ex + ez * ez; if(d < bd){ bd = d; bi = i; bt = t; } }
+    if(bi < 0) return null; const p = G.roadAt(bi, bt); let ex = x - p[0], ez = z - p[1], al = ex * p[2] + ez * p[3]; if((bt > 0 || !end0(bi)) && (bt < 1 || !end1(bi))){ ex -= p[2] * al; ez -= p[3] * al; p[0] += p[2] * al; p[1] += p[3] * al; }
+    rq[0] = sqrt(ex * ex + ez * ez); rq[1] = p[0]; rq[2] = p[1]; rq[3] = RD.s[bi] + bt * STEP + al; rq[4] = RD.r[bi]; rq[5] = ex * -p[3] + ez * p[2]; rq[6] = p[2]; rq[7] = p[3]; return rq;
+  };
+  const end0 = (i)=> i === 0 || RD.r[i - 1] !== RD.r[i], end1 = (i)=> i + 2 >= RD.x.length || RD.r[i + 2] !== RD.r[i];
+  // the exact middle of the road between points i and i + 1 (a smooth curve): [x, z, direction x, z]
+  const ra = [0, 0, 0, 0];
+  G.roadAt = function(i, t){
+    const a = end0(i) ? i : i - 1, b = i + 1, c = end1(i) ? i + 1 : i + 2, X = RD.x, Z = RD.z, t2 = t * t, t3 = t2 * t, h0 = 2 * t3 - 3 * t2 + 1, h1 = t3 - 2 * t2 + t, h2 = -2 * t3 + 3 * t2, h3 = t3 - t2, k1 = a === i ? 1 : 0.5, k2 = c === b ? 1 : 0.5;
+    const mx = (X[b] - X[a]) * k1, mz = (Z[b] - Z[a]) * k1, nx = (X[c] - X[i]) * k2, nz = (Z[c] - Z[i]) * k2, d0 = 6 * t2 - 6 * t, d1 = 3 * t2 - 4 * t + 1, d2 = -d0, d3 = 3 * t2 - 2 * t, dx = d0 * X[i] + d1 * mx + d2 * X[b] + d3 * nx, dz = d0 * Z[i] + d1 * mz + d2 * Z[b] + d3 * nz, l = sqrt(dx * dx + dz * dz) || 1;
+    ra[0] = h0 * X[i] + h1 * mx + h2 * X[b] + h3 * nx; ra[1] = h0 * Z[i] + h1 * mz + h2 * Z[b] + h3 * nz; ra[2] = dx / l; ra[3] = dz / l; return ra;
+  };
+
+  // ================================================================== climate: how much of each kind of country a spot is
+  G.BIOMES = [
+    { key: 'metro', name: 'Lobby Avenue Metropolis', icon: '🏙️' }, { key: 'desert', name: 'Sunspire Deserts', icon: '🏜️' }, { key: 'alpine', name: 'Frostcrest Alpine', icon: '🏔️' },
+    { key: 'emerald', name: 'Emerald Highlands', icon: '🌲' }, { key: 'golden', name: 'Golden Coastlines', icon: '🏖️' }, { key: 'sea', name: 'Open Ocean', icon: '🌊' },
+  ];
+  // out: [desert, alpine, emerald, golden] adding up to 1 (s: how far inland)
+  G.climate = function(x, z, s, out){
+    const n1 = N(x, z, 820000, 81), n2 = N(x, z, 240000, 82), n3 = N(x, z, 52000, 83) * 0.35 + N(x, z, 11000, 84) * 0.12, w = n1 * 0.6 + n2 * 0.28 + n3 * 0.25;
+    const belt = 1 - abs(z + 2420000 + 420000 * N(x, 0, 2300000, 85)) / 1050000 + w * 0.42, alp = sm(0.16, 0.52, belt) * sm(-2300000, -900000, x + n1 * 300000) * (1 - sm(3000000, 3900000, x)) * sm(60000, 330000, s);
+    const des = sm(-0.10, 0.20, (x - 620000) / 3200000 + w * 0.30 - sm(-900000, -2200000, z) * 0.5) * (1 - alp) * sm(50000, 300000, s), emr = sm(-0.12, 0.16, -(x + 260000) / 2600000 + w * 0.30 - sm(400000, 2400000, z) * 0.45) * (1 - alp) * (1 - des) * sm(60000, 320000, s);
+    out[0] = des; out[1] = alp; out[2] = emr; out[3] = max(0, 1 - des - alp - emr); return out;
+  };
+  const cq = new Float64Array(4);
+  G.metro = (x, z)=> sm(16000, 7000, max(0, abs(x - 12000) - 14000) + max(0, abs(z) - 1500));
+  G.biome = function(x, z){ const s = G.coast(x, z); if(s < 0) return G.BIOMES[5]; if(G.metro(x, z) > 0.4) return G.BIOMES[0]; G.climate(x, z, s, cq); let b = 0; for(let i = 1; i < 4; i++) if(cq[i] > cq[b]) b = i; return G.BIOMES[b + 1]; };
+
+  // ================================================================== the shape of the land
+  const LL = (x, z, s)=>{ // lowland: smooth enough to drive over
+    if(s < 0) return s > -60 ? s * 0.05 : max(-420, -3 - 0.022 * (-s - 60));
+    let h = s < 34 ? s * TOP / 34 : TOP + 0.0042 * min(s - 34, 10000); if(s > 1500){ h += 34 * N(x, z, 9300, 91) * sm(1500, 15000, s); if(s > 5000){ h += 58 * N(x, z, 33000, 92) * sm(5000, 60000, s) + 430 * (1 - Math.exp(-s / 520000)); if(s > 40000) h += 210 * N(x, z, 900000, 93) * sm(40000, 700000, s) + 90 * N(x, z, 190000, 94) * sm(40000, 260000, s); h = max(h, TOP + 12); } } return h;
+  };
+  const C = G.CITY, cityD = (x, z, s)=>{ const dx = max(C.x0 - x, 0, x - C.x1), dz = max(C.z0 - z, 0); return s < 0 ? 1e9 : sqrt(dx * dx + dz * dz); };
+  function low(x, z, s){ let h = LL(x, z, s); if(z > -2600 && z < 900 && x > -8000 && x < 48000){ const d = cityD(x, z, s); if(d < 1600 && s > 34) h = lerp(TOP, h, sm(0, 1600, d)); } return h; }
+  G.lowland = (x, z)=> low(x, z, G.coast(x, z));
+  G.AIRFIELDS.forEach(f=>{ f.y = f.big ? TOP : Math.round(G.lowland(f.x, f.z) * 10) / 10; });
+  // metres outside the flat plate of the nearest airfield (Infinity: none near)
+  const fq = { f: null, d: Infinity };
+  function field(x, z){ fq.f = null; fq.d = Infinity; for(let i = 1; i < 9; i++){ const f = G.AIRFIELDS[i], dx = x - f.x, dz = z - f.z; if(abs(dx) > 16000 || abs(dz) > 16000) continue; const a = dx * f.ux + dz * f.uz, b = dx * f.vx + dz * f.vz, ea = max(f.a0 - a, 0, a - f.a1), eb = max(f.b0 - b, 0, b - f.b1); fq.f = f; fq.d = sqrt(ea * ea + eb * eb); break; } return fq; }
+  G.field = field;
+  // ridges on ridges, 0..1: mountains
+  function ridges(x, z, wl, n, step, s, gain){ let amp = 0.52, w = 1, sum = 0, tot = 0; for(let i = 0; i < n; i++){ if(wl < step * 2.2) break; let r = 1 - abs(N(x, z, wl, s + i)); r *= r; r *= w; w = clamp(r * 1.7, 0, 1); sum += r * amp; tot += amp; amp *= gain || 0.47; wl *= 0.43; } return tot ? sum / 0.98 : 0; }
+  // the height of the land. step: how far apart the samples are (detail finer than that is left out)
+  G.elev = function(x, z, step, info){
+    step = step || 2; const s = G.coast(x, z, step); let h = low(x, z, s); if(info) info[0] = s; if(s <= 0){ if(info) info[1] = 0; return h; }
+    let big = sm(40, 1500, s), small = sm(30, 260, s), ry = null, rb = 0; const r = near(x, z).length ? G.road(x, z) : null, city = cityD(x, z, s), fd = field(x, z);
+    if(r){ big *= sm(170, 7600, r[0]); small *= sm(22, 420, r[0]); if(r[0] < 46){ rb = 1 - sm(17, 46, r[0]); ry = low(r[1], r[2], G.coast(r[1], r[2])); } }
+    if(city < 9000){ big *= sm(260, 2600, city); small *= sm(0, 500, city); } if(fd.f){ big *= sm(700, 11000, fd.d); small *= sm(0, 900, fd.d); }
+    if(big > 0.001 || small > 0.001){
+      G.climate(x, z, s, cq); const des = cq[0], alp = cq[1], emr = cq[2], gold = cq[3]; let b = 0, q = 0;
+      if(alp > 0.004){ const m = ridges(x + 2600 * N(x, z, 21000, 101), z, 46000, 9, step, 110, 0.53); const rg = 0.55 + 0.75 * sm(0.25, 0.95, 1 - abs(N(x, z, 170000, 103))); b += alp * (90 + 5600 * (1 - Math.exp(-1.15 * rg * m * m * (1.35 - 0.35 * m)))); q += alp * 14 * N(x, z, 210, 102); }
+      if(des > 0.004){ // mesas in steps, canyons cut into them, dunes between
+        const p = sm(-0.10, 0.34, 0.55 * N(x, z, 230000, 120) + 0.8 * N(x, z, 41000, 121) + 0.40 * N(x, z, 9100, 122) + 0.13 * N(x, z, 2100, 123)), lv = p * 5, fl = floor(lv), up = (fl + sm(0.70, 0.98, lv - fl)) / 5, can = min(abs(N(x, z, 23000, 124)) * 1.0, abs(N(x, z, 8700, 125)) * 1.7 + 0.03) + 0.018 * N(x, z, 900, 126), cut = 1 - sm(0.012, 0.075, can); const bt = (1 - p) * sm(0.36, 0.44, N(x, z, 5300, 131) + 0.10 * N(x, z, 900, 132)); b += des * (up * 470 + p * 60 - cut * up * 390 + bt * (170 + 130 * N(x, z, 21000, 133)) * (0.82 + 0.18 * sm(0.47, 0.50, N(x, z, 5300, 131) + 0.10 * N(x, z, 900, 132))));
+        const du = (1 - p) * sm(-0.1, 0.3, N(x, z, 60000, 127)); if(du > 0.01 && step < 160){ const v = N(x + 90 * N(x, z, 700, 128), z * 0.32, 330, 129); q += des * du * 30 * (1 - abs(v)) * (1 - abs(v)); } if(step < 40) q += des * 2.6 * N(x, z, 120, 130); }
+      if(emr > 0.004){ const m = ridges(x, z, 19000, 7, step, 140); b += emr * (720 * m * m + 170 * (0.5 + 0.5 * N(x, z, 26000, 141)) * (0.6 + 0.4 * N(x, z, 5200, 142))); q += emr * (16 * N(x, z, 1100, 143) + (step < 100 ? 6.5 * N(x, z, 330, 144) : 0)); }
+      if(gold > 0.004){ const v = N(x, z, 7600, 151); b += gold * (170 * max(0, v) * max(0, v) + 46 * (0.5 + 0.5 * N(x, z, 2900, 152)) * sm(0.0, 0.5, v + 0.3)); q += gold * (step < 100 ? 6 * N(x, z, 640, 153) + 2.4 * N(x, z, 230, 154) : 0); }
+      // the mountains behind the city
+      if(z < 0 && z > -60000 && x > -60000 && x < 110000){ const k = sm(-1200, -7000, z) * sm(-60000, -30000, z) * sm(-60000, -20000, x) * sm(110000, 60000, x); if(k > 0) b += k * (60 + 1250 * Math.pow(ridges(x, z, 9200, 8, step, 160), 1.7)); }
+      if(step < 24) q += 0.9 * N(x, z, 61, 161) + (step < 6 ? 0.22 * N(x, z, 17, 162) : 0); h += b * big + q * small;
+    }
+    h = max(h, s < 34 ? s * TOP / 34 : TOP * 0.8); if(ry !== null) h = lerp(h, ry - 0.3, rb); if(fd.f && fd.d < 900) h = lerp(fd.f.y - 0.3, h, sm(0, 900, fd.d)); if(city === 0 && s > 34) h = TOP - 0.3; if(info) info[1] = rb;
+    return h;
+  };
+  // the height of the highway's surface next to a spot (r from G.road)
+  G.roadY = (r)=> low(r[1], r[2], G.coast(r[1], r[2]));
+
+  // ================================================================== the ground you walk and drive on: a 2 m grid, the same triangles you see up close
+  const tiles = new Map(); G.stats = { made: 0 };
+  G.putTile = function(i, k, H){ if(tiles.size > 900){ let n = 0; for(const q of tiles.keys()){ tiles.delete(q); if(++n > 300) break; } } tiles.set(cellKey(i, k), H); };
+  function tile(i, k){ let H = tiles.get(cellKey(i, k)); if(!H){ G.stats.made++; H = new Float32Array((TN + 1) * (TN + 1)); let n = 0; for(let b = 0; b <= TN; b++) for(let a = 0; a <= TN; a++) H[n++] = G.elev(i * TILE + a * GRID, k * TILE + b * GRID, GRID); G.putTile(i, k, H); } return H; }
+  G.height = function(x, z){
+    const i = floor(x / TILE), k = floor(z / TILE), H = tile(i, k), u = (x - i * TILE) / GRID, v = (z - k * TILE) / GRID, a = min(TN - 1, floor(u)), b = min(TN - 1, floor(v)), fx = u - a, fz = v - b, o = b * (TN + 1) + a, h00 = H[o], h10 = H[o + 1], h01 = H[o + TN + 1], h11 = H[o + TN + 2];
+    return fx + fz < 1 ? h00 + (h10 - h00) * fx + (h01 - h00) * fz : h11 + (h01 - h11) * (1 - fx) + (h10 - h11) * (1 - fz);
+  };
+  // which paved plate a spot is on: the city strip, an airfield, a highway → its height, or null
+  G.plate = function(x, z){
+    if(x > C.x0 && x < C.x1 && z > C.z0 && z < 760){ const s = G.coast(x, z); if(s > 36) return TOP; } const f = field(x, z); if(f.f && f.d === 0) return f.f.y; const r = near(x, z).length ? G.road(x, z) : null; return r && r[0] < G.ROAD_W + 1.5 ? G.roadY(r) : null;
+  };
+
+  // ================================================================== what grows and lies about: one 128 m square at a time
+  // kinds: 0 palm, 1 spruce, 2 redwood, 3 broadleaf, 4 cactus, 5 rock, 6 bush
+  G.KINDS = ['palm', 'spruce', 'redwood', 'broadleaf', 'cactus', 'rock', 'bush']; const DS = G.DECOR = 128, iq = [0, 0], c4 = new Float64Array(4);
+  G.decor = function(i, k, dens){
+    const x0 = i * DS, z0 = k * DS, s0 = G.coast(x0 + 64, z0 + 64), out = []; if(s0 < -90) return out; const r = G.rng(hash(i, k, 301)); G.climate(x0 + 64, z0 + 64, max(0, s0), c4); const [des, alp, emr, gold] = c4, wood = N(x0 + 64, z0 + 64, 1900, 302) + 0.45 * N(x0 + 64, z0 + 64, 520, 303), H0 = G.elev(x0 + 64, z0 + 64, 16);
+    const trees = (alp * 0.9 * sm(2500, 1500, H0) + emr * 1.9) * sm(-0.55, 0.20, wood) + gold * 0.50 * sm(-0.15, 0.55, wood) + des * 0.06, n = Math.round((trees * 130 + 9) * (dens || 1));
+    for(let q = 0; q < n; q++){
+      const x = x0 + r() * DS, z = z0 + r() * DS, p = r(), sc = r(), rot = r() * 6.283; if(x > C.x0 - 30 && x < C.x1 + 30 && z > C.z0 - 24 && z < 900 && G.coast(x, z) > 0) continue; const h = G.elev(x, z, 4, iq); if(h < 1.6 || iq[1] > 0) continue; const f = field(x, z); if(f.f && f.d < 60) continue; const rd = near(x, z).length ? G.road(x, z) : null; if(rd && rd[0] < 26) continue;
+      const e = 3, sl = Math.hypot(G.elev(x + e, z, 4) - h, G.elev(x, z + e, 4) - h) / e; let t = -1, s = 0.75 + sc * 0.6; if(q < 9 * (dens || 1)){ t = sl > 0.35 || p < 0.30 ? 5 : p < 0.62 && des < 0.6 && alp < 0.5 ? 6 : des > 0.5 && p < 0.75 ? 4 : 5; if(t === 5) s = 0.35 + sc * sc * 2.4; }
+      else if(sl > 0.85) continue; else { const u = p * (des + alp + emr + gold); t = u < des ? (p * 97 % 1 < 0.7 ? 4 : 6) : u < des + alp ? 1 : u < des + alp + emr ? (N(x, z, 6200, 304) > 0.05 ? 2 : p * 53 % 1 < 0.55 ? 1 : 3) : (iq[0] < 1500 && p * 31 % 1 < 0.75 ? 0 : p * 71 % 1 < 0.7 ? 3 : 6); if((t === 1 || t === 2) && h > 2350 + 200 * wood) continue; if(t === 0 && h > 60) t = 3; }
+      out.push(x, h, z, s, rot, t);
+    }
+    return out;
+  };
+
+  // ================================================================== the map
+  const PAL = { desert: [206, 160, 104], alpine: [128, 134, 126], emerald: [62, 104, 58], golden: [138, 154, 88], sand: [226, 206, 156], snow: [240, 246, 250], deep: [8, 38, 72], shelf: [36, 132, 150] };
+  G.mapColor = function(x, z, step, out){
+    const s = G.coast(x, z, step); if(s < 0){ const t = sm(0, max(60000, step * 6), -s); for(let c = 0; c < 3; c++) out[c] = lerp(PAL.shelf[c], PAL.deep[c], Math.pow(t, 0.55)); return out; }
+    G.climate(x, z, s, c4); const st = max(step * (step > 4000 ? 2.2 : 1), 24), h = G.elev(x, z, st), hx = G.elev(x + st, z, st), hz = G.elev(x, z + st, st), k = 1.5 / Math.pow(st, 0.86), sh = clamp(1 + ((h - hx) + (h - hz)) * k * 0.55, 0.45, 1.5), sn = (step > 6000 ? 0.62 * sm(-0.25, 0.35, N(x, z, step * 5, 171) + N(x, z, 170000, 103) * 0.4) : sm(1900, 2700, h)) * c4[1], m = G.metro(x, z) * (z > C.z0 && x > C.x0 && x < C.x1 ? 1 : 0);
+    for(let c = 0; c < 3; c++){ let v = PAL.desert[c] * c4[0] + PAL.alpine[c] * c4[1] + PAL.emerald[c] * c4[2] + PAL.golden[c] * c4[3]; v = lerp(v, PAL.snow[c], sn); v = lerp(v, PAL.sand[c], sm(1.1, 0.4, s / max(45, step * 0.7))); v = lerp(v, 150, m * 0.8); out[c] = v * lerp(sh, 1, m); } return out;
+  };
+  return G;
+});

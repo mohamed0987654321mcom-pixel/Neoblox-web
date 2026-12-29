@@ -545,6 +545,7 @@
 <link rel="stylesheet" href="rbx/flagday.css">
 <link rel="stylesheet" href="rbx/ugc.css">
 <link rel="stylesheet" href="rbx/ultimate.css">
+<link rel="stylesheet" href="rbx/lobby-avenue.css">
 <link rel="stylesheet" href="rbx/meteor.css">
 <link rel="stylesheet" href="rbx/connect.css">
 <link rel="stylesheet" href="rbx/admin.css">
@@ -1579,7 +1580,32 @@ function syncProfileToNet(){
 }
 
 function netWorldLabel(){
-  return App.mode==='play' ? ('play:'+(App.currentWorldId||'sky')) : App.mode;
+  return netRoomOpen() || (App.mode==='play' ? ('play:'+(App.currentWorldId||'sky')) : App.mode);
+}
+// Thunder Battle and NeoNitro have a screen of their own on top of everything: while one is open,
+// that's where you are — for "playing now", visits, quests and who sees you in the lobby.
+const NET_ROOMS = [['NeoTB', 'tb'], ['NeoRace', 'race']];
+function netRoomOpen(){ const r = NET_ROOMS.find(([g])=> window[g] && window[g].active && window[g].active()); return r ? r[1] : null; }
+function netAnnounceRoom(){
+  if(!Net.connected) return;
+  const room = netRoomOpen(), p = App.player ? App.player.pos : { x:0, y:1, z:0 };
+  App.lastPresenceSend = 0;
+  netSend({ t:'presence', x:p.x, y:p.y, z:p.z, ry:App.yaw||0, anim:'idle', world: room || (App.mode==='boot' ? 'home' : netWorldLabel()) });
+}
+function wireGameRooms(){
+  NET_ROOMS.forEach(([name, room])=>{
+    const G = window[name]; if(!G || G._roomed || !G.open || !G.close) return; G._roomed = true;
+    const open = G.open, close = G.close;
+    G.open = function(){
+      const was = G.active(); if(!was && window.NeoAvenue) NeoAvenue.leaveFor(room); // the lobby gives back its memory, workers and sound first
+      const r = open.apply(G, arguments); if(!was && G.active()) netAnnounceRoom(); return r;
+    };
+    G.close = function(){
+      const was = G.active(), r = close.apply(G, arguments);
+      if(was && !G.active()){ if(App.mode==='lobby' && !App.scene) goToLobby(); netAnnounceRoom(); } return r;
+    };
+  });
+  netOn('connection', (on)=>{ if(on && netRoomOpen()) setTimeout(netAnnounceRoom, 300); }); // (a dropped connection came back in the middle of a match)
 }
 
 function netHandleMessage(msg){
@@ -1624,7 +1650,7 @@ function netHandleMessage(msg){
     }
     case 'pstate': {
       const p = Net.peers[msg.id];
-      if(p) p.pstate = { dead: !!msg.dead, stats: msg.stats || {} };
+      if(p) p.pstate = { dead: !!msg.dead, stats: msg.stats || {}, veh: msg.veh || null };   // (veh: the plane or car they're in, in the lobby)
       netEmit('pstate', msg.id, !!msg.dead, msg.stats || {});
       break;
     }
@@ -3939,8 +3965,8 @@ function syncRemotePeers(dt){
     if(window.NeoAnimate){ NeoAnimate.unapply(av.rig); if(pa) NeoAnimate.step(pa, dt); }
     // swimming / riding a boat or seaplane in the Ultimate lobby
     const ranim = usingNet && Net.peers[id] && App.lobbyUltimate ? Net.peers[id].anim : null;
-    const rpose = ranim==='swim' ? 'swim' : (ranim==='boat' || ranim==='plane') ? 'sit' : null;
-    if(window.NeoUltimate && App.mode==='lobby') NeoUltimate.remoteVehicle(av, ranim);
+    const rpose = ranim==='swim' ? 'swim' : (ranim==='boat' || ranim==='plane' || av._nv) ? 'sit' : null;
+    if(window.NeoUltimate && App.mode==='lobby') NeoUltimate.remoteVehicle(av, ranim, usingNet ? Net.peers[id] : null);
     animateAvatar(av.rig, App.clockT, { speedFactor: flat > 0.05 ? 0.8 : 0, jumping: av._airT > 0 && !rpose, falling: av._airT > 0 && !!av._fall, emote: av.emote, pose: rpose });
     if(pa) NeoAnimate.apply(av.rig, pa, moving);
   });
@@ -5815,7 +5841,7 @@ function renderWorldsOverlayList(){
 async function refreshCommunityWorldsForLobby(){
   const col = worldsCol(); if(!col) return;
   try{
-    const snap = await col.orderBy('createdAt','desc').limit(12).get();
+    const snap = await col.orderBy('createdAt','desc').limit(App.lobbyUltimate ? 100 : 12).get(); // (every game has a district on Lobby Avenue)
     if(App.mode!=='lobby') return;
     const worlds = snap.docs.map(d=>({ id:d.id, ...d.data() }));
     refreshCommunityPortals(worlds);
@@ -7325,6 +7351,7 @@ function renderBattleMinimap(pos, radius, nextRadius){
 
 document.addEventListener('DOMContentLoaded', async ()=>{
   wireUI();
+  wireGameRooms();
   initIOSInstallPrompt();
   registerServiceWorker();
   await initCaps();
@@ -7338,6 +7365,11 @@ document.addEventListener('DOMContentLoaded', async ()=>{
 <script src="rbx/ugc.js"></script>
 <script src="rbx/ultimate-world.js"></script>
 <script src="rbx/ultimate-fx.js"></script>
+<script src="rbx/lobby-avenue-gen.js"></script>
+<script src="rbx/lobby-avenue-fx.js"></script>
+<script src="rbx/lobby-avenue.js"></script>
+<script src="rbx/lobby-planes.js"></script>
+<script src="rbx/lobby-cars.js"></script>
 <script src="rbx/ultimate.js"></script>
 <script src="rbx/meteor.js"></script>
 <script src="rbx/vr.js"></script>

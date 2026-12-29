@@ -63,9 +63,14 @@ async function ugcUpload(token, fields, glb, png){
 }
 
 (async ()=>{
-  const srv = spawn(process.execPath, ['server.js'], { cwd: TMP, env: Object.assign({}, process.env, { PORT: String(PORT), ADMIN_PASSWORD: 'test-admin-secret-42', UNLIMITED_TOKENS: 'RichKid1, someoneelse' }), stdio: 'ignore' });
-  try{
+  const startServer = async ()=>{
+    const child = spawn(process.execPath, ['server.js'], { cwd: TMP, env: Object.assign({}, process.env, { PORT: String(PORT), ADMIN_PASSWORD: 'test-admin-secret-42', UNLIMITED_TOKENS: 'RichKid1, someoneelse' }), stdio: 'ignore' });
     for(let i=0;i<60;i++){ try{ if((await fetch(BASE + '/healthz')).ok) break; }catch(e){} await wait(100); }
+    return child;
+  };
+  const stopServer = (child, sig)=> new Promise(done=>{ child.once('exit', (code)=> done(code)); child.kill(sig); });
+  let srv = await startServer();
+  try{
 
     const reg = await api('POST', '/api/auth/register', { username:'shopper1', password:'secret123' });
     const token = reg.data.token;
@@ -242,6 +247,60 @@ async function ugcUpload(token, fields, glb, png){
       assert.equal(m.stats.badkey, 5);           // sanitized key
       assert.equal(m.stats.Long.length, 16);     // trimmed value
       a.ws.close(); b.ws.close();
+    });
+    await check('Lobby Avenue: planes and cars reach everyone in the lobby, each held to its own limits', async ()=>{
+      const a = await wsClient(), b = await wsClient(), far = await wsClient();
+      a.send({ t:'hello', name:'Pilot' }); b.send({ t:'hello', name:'Watcher' }); far.send({ t:'hello', name:'Elsewhere' });
+      a.send({ t:'presence', x:0,y:1,z:0, ry:0, world:'lobby' }); b.send({ t:'presence', x:0,y:1,z:0, ry:0, world:'lobby' }); far.send({ t:'presence', x:0,y:1,z:0, ry:0, world:'play:sky' });
+      await wait(200);
+      const drive = async (veh)=>{ b.inbox.length = 0; a.send({ t:'pstate', veh }); await wait(90); const m = b.inbox.filter(x => x.t==='pstate').pop(); return m === undefined ? undefined : m.veh; };
+      const base = (o)=> Object.assign({ k:'plane', id:'m30', x:1234567.891, y:42000, z:-2345678.912, rx:0.1, ry:1, rz:-0.2, spd:0, mach:0, ab:0, smk:0, lt:0 }, o);
+      // the HyperNova really may do Mach 30, a couple of thousand km from Lobby Avenue
+      let v = await drive(base({ mach:30, spd:30 * 340.3, ab:1, smk:true, lt:1 }));
+      assert.deepEqual(v, { k:'plane', id:'m30', x:1234567.89, y:42000, z:-2345678.91, rx:0.1, ry:1, rz:-0.2, spd:10209, mach:30, ab:1, smk:1, lt:1 });
+      v = await drive(base({ mach:99, spd:1e9 })); assert.equal(v.mach, 30.5); assert.equal(v.spd, Math.round(30.5 * 340.3 * 100) / 100);
+      // the others can't, whatever they say
+      for(const [id, top] of [['p1', 0.35], ['nb200', 0.95], ['x9', 2], ['m2', 2.6]]){ v = await drive(base({ id, mach:30, spd:10209 })); assert.equal(v.mach, top, id); assert.ok(Math.abs(v.spd - top * 340.3) < 0.02, id); }
+      for(const [id, top] of [['gt', 115], ['spyder', 75], ['suv', 65]]){ v = await drive(base({ k:'car', id, y:7, mach:30, spd:10209 })); assert.equal(v.spd, top, id); assert.equal(v.mach, 0, id); }
+      // the edge of the world, up and down
+      v = await drive(base({ x:9e9, y:9e9, z:-9e9, ry:100 })); assert.deepEqual([v.x, v.y, v.z], [4600000, 65000, -4600000]); assert.ok(Math.abs(v.ry) <= Math.PI + 1e-3);
+      v = await drive(base({ y:-9e9 })); assert.equal(v.y, -50);
+      // made-up vehicles are dropped without a word
+      for(const bad of [base({ id:'ufo' }), base({ id:'constructor' }), base({ id:'gt' }), base({ k:'car' }), base({ k:'boat' }), base({ x:'12' }), base({ y:null }), base({ rx:'NaN' }), 'm30', 7, [], {}]) assert.equal(await drive(bad), undefined, JSON.stringify(bad));
+      // nothing extra gets through with a good one
+      v = await drive(base({ name:'<img>', owner:{ admin:true } })); assert.deepEqual(Object.keys(v).sort(), ['ab','id','k','lt','mach','rx','ry','rz','smk','spd','x','y','z']);
+      // knocked-out state and stats still travel beside it
+      b.inbox.length = 0; a.send({ t:'pstate', dead:false, stats:{ Stage:2 } }); await wait(100);
+      let m = b.inbox.find(x => x.t==='pstate'); assert.equal(m.stats.Stage, 2); assert.equal(m.veh.id, 'm30');
+      // someone who arrives later sees the plane that's already up there; other games hear nothing
+      const late = await wsClient(); late.send({ t:'hello', name:'Late' }); late.send({ t:'presence', x:0,y:1,z:0, ry:0, world:'lobby' }); await wait(200);
+      assert.ok(late.inbox.some(x => x.t==='pstate' && x.veh && x.veh.id==='m30'));
+      assert.ok(!far.inbox.some(x => x.t==='pstate'));
+      // 20 a second is plenty
+      await wait(1600); b.inbox.length = 0; for(let i = 0; i < 200; i++) a.send({ t:'pstate', veh: base({ x:i }) }); await wait(250);
+      const n = b.inbox.filter(x => x.t==='pstate').length; assert.ok(n >= 25 && n <= 45, 'flood: ' + n + ' got through');
+      // getting out
+      await wait(300); assert.equal(await drive(null), null); assert.equal(await drive(null), undefined);
+      // and there's nothing to fly outside the lobby
+      assert.ok(await drive(base({}))); a.send({ t:'presence', x:0,y:1,z:0, ry:0, world:'play:sky' }); await wait(150);
+      const j = far.inbox.filter(x => x.t==='player_join_world' && x.name==='Pilot').pop(); assert.ok(j && !(j.pstate && j.pstate.veh));
+      far.inbox.length = 0; a.send({ t:'pstate', veh: base({}) }); await wait(150); assert.ok(!far.inbox.some(x => x.t==='pstate'));
+      [a, b, far, late].forEach(c => c.ws.close()); await wait(100);
+    });
+    await check('every game is in the catalogue: NeoNitro too, with its players and votes', async ()=>{
+      const list = (await api('GET', '/api/games')).data;
+      assert.deepEqual(list.slice(0, 4).map(g => g.key), ['lobby', 'sky', 'battle', 'race']);
+      const u = await api('POST', '/api/auth/register', { username:'racer1', password:'secret123' });
+      assert.equal((await api('POST', '/api/games/race/vote', { v:1 }, u.data.token)).data.up, 1);
+      const get = async (k)=> (await api('GET', '/api/games')).data.find(g => g.key===k), r0 = await get('race'), t0 = await get('battle');
+      const a = await wsClient(); a.send({ t:'hello', name:'x', session:u.data.token });
+      a.send({ t:'presence', x:0,y:1,z:0, ry:0, world:'race' }); await wait(150);
+      let r = await get('race'); assert.equal(r.playing, r0.playing + 1); assert.equal(r.visits, r0.visits + 1);
+      // Thunder Battle announces itself as "tb": it counts there, and for the quest
+      a.send({ t:'presence', x:0,y:1,z:0, ry:0, world:'tb' }); await wait(150);
+      r = await get('battle'); assert.equal(r.playing, t0.playing + 1); assert.equal(r.visits, t0.visits + 1); assert.equal((await get('race')).playing, r0.playing);
+      const me = (await api('GET', '/api/me', null, u.data.token)).data.user; assert.ok(me.quests.find(q => q.id==='thunder_rookie').canClaim);
+      a.ws.close(); await wait(100);
     });
     await check('script animations reach others in the same game, checked and capped', async ()=>{
       const a = await wsClient(), b = await wsClient(), far = await wsClient();
@@ -735,6 +794,43 @@ async function ugcUpload(token, fields, glb, png){
     await check('ICE servers for calls', async ()=>{
       const r = await api('GET', '/api/ice');
       assert.ok(r.data.iceServers[0].urls.some(u => u.startsWith('stun:')));
+    });
+    await check('saving is all or nothing: the old file or the new one, never half', async ()=>{
+      const { writeJsonAtomic, readJson, sweepTemp } = require(path.join(TMP, 'store.js')), dir = path.join(TMP, 'store-test'), f = path.join(dir, 'deep', 'a.json');
+      writeJsonAtomic(f, { n:1 }); assert.deepEqual(readJson(f, null), { n:1 });                 // (makes its folder)
+      writeJsonAtomic(f, { n:2, big:'x'.repeat(300000) }); assert.equal(readJson(f, null).n, 2);
+      const loop = {}; loop.me = loop; assert.throws(()=> writeJsonAtomic(f, loop)); assert.throws(()=> writeJsonAtomic(f, undefined)); assert.equal(readJson(f, null).n, 2);
+      // the disk refuses the swap: the old one stays, and nothing is left lying around
+      const real = fs.renameSync; fs.renameSync = ()=>{ throw new Error('disk says no'); };
+      try{ assert.throws(()=> writeJsonAtomic(f, { n:3 }), /disk says no/); }finally{ fs.renameSync = real; }
+      assert.equal(readJson(f, null).n, 2); assert.deepEqual(fs.readdirSync(path.dirname(f)), ['a.json']);
+      // whoever reads while it's being saved over and over always gets a whole one
+      const w = spawn(process.execPath, ['-e', 'const { writeJsonAtomic } = require(process.argv[1]); for(let i = 0; i < 150; i++) writeJsonAtomic(process.argv[2], { n:i, big:String(i).repeat(40000) });', path.join(TMP, 'store.js'), f], { stdio:'ignore' });
+      let done = false, reads = 0; w.once('exit', ()=> done = true); while(!done){ const d = JSON.parse(fs.readFileSync(f, 'utf8')); assert.ok(typeof d.n === 'number' && d.big.length); reads++; await wait(1); } assert.ok(reads > 5, 'reads: ' + reads);
+      // one that got damaged some other way is kept aside, not saved over
+      const err = console.error; console.error = ()=>{}; fs.writeFileSync(f, '{"n":'); try{ assert.deepEqual(readJson(f, { fresh:true }), { fresh:true }); }finally{ console.error = err; }
+      const kept = fs.readdirSync(path.dirname(f)).find(x => x.startsWith('a.json.broken-')); assert.equal(fs.readFileSync(path.join(path.dirname(f), kept), 'utf8'), '{"n":');
+      fs.writeFileSync(path.join(path.dirname(f), 'a.json.tmp.123.0a1b2c3d'), 'half'); sweepTemp(path.dirname(f)); assert.ok(!fs.readdirSync(path.dirname(f)).some(x => x.includes('.tmp.')));
+    });
+    await check('a restart (like a new deploy) keeps you logged in; logging out still ends it', async ()=>{
+      const p = { username:'stayer1', password:'secret123' }, one = (await api('POST', '/api/auth/register', p)).data.token, two = (await api('POST', '/api/auth/login', p)).data.token;
+      const out = await api('POST', '/api/auth/logout', null, two); assert.equal(out.status, 200);
+      const file = path.join(TMP, 'data', 'sessions.json');
+      assert.equal(await stopServer(srv, 'SIGTERM'), 0);
+      const text = fs.readFileSync(file, 'utf8'), d = JSON.parse(text); assert.equal(d.v, 1); assert.ok(d.sessions.length > 3);
+      assert.ok(!text.includes(one) && !text.includes(token));                                     // the file alone can't log anyone in
+      if(process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o077, 0);            // and only the server can read it
+      // one nobody used for a month is over
+      const old = d.sessions.find(x => x.k === require('crypto').createHash('sha256').update(token).digest('hex')); assert.ok(old); old.seen = Date.now() - 31 * 86400000; fs.writeFileSync(file, JSON.stringify(d));
+      srv = await startServer();
+      const me = await api('GET', '/api/me', null, one); assert.equal(me.status, 200); assert.equal(me.data.user.username, 'stayer1');
+      assert.equal((await api('GET', '/api/me', null, two)).status, 401); assert.equal((await api('GET', '/api/me', null, token)).status, 401);
+      // even when it's pulled out without a warning, a second later
+      const three = (await api('POST', '/api/auth/login', p)).data.token; await wait(1400); await stopServer(srv, 'SIGKILL'); srv = await startServer();
+      assert.equal((await api('GET', '/api/me', null, three)).status, 200); assert.equal((await api('GET', '/api/me', null, one)).status, 200);
+      const c = await wsClient(); c.send({ t:'hello', name:'x', session:three }); c.send({ t:'presence', x:0,y:1,z:0, ry:0, world:'lobby' }); await wait(200);
+      assert.ok((await api('GET', '/api/games')).data.find(g => g.key==='race').visits >= 1);        // (game stats came through as well)
+      c.ws.close();
     });
     console.log('\nALL ' + passed + ' NEOBLOX SERVER CHECKS PASSED');
   }catch(err){

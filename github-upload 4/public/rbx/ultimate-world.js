@@ -877,6 +877,7 @@
 
   // ------------------------------------------------------------------ the whole place
   let st = null;
+  W.mats = mats;   // (the boats' paint, for the lobby on the continent: rbx/lobby-avenue.js)
   W.build = function(scene, camera, renderer){
     W.islands = []; W.platforms = [];
     mats();

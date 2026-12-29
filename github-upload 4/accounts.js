@@ -14,16 +14,17 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { writeJsonAtomic, readJson, sweepTemp } = require('./store');
 
 const DATA_DIR = path.join(__dirname, 'data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
+const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
 const AVATARS_DIR = path.join(DATA_DIR, 'avatars');
 
 fs.mkdirSync(AVATARS_DIR, { recursive: true });
+sweepTemp(DATA_DIR);
 
-function loadUsers(){
-  try{ return JSON.parse(fs.readFileSync(USERS_FILE, 'utf8')); }catch(e){ return []; }
-}
+function loadUsers(){ const list = readJson(USERS_FILE, []); return Array.isArray(list) ? list : []; }
 let dirty = false;
 let users = loadUsers();
 // Fields left over from an old, since-removed cross-game account link (storm* ids/names/coin
@@ -39,8 +40,7 @@ function markDirty(){ dirty = true; }
 function saveNow(){
   if(!dirty) return;
   try{
-    fs.mkdirSync(DATA_DIR, { recursive:true });
-    fs.writeFileSync(USERS_FILE, JSON.stringify(users));
+    writeJsonAtomic(USERS_FILE, users);
     dirty = false;
   }catch(e){ console.error('failed to save users.json', e); }
 }
@@ -49,8 +49,8 @@ function saveNow(){
 // instead, plus immediately after anything a player is actively waiting on (register/login/
 // claim/avatar upload all call saveNow() directly too).
 setInterval(saveNow, 15000);
-process.on('SIGTERM', () => { saveNow(); process.exit(0); });
-process.on('SIGINT', () => { saveNow(); process.exit(0); });
+process.on('SIGTERM', () => { saveNow(); saveSessions(); process.exit(0); });
+process.on('SIGINT', () => { saveNow(); saveSessions(); process.exit(0); });
 
 const byId = new Map();
 const byUsernameLower = new Map();
@@ -83,7 +83,7 @@ function todayKey(){ return new Date().toISOString().slice(0,10); }
 const QUESTS = [
   { id:'welcome',        title:'Welcome Gift',       desc:'Thanks for joining Neoblox!',    reward:50, repeat:'once',  goal:1,   stat:()=>1 },
   { id:'sky_rusher',     title:'Obby Time',          desc:'Play Sky Rush',                  reward:20, repeat:'once',  goal:1,   stat:s=>(s.worldsVisited||[]).includes('play:sky') ? 1 : 0 },
-  { id:'thunder_rookie', title:'Into the Storm',     desc:'Play Thunder Battle',            reward:20, repeat:'once',  goal:1,   stat:s=>(s.worldsVisited||[]).includes('battle') ? 1 : 0 },
+  { id:'thunder_rookie', title:'Into the Storm',     desc:'Play Thunder Battle',            reward:20, repeat:'once',  goal:1,   stat:s=>(s.worldsVisited||[]).some(w=> w === 'battle' || w === 'tb') ? 1 : 0 },
   { id:'world_builder',  title:'World Builder',      desc:'Publish a world from NeoStudio', reward:60, repeat:'once',  goal:1,   stat:s=>s.worldsPublished||0 },
   { id:'first_steps',    title:'First Steps',        desc:'Send your first chat message',  reward:20, repeat:'once',  goal:1,   stat:s=>s.chatCount||0 },
   { id:'chatterbox',     title:'Chatterbox',         desc:'Send 25 chat messages',          reward:50, repeat:'once',  goal:25,  stat:s=>s.chatCount||0 },
@@ -280,6 +280,7 @@ function banUser(u, by, reason, days){
   const d = Number(days);
   u.ban = { by: String(by || '').slice(0, 24), reason: String(reason || '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 200), at: Date.now(), until: d > 0 ? Date.now() + Math.min(d, 3650) * 86400000 : null };
   for(const [t, ss] of sessions) if(ss.uid === u.id) sessions.delete(t);
+  touchSessions();
   markDirty(); saveNow();
   return { ok: true, ban: banPublic(u.ban) };
 }
@@ -293,35 +294,56 @@ function listBans(){ return users.filter(u => banOf(u)).map(u => Object.assign({
 function getUser(id){ return byId.get(id) || null; }
 function findUser(username){ return byUsernameLower.get(String(username||'').trim().toLowerCase()) || null; }
 
-// ---- sessions: simple bearer tokens, kept in memory only. A redeploy without a bound
-// persistent session store logs everyone out (they just log back in) — a deliberate
-// simplicity tradeoff, not an oversight; token balances/avatars/quest progress themselves are
-// always durable on disk regardless. ----
+// ---- sessions: bearer tokens. They're saved to ./data/sessions.json, so a redeploy doesn't log
+// everyone out (as long as ./data is on a volume, like the rest). Only a SHA-256 of each token is
+// kept, in memory and on disk: someone who got hold of the file still couldn't log in with it. ----
 // A session ends after 30 days without being used; each account keeps at most 15 at once (the
 // oldest go first), and logging out ends one straight away.
-const sessions = new Map(); // token -> { uid, at, seen }
 const SESSION_IDLE_MS = 30 * 86400000, SESSIONS_PER_USER = 15;
+const sessionKey = (token) => crypto.createHash('sha256').update(token).digest('hex');
+const sessions = new Map(); // sha256(token) -> { uid, at, seen }
+let sessionsDirty = false, sessionTimer = null;
+function loadSessions(){
+  const d = readJson(SESSIONS_FILE, null), list = d && Array.isArray(d.sessions) ? d.sessions : [], now = Date.now();
+  for(const s of list){
+    if(!s || typeof s.k !== 'string' || !/^[0-9a-f]{64}$/.test(s.k) || !byId.has(s.uid)) continue;
+    const seen = Number(s.seen), at = Number(s.at);
+    if(!(seen > 0) || now - seen > SESSION_IDLE_MS){ sessionsDirty = true; continue; }
+    sessions.set(s.k, { uid: s.uid, at: at > 0 ? at : seen, seen: Math.min(seen, now) });
+  }
+}
+function saveSessions(){
+  clearTimeout(sessionTimer); sessionTimer = null;
+  if(!sessionsDirty) return;
+  try{ writeJsonAtomic(SESSIONS_FILE, { v: 1, sessions: [...sessions].map(([k, s]) => ({ k, uid: s.uid, at: s.at, seen: s.seen })) }, { mode: 0o600 }); sessionsDirty = false; }
+  catch(e){ console.error('failed to save sessions.json', e); }
+}
+// (a burst of logins is one save, a second later)
+function touchSessions(){ sessionsDirty = true; if(!sessionTimer){ sessionTimer = setTimeout(saveSessions, 1000); sessionTimer.unref(); } }
+loadSessions();
 function createSession(userId){
   const token = crypto.randomBytes(32).toString('hex');
   const now = Date.now();
-  sessions.set(token, { uid: userId, at: now, seen: now });
+  sessions.set(sessionKey(token), { uid: userId, at: now, seen: now });
   const mine = [...sessions].filter(([, ss]) => ss.uid === userId).sort((a, b) => a[1].seen - b[1].seen);
   while(mine.length > SESSIONS_PER_USER) sessions.delete(mine.shift()[0]);
+  touchSessions();
   return token;
 }
 function userForToken(token){
-  if(typeof token !== 'string' || token.length > 128) return null;
-  const ss = sessions.get(token);
+  if(typeof token !== 'string' || !token || token.length > 128) return null;
+  const k = sessionKey(token), ss = sessions.get(k);
   if(!ss) return null;
   const now = Date.now();
-  if(now - ss.seen > SESSION_IDLE_MS){ sessions.delete(token); return null; }
+  if(now - ss.seen > SESSION_IDLE_MS){ sessions.delete(k); touchSessions(); return null; }
+  if(now - (ss.noted || ss.at) > 3600000){ ss.noted = now; touchSessions(); }   // (when it was last used matters by the day, not the second)
   ss.seen = now;
   const u = byId.get(ss.uid) || null;
-  if(u && banOf(u)){ sessions.delete(token); return null; }   // (banned: that session is over)
+  if(u && banOf(u)){ sessions.delete(k); touchSessions(); return null; }   // (banned: that session is over)
   return u;
 }
-function destroySession(token){ return sessions.delete(String(token || '')); }
-setInterval(()=>{ const now = Date.now(); for(const [t, ss] of sessions) if(now - ss.seen > SESSION_IDLE_MS) sessions.delete(t); }, 3600 * 1000).unref();
+function destroySession(token){ const gone = sessions.delete(sessionKey(String(token || ''))); if(gone) touchSessions(); return gone; }
+setInterval(()=>{ const now = Date.now(); for(const [t, ss] of sessions) if(now - ss.seen > SESSION_IDLE_MS){ sessions.delete(t); sessionsDirty = true; } saveSessions(); }, 3600 * 1000).unref();
 
 function noteLogin(u){
   if(!u) return;

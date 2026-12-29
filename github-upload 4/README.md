@@ -260,7 +260,43 @@
   server remembers; people who join later get it straight away). `/event skip` jumps straight
   to it, `/event reset` brings back the old lobby, `/event preview` shows it only on your own
   device, `/event` says when it is.
-- **Lobby Avenue Ultimate** — a golden-hour sky and a real ocean (rolling waves, sky
+- **Lobby Avenue, on a continent** — the Ultimate lobby is a city street on **one unbroken land,
+  9,000 × 9,000 km** (67 million km²: bigger than Asia, and not an island in sight). Nothing of it
+  is stored: every metre is worked out from its coordinates, streamed in round you by a background
+  worker, and drawn round a floating origin, so it's as steady 4,000 km out as at the plaza.
+  - **The avenue grows by itself** — every game, ours and everything people publish, gets a
+    district: a plaza with its gate, name, creator and picture, new towers, palms, benches and
+    lamps. Publish a world and the street is one block longer. Walk into a gate to play.
+  - **Five kinds of country** — Lobby Avenue Metropolis, the Sunspire Deserts (dunes, canyons), Frostcrest
+    Alpine (peaks of about 5,000 m), the Emerald Highlands (redwoods) and the Golden Coastlines —
+    joined by 19,000 km of real highways, with **Neoblox International** next to the plaza and eight
+    outpost airfields.
+  - **The map** — **M** (🗺️ on a phone): the whole land, airfields, districts, everyone who's
+    online and what they're flying; tap a spot for a waypoint, an airfield or a district to
+    fast-travel, and **Fast Return to Lobby Avenue** from anywhere.
+  - **The look** (`lobby-avenue-fx.js`) — an HDR picture with ACES colour and bloom, a sky worked
+    out from how air scatters light (it turns black and starry as you climb), clouds you fly
+    through, reflections of that sky, an ocean with Fresnel, foam and shallows, a city that lights
+    up at night, and **weather**: Clear Sun, Golden Hour, Coastal Fog, Rainstorm (wet streets, puddles, lightning with the
+    thunder after it) and Night — *Live* is the same for everyone, or pick your own (☀️).
+    **✨ Ultra / High / Low** switches how much of it your device draws (remembered; phones start on Low, and the
+    resolution adapts to keep it smooth). Browsers without WebGL2 get the islands below.
+  - **Five planes** — walk up to one at any airfield and press **E**: NeoCruiser P-1 (a prop, 280 km/h),
+    SkyLiner NB-200 (an airliner, Mach 0.85), AeroPulse X-9 (aerobatics and coloured smoke, Mach 1.8),
+    ApexDart M-2 (Mach 2.4) and **HyperNova M-30**, which climbs past 20 km and does **Mach 30** at the edge of
+    space — watch the hull temperature. **W/S** throttle · **arrows or mouse** steer · **A/D** yaw · **Shift** burner ·
+    **B** brake (the M-30's retro-airbrake: Mach 30 to landing speed in about four seconds) · **V** Auto-Vector (flies to
+    your waypoint and lands) · **C** camera · **G** smoke · **L** lights · **E** exit. Phones: stick, THR
+    slider and buttons. AI planes come and go at the airport (not on Low).
+  - **Three cars** — the 🚗 button or a car pad: VoltApex GT, SolCoast Spyder and TerraRidge 4×4 (goes anywhere).
+    **WASD** drive · **Space** handbrake drift · **Shift** nitro · **C** camera · **L** lights · **H** horn ·
+    **R** back on the road · **E** exit.
+  - **Everyone sees everyone** — planes and cars go to all players in the lobby about 12 times a second and move
+    smoothly between; the server (`vehicles.js`) holds each one to its own top speed and to the
+    continent, and drops made-up ones.
+  - The marina's boats, swimming, seagulls, dolphins, chat, voice, parties and the Storm are all still
+    there. Leaving the lobby hands everything back: the worker, the sound, the graphics memory.
+- **Lobby Avenue Ultimate's islands** (older browsers) — a golden-hour sky and a real ocean (rolling waves, sky
   reflections, sun glints, turquoise lagoons and surf at every beach). Avenue Island is the hub
   (plaza, NEOBLOX sign, Locker, NeoStudio, a boat pier and a seaplane pier) and **every game has
   its own island** with a glowing portal, its name, a picture of the game and a dock. A new UI:
@@ -669,7 +705,7 @@ everything a player sends is checked, size-capped and rate-limited (`security.js
   containing the username; reserved names (admin, neoblox, staff…) can't be registered. 8 wrong
   passwords lock an account for 15 minutes (from anywhere); 100 login tries per 10 minutes and 20
   new accounts per hour per address. Logins take the same time whether or not the username
-  exists. Sessions are 256-bit random tokens, end after 30 days unused (15 per account at most),
+  exists. Sessions are 256-bit random tokens (only a SHA-256 of each is kept), end after 30 days unused (15 per account at most),
   and logging out ends them on the server too.
 - **Admin:** the admin password is never stored on the device; 8 wrong guesses from one address
   lock it for an hour (over the WebSocket and HTTP alike). Admin accounts (`ADMIN_USERS`) need no
@@ -739,7 +775,9 @@ uploaded avatars (`avatars/`), uploaded pictures (`images/` + `images.json`), pl
 saves (`saves/`), paid items with who owns what (`market.json`), UGC items (`ugc.json` +
 `ugc/`), NeoConnect chats between accounts and who blocked whom (`neoconnect.json`), the
 Storm event (`lobby_event.json`), Thunder Battle's Ultimate Royale event (`tb_event.json`) and game stats — visits and
-thumbs up/down (`gamestats.json`). Put `data/`
+thumbs up/down (`gamestats.json`), and who's logged in (`sessions.json`: only a fingerprint of each
+login, never the login itself), so a redeploy doesn't log everyone out. Files are saved all-or-nothing
+(`store.js`): a crash in the middle of a save leaves the old one. Put `data/`
 on a persistent volume (a Railway Volume) or it resets on every redeploy.
 
 ## Files
@@ -758,7 +796,9 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
   avatar upload window with the joint setup (`ugc.js/css`), Lobby Avenue Ultimate — the world
   (`ultimate-world.js`), its camera effects, seagulls, dolphins and ocean sounds
   (`ultimate-fx.js`) and the Storm event, boats, flights, directions and its UI
-  (`ultimate.js/css`), the Meteor Drop into games (`meteor.js/css`), NeoConnect chats and
+  (`ultimate.js/css`), the continent under it — the land itself (`lobby-avenue-gen.js`), the worker that
+  builds it (`lobby-avenue-worker.js`), its graphics (`lobby-avenue-fx.js`), the city, airports, map and
+  travel (`lobby-avenue.js/css`), the planes (`lobby-planes.js`) and the cars (`lobby-cars.js`) — the Meteor Drop into games (`meteor.js/css`), NeoConnect chats and
   calls (`connect.js/css`), NeoNitro — the game (`race.js/css`) and its circuit, city and
   picture effects (`race-world.js`) — Thunder Battle: the game (`tb.js/css`; online matches are
   run by `tbmatch.js` on the server), the island
@@ -782,7 +822,10 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
   for people who are offline), read receipts, typing, blocking, and calls — ringing every tab
   the other person has open, relaying the WebRTC offer/answer/ICE only between the two people
   in the call, and logging calls into the chat.
-- `test/api.test.js` — server checks (`npm test`).
+- `store.js` — saving JSON files all-or-nothing. `vehicles.js` — Lobby Avenue's planes and cars, as the
+  server checks them.
+- `test/` — `npm test`: the server (`api.test.js`), the continent (`avenue.test.js`: one land, dry
+  and gentle roads, level runways) and the Battlegrounds war (`war.test.js`).
 
 ## Credits
 

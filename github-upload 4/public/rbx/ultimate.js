@@ -26,6 +26,10 @@
   const sm = (a, b, x)=>{ const t = clamp((x - a) / (b - a), 0, 1); return t*t*(3 - 2*t); };
   const angDiff = (a, b)=> Math.atan2(Math.sin(a - b), Math.cos(a - b));
   const touch = ()=> typeof isTouchDevice === 'function' && isTouchDevice();
+  // the lobby on the continent (rbx/lobby-avenue.js): districts along one avenue instead of islands
+  const AV = ()=> window.NeoAvenue && NeoAvenue.on && NeoAvenue.on() ? NeoAvenue : null;
+  const far = (m)=> m < 5000 ? Math.round(m) + ' m' : Math.round(m / 1000).toLocaleString('en-US') + ' km';
+  const hubName = ()=> AV() ? 'Avenue Plaza' : 'Avenue Island', placeWord = ()=> AV() ? ' District' : ' Island';
 
   // ------------------------------------------------------------------ the event's clock
   const EV = { ZAP: 24.5, SWAP: 25.2, END: 36 }; // seconds after the storm starts
@@ -123,10 +127,11 @@
     const p = App.player;
     if(App.lobbyUltimate){
       enterUi();
-      if(p){ p.pos.set(0, W.TOP, 7); p.rig.group.position.copy(p.pos); }
+      const at = AV() && AV().arrive();
+      if(p){ if(at){ p.pos.set(at.x, at.y, at.z); App.yaw = at.yaw; App.pitch = at.pitch; } else p.pos.set(0, W.TOP, 7); p.rig.group.position.copy(p.pos); }
       const inShow = ev.phase === 'scheduled' && evT() >= EV.SWAP && evT() < EV.END;
       if(!inShow && !preview){
-        try{ if(!localStorage.getItem('nb_ult_seen')){ localStorage.setItem('nb_ult_seen', '1'); setTimeout(()=> toast('⚡ The Storm turned the lobby into Lobby Avenue Ultimate! Every game has its own island 🏝️'), 900); } }catch(e){}
+        try{ if(!localStorage.getItem('nb_ult_seen')){ localStorage.setItem('nb_ult_seen', '1'); setTimeout(()=> toast(AV() ? '🌍 Welcome to Lobby Avenue! Every game has a district. E: planes and cars · M: the whole continent' : '⚡ The Storm turned the lobby into Lobby Avenue Ultimate! Every game has its own island 🏝️'), 900); } }catch(e){}
       }
     } else exitUi();
     if(p) NU.arrive(p.rig, p.pos);
@@ -389,10 +394,11 @@
     document.body.appendChild(root);
     ui = root;
     $('#nuIslToggle').addEventListener('click', ()=> $('#nuIsl').classList.toggle('closed'));
-    $('#nuCompass').addEventListener('click', (e)=>{ const a = e.target.dataset && e.target.dataset.a; if(a === 'boat') takeBoat(); else if(a === 'fly') takeFlight(); else if(a === 'x') setTarget(null); });
+    $('#nuCompass').addEventListener('click', (e)=>{ const a = e.target.dataset && e.target.dataset.a; if(a === 'boat'){ if(AV()) AV().callCar(); else takeBoat(); } else if(a === 'fly'){ if(AV()) AV().toTarget(target); else takeFlight(); } else if(a === 'x') setTarget(null); });
     $('#nuDrive').addEventListener('click', (e)=>{ const a = e.target.dataset && e.target.dataset.a; if(a === 'auto') toggleAuto(); else if(a === 'exit') getOff(); });
     $('#nuPrompt').addEventListener('click', ()=> interact());
     $('#nuMap').addEventListener('click', (e)=>{
+      if(AV()){ AV().openMap(); return; }
       const r = e.currentTarget.getBoundingClientRect(), mx = (e.clientX - r.left) / r.width * 2 - 1, my = (e.clientY - r.top) / r.height * 2 - 1;
       const wx = mx * MAP_R, wz = my * MAP_R;
       let best = null, bd = 30; W.islands.forEach(is=>{ const d = Math.hypot(is.x - wx, is.z - wz) - is.r; if(d < bd){ bd = d; best = is; } });
@@ -414,6 +420,10 @@
     const st = document.querySelector('#namePlate .status'); if(st) st.innerHTML = '<span class="dot-online"></span>Online — Lobby Avenue Ultimate';
     const tc = document.getElementById('touchControls'); if(tc && touch()) tc.hidden = false;
     if(touch()) $('#nuIsl').classList.add('closed');
+    const av = AV();
+    $('#nuIslToggle').innerHTML = av ? '<span>🌆 <u>GAME </u>DISTRICTS</span><small>Pick a game — we\'ll show you the way</small><i>▾</i>' : '<span>🏝️ ISLANDS</span><small>Pick a game — we\'ll show you the way</small><i>▾</i>';
+    $('#nuCompass [data-a="boat"]').textContent = av ? '🚗 Car' : '🚤 Boat'; $('#nuCompass [data-a="fly"]').textContent = av ? '⚡ Go now' : '✈️ Fly';
+    $('#nuTitle .t3').textContent = av ? 'One continent, bigger than Asia. Every game has its own district — walk, drive or fly 🌍' : 'Every game has its own island — take a boat, catch a flight, or swim 🏝️';
     renderIslands();
   }
   function exitUi(){
@@ -434,7 +444,7 @@
       const sub = is.kind === 'hub' ? 'Home · Locker · NeoStudio' : (is.creator ? 'by ' + is.creator : 'Neoblox original');
       return `<button class="nu-card${target === is ? ' on' : ''}" data-key="${esc(is.key)}" style="--c:#${new THREE.Color(is.color || 0xc8ff4d).getHexString()}">
         <span class="pic">${pic ? `<img alt="" src="${pic}">` : '🏠'}</span>
-        <span class="tx"><b>${esc(is.kind === 'hub' ? 'Avenue Island' : is.name)}</b><small>${esc(sub)}</small><small class="m"><span class="d" data-dist="${esc(is.key)}">${d} m</span>${pl ? ` · <span class="pl">● ${pl} playing</span>` : ''}</small></span>
+        <span class="tx"><b>${esc(is.kind === 'hub' ? hubName() : is.name)}</b><small>${esc(sub)}</small><small class="m"><span class="d" data-dist="${esc(is.key)}">${d} m</span>${pl ? ` · <span class="pl">● ${pl} playing</span>` : ''}</small></span>
       </button>`;
     }).join('');
     ui.querySelectorAll('.nu-card').forEach(b=> b.addEventListener('click', ()=>{ const is = W.islands.find(x=> x.key === b.dataset.key); setTarget(target === is ? null : is); if(touch()) $('#nuIsl').classList.add('closed'); }));
@@ -448,12 +458,12 @@
     if(!ui) return;
     clearRoute(true);
     if(target){
-      $('#nuTgtName').textContent = target.kind === 'hub' ? 'Avenue Island' : target.name;
+      $('#nuTgtName').textContent = target.kind === 'hub' ? hubName() : target.name;
       $('#nuCompass').hidden = false;
       $('#nuCompass').style.setProperty('--c', '#' + new THREE.Color(target.color || 0xc8ff4d).getHexString());
       makeBeam(target);
       routeAt = 0;
-      if(!quiet) toast('🧭 Directions to ' + (target.kind === 'hub' ? 'Avenue Island' : target.name) + ' — follow the glowing path, or take a 🚤 boat / ✈️ flight');
+      if(!quiet) toast('🧭 Directions to ' + (target.kind === 'hub' ? hubName() : target.name) + ' — follow the glowing path' + (AV() ? ', or take a 🚗 car' : ', or take a 🚤 boat / ✈️ flight'));
     } else $('#nuCompass').hidden = true;
     ui.querySelectorAll('.nu-card').forEach(b=> b.classList.toggle('on', !!target && b.dataset.key === target.key));
     if(ride && ride.kind === 'boat' && ride.auto && !target) ride.auto = null;
@@ -492,6 +502,7 @@
   }
   // a route over the water from where you are to an island's portal, going around islands
   function computeRoute(from, is){
+    if(AV()) return AV().route(from, is);
     const pts = [{ x: from.x, z: from.z }];
     const here = W.islandAt(from.x, from.z);
     if(here === is || (here && W.fOf(is, from.x, from.z) < 1.0)){ pts.push(is.portal); return pts; }
@@ -564,11 +575,12 @@
     $('#nuArr').style.transform = 'rotate(' + (-rel - Math.PI/2) + 'rad)';
     const left = Math.round(route.length ? routeLength(route) : Math.hypot(target.portal.x - p.x, target.portal.z - p.z));
     const close = Math.hypot(target.portal.x - p.x, target.portal.z - p.z) < 9;
-    $('#nuTgtDist').textContent = close ? 'You\'re here! Walk into the portal ✨' : left + ' m';
-    if(close && !arrivedShown && target.kind === 'game'){ arrivedShown = true; toast('🏝️ Welcome to ' + target.name + ' Island! Walk into the portal to play'); }
+    $('#nuTgtDist').textContent = close ? 'You\'re here! Walk into the portal ✨' : far(left);
+    if(close && !arrivedShown && target.kind === 'game'){ arrivedShown = true; toast((AV() ? '🎮' : '🏝️') + ' Welcome to ' + target.name + placeWord() + '! Walk into the portal to play'); }
   }
   function updateMap(){
     if(!ui) return;
+    if(AV()){ AV().drawMini($('#nuMap'), target, route); return; }
     const cv = $('#nuMap'), x = cv.getContext('2d'), S = cv.width, k = S / (MAP_R * 2);
     const tx = (wx)=> S/2 + wx*k, tz = (wz)=> S/2 + wz*k;
     const g = x.createRadialGradient(S/2, S/2, 10, S/2, S/2, S/2); g.addColorStop(0, '#1f8fb0'); g.addColorStop(1, '#0d4a6e');
@@ -646,10 +658,10 @@
     W.parked().concat(boatsAdrift).forEach(r=>{ if(r.kind !== kind || r.taken) return; const d = Math.hypot(r.x - p.x, r.z - p.z); if(d < bd){ bd = d; best = r; } });
     return best;
   }
-  function startAuto(){ if(!ride || !target) return; ride.auto = { i: 1 }; ride.route = computeRoute({ x: ride.x, z: ride.z }, target).filter((pt, i, a)=> i < a.length - 2); updateAutoBtn(); }
-  function toggleAuto(){ if(!ride || ride.kind !== 'boat') return; if(ride.auto) ride.auto = null; else if(target) startAuto(); else toast('Pick an island first (🏝️ Islands)'); updateAutoBtn(); }
+  function startAuto(){ if(!ride || !target || AV()) return;   /* (the districts are on land) */ ride.auto = { i: 1 }; ride.route = computeRoute({ x: ride.x, z: ride.z }, target).filter((pt, i, a)=> i < a.length - 2); updateAutoBtn(); }
+  function toggleAuto(){ if(!ride || ride.kind !== 'boat' || AV()) return; if(ride.auto) ride.auto = null; else if(target) startAuto(); else toast('Pick an island first (🏝️ Islands)'); updateAutoBtn(); }
   function updateAutoBtn(){ if(ui && ride) $('#nuAuto').textContent = ride.auto ? '🧭 Auto: on' : '🧭 Auto: off'; }
-  function showDrive(){ if(!ui) return; $('#nuDrive').hidden = false; $('#nuDrive').classList.toggle('fly', ride && ride.kind === 'plane'); $('#nuAuto').hidden = !!(ride && ride.kind === 'plane'); $('#nuExit').hidden = !!(ride && ride.kind === 'plane'); updateAutoBtn(); }
+  function showDrive(){ if(!ui) return; $('#nuDrive').hidden = false; $('#nuDrive').classList.toggle('fly', ride && ride.kind === 'plane'); $('#nuAuto').hidden = !!AV() || !!(ride && ride.kind === 'plane'); $('#nuExit').hidden = !!(ride && ride.kind === 'plane'); updateAutoBtn(); }
   // off the boat: onto the nearest pier or beach if one is close, otherwise into the water
   function getOff(){
     if(!ride || ride.kind !== 'boat') return;
@@ -684,7 +696,7 @@
     if(ride && ride.kind === 'plane') return;
     if(ride) getOff();
     const here = W.islandAt(p.pos.x, p.pos.z);
-    if(here === target && W.groundAt(p.pos.x, p.pos.z) > -0.6){ toast('You\'re already on ' + (target.kind === 'hub' ? 'Avenue Island' : target.name + ' Island') + '!'); return; }
+    if(here === target && W.groundAt(p.pos.x, p.pos.z) > -0.6){ toast('You\'re already on ' + (target.kind === 'hub' ? hubName() : target.name + ' Island') + '!'); return; }
     let sx = p.pos.x, sz = p.pos.z;
     if(here && W.groundAt(sx, sz) > W.SWIM_FEET){ const th = Math.atan2(target.z - here.z, target.x - here.x); const s = W.shoreOut(here, th, 1.32); sx = s.x; sz = s.z; }
     const dk = target.dock, dirx = Math.cos(dk.th), dirz = Math.sin(dk.th);
@@ -697,13 +709,14 @@
     App.yaw = ride.yaw; App.pitch = -0.22;
     showDrive();
     try{ SFX.portal(); }catch(e){}
-    toast('✈️ Flight to ' + (target.kind === 'hub' ? 'Avenue Island' : target.name) + ' — enjoy the view!');
+    toast('✈️ Flight to ' + (target.kind === 'hub' ? hubName() : target.name) + ' — enjoy the view!');
   }
   NU.takeBoat = takeBoat; NU.takeFlight = takeFlight; NU.getOff = getOff;
   function interact(){
     if(!App.lobbyUltimate || !App.player) return;
     if(ride && ride.kind === 'boat'){ getOff(); return; }
     if(ride) return;
+    if(AV() && AV().interact()) return;   // a plane, a car, a spawn pad — or getting out of one
     const b = nearestParked('boat', 5);
     if(b){ boardBoat(b, false); return; }
     const pl = nearestParked('plane', 9);
@@ -711,6 +724,7 @@
   }
   // driving / flying: moves the vehicle, sits you in it, camera follows (returns true = handled)
   NU.controls = function(dt, p){
+    if(!ride && AV() && AV().controls(dt, p)) return true;   // in a plane or a car (rbx/lobby-planes.js, rbx/lobby-cars.js)
     if(!ride || !App.lobbyUltimate) return false;
     if(typeof vrOn === 'function' && vrOn()){ stopRide(); return false; }
     const t = App.clockT;
@@ -766,7 +780,7 @@
     // the wake, bow spray, prop wash, slams and turns (rbx/ultimate-fx.js)
     if(NU.Splash) NU.Splash.boat('me', r.x, r.mesh.position.y, r.z, r.yaw, r.speed, dt, { mine: true });
     engineSound(0.35 + Math.abs(r.speed) / BOAT_MAX * 0.65, 48 + Math.abs(r.speed) * 3.2);
-    if(ui){ $('#nuSpd').textContent = Math.round(Math.abs(r.speed) * 1.3); $('#nuSpdU').textContent = 'knots'; $('#nuDriveMsg').textContent = r.auto && target ? 'Auto-driving to ' + (target.kind === 'hub' ? 'Avenue Island' : target.name) : (target ? 'T: auto-drive' : 'W/S · A/D'); }
+    if(ui){ $('#nuSpd').textContent = Math.round(Math.abs(r.speed) * 1.3); $('#nuSpdU').textContent = 'knots'; $('#nuDriveMsg').textContent = r.auto && target ? 'Auto-driving to ' + (target.kind === 'hub' ? hubName() : target.name) : (target && !AV() ? 'T: auto-drive' : 'W/S · A/D'); }
   }
   function arriveByBoat(){
     const r = ride, dest = target;
@@ -799,7 +813,7 @@
       r.inAir = false;
     } else if(alt > 1) r.inAir = true;
     engineSound(0.6 + 0.4 * sm(0.03, 0.2, s), 70 + r.speed * 1.6);
-    if(ui){ $('#nuSpd').textContent = Math.round(r.speed * 1.9); $('#nuSpdU').textContent = 'km/h'; $('#nuDriveMsg').textContent = '✈️ ' + (r.dest.kind === 'hub' ? 'Avenue Island' : r.dest.name) + ' · ' + Math.max(0, Math.ceil(r.dur * (1 - s))) + 's'; $('#nuAuto').hidden = true; $('#nuExit').hidden = true; }
+    if(ui){ $('#nuSpd').textContent = Math.round(r.speed * 1.9); $('#nuSpdU').textContent = 'km/h'; $('#nuDriveMsg').textContent = '✈️ ' + (r.dest.kind === 'hub' ? hubName() : r.dest.name) + ' · ' + Math.max(0, Math.ceil(r.dur * (1 - s))) + 's'; $('#nuAuto').hidden = true; $('#nuExit').hidden = true; }
     if(s >= 1){
       const dest = r.dest;
       stopRide();
@@ -848,7 +862,8 @@
     }
   }
   // what other players are riding: their boat / plane under them
-  NU.remoteVehicle = function(av, anim){
+  NU.remoteVehicle = function(av, anim, peer){
+    if(window.NeoAvenue && NeoAvenue.remote && NeoAvenue.remote(av, peer)) anim = null;   // they're in one of the continent's planes or cars
     // their splashes: wake and spray under their boat or seaplane, strokes when they swim
     if(NU.Splash && W.ready() && av.rig){
       const dt = Math.min(0.1, Math.max(0, App.clockT - (av._wkAt === undefined ? App.clockT : av._wkAt))), g = av.rig.group;
@@ -877,10 +892,11 @@
     if(!ui || performance.now() - promptAt < 200) return;
     promptAt = performance.now();
     const el = $('#nuPrompt');
-    if(ride || !App.player){ el.hidden = true; return; }
+    if(ride || !App.player || (AV() && AV().busy())){ el.hidden = true; return; }
     const key = touch() ? 'Tap' : 'E';
+    const here = AV() && AV().prompt(); if(here){ el.hidden = false; el.textContent = key + ' · ' + here; return; }
     if(nearestParked('boat', 5)){ el.hidden = false; el.textContent = key + ' · 🚤 Drive this boat'; return; }
-    if(nearestParked('plane', 9)){ el.hidden = false; el.textContent = key + ' · ✈️ ' + (target ? 'Fly to ' + (target.kind === 'hub' ? 'Avenue Island' : target.name) : 'Pick an island, then fly'); return; }
+    if(nearestParked('plane', 9)){ el.hidden = false; el.textContent = key + ' · ✈️ ' + (target ? 'Fly to ' + (target.kind === 'hub' ? hubName() : target.name) : 'Pick an island, then fly'); return; }
     el.hidden = true;
   }
 
@@ -920,7 +936,7 @@
       updateRoute(t);
       tickFoam(dt, t);
       if(performance.now() - mapAt > 180){ mapAt = performance.now(); updateMap(); updateCompass(); updatePrompt(); }
-      if(performance.now() - listAt > 2000){ listAt = performance.now(); const p = App.player && App.player.pos; if(p) ui.querySelectorAll('[data-dist]').forEach(el=>{ const is = W.islands.find(x=> x.key === el.dataset.dist); if(is) el.textContent = Math.round(Math.hypot(is.x - p.x, is.z - p.z)) + ' m'; }); }
+      if(performance.now() - listAt > 2000){ listAt = performance.now(); const p = App.player && App.player.pos; if(p) ui.querySelectorAll('[data-dist]').forEach(el=>{ const is = W.islands.find(x=> x.key === el.dataset.dist); if(is) el.textContent = far(Math.hypot(is.x - p.x, is.z - p.z)); }); }
     }
     tickArrivals();
   };

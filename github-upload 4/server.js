@@ -14,6 +14,8 @@ const express = require('express');
 const multer = require('multer');
 const { WebSocketServer } = require('ws');
 const accounts = require('./accounts');
+const { writeJsonAtomic, readJson } = require('./store');
+const { cleanVehicle } = require('./vehicles');
 const { checkGlb } = require('./ugc');
 const crypto = require('crypto');
 
@@ -69,14 +71,9 @@ app.use(express.static(PUBLIC_DIR, { extensions: ['html'], dotfiles: 'ignore' })
 
 // ---- published worlds (persisted to a JSON file — good enough for a hobby-scale game;
 // swap for a real database later if Neoblox takes off) ----
-function loadWorlds(){
-  try{ return JSON.parse(fs.readFileSync(WORLDS_FILE, 'utf8')); }catch(e){ return []; }
-}
+function loadWorlds(){ const list = readJson(WORLDS_FILE, []); return Array.isArray(list) ? list : []; }
 function saveWorlds(list){
-  try{
-    fs.mkdirSync(DATA_DIR, { recursive:true });
-    fs.writeFileSync(WORLDS_FILE, JSON.stringify(list));
-  }catch(e){ console.error('failed to save worlds.json', e); }
+  try{ writeJsonAtomic(WORLDS_FILE, list); }catch(e){ console.error('failed to save worlds.json', e); }
 }
 let worlds = loadWorlds();
 let nextWorldId = worlds.reduce((m, w) => Math.max(m, parseInt(w.id, 10) || 0), 0) + 1;
@@ -169,21 +166,25 @@ app.put('/api/worlds/:id', sec.routeLimit('update', 120, 3600 * 1000), (req, res
 
 // ---- game stats: visits, thumbs up/down and who's playing right now (the Home page tiles) ----
 const GAMESTATS_FILE = path.join(DATA_DIR, 'gamestats.json');
-let gameStats = (()=>{ try{ return JSON.parse(fs.readFileSync(GAMESTATS_FILE, 'utf8')) || {}; }catch(e){ return {}; } })();
+let gameStats = readJson(GAMESTATS_FILE, {});
 let gameStatsDirty = false;
 function gameStat(key){ return gameStats[key] || (gameStats[key] = { visits:0, votes:{} }); }
 function saveGameStats(){
   if(!gameStatsDirty) return;
-  try{ fs.mkdirSync(DATA_DIR, { recursive:true }); fs.writeFileSync(GAMESTATS_FILE, JSON.stringify(gameStats)); gameStatsDirty = false; }
+  try{ writeJsonAtomic(GAMESTATS_FILE, gameStats); gameStatsDirty = false; }
   catch(e){ console.error('failed to save gamestats.json', e); }
 }
 setInterval(saveGameStats, 15000).unref();
 // accounts.js exits on SIGTERM/SIGINT after saving users — save game stats first
 process.prependListener('SIGTERM', saveGameStats);
 process.prependListener('SIGINT', saveGameStats);
-// which game a websocket "world" label belongs to: lobby, battle, play:sky (Sky Rush), play:<world id>
+// Neoblox's own games
+const BUILTIN_GAMES = ['lobby', 'sky', 'battle', 'race'];
+// which game a websocket "world" label belongs to: lobby, tb (Thunder Battle; battle: the old arena),
+// race (NeoNitro), play:sky (Sky Rush), play:<world id>
 function gameKeyForWorld(world){
-  if(world === 'lobby' || world === 'battle') return world;
+  if(world === 'tb') return 'battle';
+  if(world === 'lobby' || world === 'battle' || world === 'race') return world;
   if(typeof world === 'string' && world.indexOf('play:') === 0) return world.slice(5);
   return null;
 }
@@ -197,12 +198,12 @@ function gameSummary(key, u){
 }
 app.get('/api/games', (req, res) => {
   const u = optionalUser(req);
-  const keys = ['lobby', 'sky', 'battle'].concat(worlds.map(w => w.id));
+  const keys = BUILTIN_GAMES.concat(worlds.map(w => w.id));
   res.json(keys.map(k => gameSummary(k, u)));
 });
 app.post('/api/games/:key/vote', requireAuth, (req, res) => {
   const key = String(req.params.key);
-  const known = ['lobby','sky','battle'].includes(key) || worlds.some(w => w.id === key);
+  const known = BUILTIN_GAMES.includes(key) || worlds.some(w => w.id === key);
   if(!known) return res.status(404).json({ error:'No such game.' });
   const v = Number(req.body && req.body.v);
   const st = gameStat(key);
@@ -343,7 +344,7 @@ const IMAGE_TYPES = { png:'image/png', jpg:'image/jpeg', webp:'image/webp', gif:
 let images = (()=>{ try{ return JSON.parse(fs.readFileSync(IMAGES_FILE, 'utf8')) || []; }catch(e){ return []; } })();
 const imageById = new Map(images.map(i => [i.id, i]));
 function saveImages(){
-  try{ fs.mkdirSync(DATA_DIR, { recursive:true }); fs.writeFileSync(IMAGES_FILE, JSON.stringify(images)); }
+  try{ writeJsonAtomic(IMAGES_FILE, images); }
   catch(e){ console.error('failed to save images.json', e); }
 }
 function isImageId(id){ return typeof id === 'string' && /^[a-z0-9]{12,32}$/.test(id); }
@@ -491,7 +492,7 @@ const moderation = require('./moderation')({ DATA_DIR });
 const LOBBY_EVENT_FILE = path.join(DATA_DIR, 'lobby_event.json');
 const LOBBY_EVENT_SHOW_MS = 60 * 1000; // after this long the show is over and the new lobby just is
 let lobbyEvent = (()=>{ try{ const e = JSON.parse(fs.readFileSync(LOBBY_EVENT_FILE, 'utf8')); return e && typeof e.phase === 'string' ? e : null; }catch(e){ return null; } })() || { phase:'idle', at:0 };
-function saveLobbyEvent(){ try{ fs.mkdirSync(DATA_DIR, { recursive:true }); fs.writeFileSync(LOBBY_EVENT_FILE, JSON.stringify(lobbyEvent)); }catch(e){ console.error('failed to save lobby_event.json', e); } }
+function saveLobbyEvent(){ try{ writeJsonAtomic(LOBBY_EVENT_FILE, lobbyEvent); }catch(e){ console.error('failed to save lobby_event.json', e); } }
 function lobbyEventMsg(){
   if(lobbyEvent.phase === 'scheduled' && Date.now() > lobbyEvent.at + LOBBY_EVENT_SHOW_MS){ lobbyEvent = { phase:'done', at: lobbyEvent.at }; saveLobbyEvent(); }
   return { t:'lobby_event', phase: lobbyEvent.phase, at: lobbyEvent.at, now: Date.now() };
@@ -892,26 +893,29 @@ wss.on('connection', (ws, req) => {
       }
       case 'presence': {
         const num = (v, m) => { const x = +v; return Number.isFinite(x) ? Math.max(-m, Math.min(m, x)) : 0; };
-        player.x = num(msg.x, 1e5); player.y = num(msg.y, 1e5); player.z = num(msg.z, 1e5);
+        // (the lobby is a 9,000 km continent: 4,600 km each way from Lobby Avenue)
+        const far = (msg.world || player.world) === 'lobby' ? 4.6e6 : 1e5;
+        player.x = num(msg.x, far); player.y = num(msg.y, 1e5); player.z = num(msg.z, far);
         player.ry = num(msg.ry, 1e3); player.anim = typeof msg.anim === 'string' && /^[a-z0-9_]{1,16}$/i.test(msg.anim) ? msg.anim : 'idle';
         if(msg.world !== undefined && !(typeof msg.world === 'string' && sec.WORLD_RE.test(msg.world))) msg.world = undefined;
         if(player.userId){
           const u = accounts.getUser(player.userId);
-          if(u) accounts.noteMove(u, player.x, player.z);
+          if(u && !(player.pstate && player.pstate.veh)) accounts.noteMove(u, player.x, player.z);   // (walking, not driving or flying)
         }
         if(msg.world && msg.world !== player.world){
           const prevWorld = player.world;
           player.world = msg.world;
           if(player.userId){
             const u = accounts.getUser(player.userId);
-            if(u) accounts.noteWorldVisit(u, player.world);
+            if(u && player.world !== 'home') accounts.noteWorldVisit(u, player.world);
           }
           player.animState = null; // a new game: animations from the last one are over
+          if(player.pstate) player.pstate.veh = null;   // (and out of whatever they were driving or flying)
           broadcastWorld(prevWorld, { t:'player_leave_world', id, world: prevWorld }, id);
           broadcastWorld(player.world, { t:'player_join_world', id, ck:nc.keyOf(player), name:player.name, avatar:player.avatar, world:player.world, isAdmin:player.isAdmin, pstate:player.pstate || null }, id);
           // and the newcomer gets everyone-already-here's leaderboard stats / knocked-out state
           for(const other of players.values()){
-            if(other.id !== id && other.world === player.world && other.pstate) send(ws, { t:'pstate', id:other.id, dead:other.pstate.dead, stats:other.pstate.stats });
+            if(other.id !== id && other.world === player.world && other.pstate) send(ws, { t:'pstate', id:other.id, dead:other.pstate.dead, stats:other.pstate.stats, veh:other.pstate.veh || null });
             if(other.id !== id && other.world === player.world && other.animState) send(ws, { t:'anim', id:other.id, tracks:other.animState });
           }
           if(player.world === BATTLE_WORLD) battleEnter(player);
@@ -1074,7 +1078,16 @@ wss.on('connection', (ws, req) => {
         // In-experience state others need to see: knocked out (your character fell apart) and
         // your leaderboard stats (e.g. Stage in an obby, KOs in Thunder Battle). Cosmetic and
         // self-reported, like presence — sanitized to a few short numbers/strings.
-        const st = player.pstate || (player.pstate = { dead:false, stats:{} });
+        const st = player.pstate || (player.pstate = { dead:false, stats:{}, veh:null });
+        // the plane or car they're in, in the lobby (vehicles.js decides what's possible). A made-up
+        // one is dropped without a word, and so is anything past 20 a second.
+        if(msg.veh !== undefined){
+          if(msg.veh !== null){
+            if(player.world !== 'lobby' || !sec.bucket(player.vehB = player.vehB || {}, 20, 30)) break;
+            const veh = cleanVehicle(msg.veh); if(!veh) break;
+            st.veh = veh; player.x = veh.x; player.y = veh.y; player.z = veh.z;
+          } else if(!st.veh) break; else st.veh = null;
+        }
         if(typeof msg.dead === 'boolean') st.dead = msg.dead;
         if(msg.stats && typeof msg.stats === 'object' && !Array.isArray(msg.stats)){
           const out = {};
@@ -1087,7 +1100,7 @@ wss.on('connection', (ws, req) => {
           });
           st.stats = out;
         }
-        broadcastWorld(player.world, { t:'pstate', id, dead: st.dead, stats: st.stats }, id);
+        broadcastWorld(player.world, { t:'pstate', id, dead: st.dead, stats: st.stats, veh: st.veh || null }, id);
         break;
       }
       case 'emote': {

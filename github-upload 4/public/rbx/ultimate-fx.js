@@ -195,7 +195,7 @@
     S.start(scene);
   };
   Life.stop = function(){
-    if(L){ L.gulls.forEach(g=> g.m.parent && g.m.parent.remove(g.m)); L.pod.forEach(d=> d.m.parent && d.m.parent.remove(d.m)); }
+    if(L) L.gulls.concat(L.pod).forEach(q=>{ if(q.m.parent) q.m.parent.remove(q.m); q.m.traverse(o=>{ if(o.isMesh){ o.geometry.dispose(); o.material.dispose(); } }); });
     L = null;
     ambStop();
     S.stop();
