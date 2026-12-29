@@ -111,6 +111,7 @@
     }));
     sys.meshes = meshes;
     const tmpO = new THREE.Object3D(), tmpC = new THREE.Color();
+    let ox = 0, oz = 0;                              // where the instances are measured from (Battlegrounds moves it along with you)
 
     function keyOf(p){
       if(p.t === 'floor') return 'f:' + p.i + ',' + p.j + ',' + p.k;
@@ -140,6 +141,7 @@
       else if(p.t === 'cone') tmpO.position.set((p.i + 0.5) * C, y0, (p.k + 0.5) * C), tmpO.rotation.set(0, 0, 0);
       else if(p.axis === 'x') tmpO.position.set((p.i + 0.5) * C, y0 + L / 2, p.k * C), tmpO.rotation.set(0, 0, 0);
       else tmpO.position.set(p.i * C, y0 + L / 2, (p.k + 0.5) * C), tmpO.rotation.set(0, Math.PI / 2, 0);
+      tmpO.position.x -= ox; tmpO.position.z -= oz;
       if(p.shake > 0){ tmpO.rotation.x += Math.sin(p.shake * 60) * 0.02 * p.shake * 4; tmpO.rotation.z += Math.cos(p.shake * 50) * 0.02 * p.shake * 4; }
       tmpO.scale.setScalar(s);
       tmpO.updateMatrix();
@@ -154,6 +156,7 @@
       slot.mesh.setColorAt(p.slot, tmpC); slot.mesh.instanceColor.needsUpdate = true;
     }
 
+    sys.rebase = function(x, z){ ox = x; oz = z; Object.keys(meshes).forEach(k=> meshes[k].mesh.position.set(x, 0, z)); for(const p of sys.pieces.values()) place(p, 0.15 + 0.85 * (1 - Math.pow(1 - p.build, 3))); };
     // add a piece; `grow` makes it build up over its material's build time (player builds)
     sys.add = function(spec, grow, owner){
       const p = Object.assign({}, spec);

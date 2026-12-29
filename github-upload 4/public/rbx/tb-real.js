@@ -491,7 +491,7 @@
     return {
       setSize(W2, H2){ w = Math.max(2, W2 | 0); h = Math.max(2, H2 | 0); main.setSize(w, h); a.setSize(w >> 2, h >> 2); b.setSize(w >> 2, h >> 2); c.setSize(w >> 3, h >> 3); d.setSize(w >> 3, h >> 3); comp.uniforms.aspect.value = w / h; },
       render(scene, camera, p){
-        renderer.setRenderTarget(main); renderer.render(scene, camera);
+        renderer.setRenderTarget(main); if(p.draw) p.draw(); else renderer.render(scene, camera);
         bright.uniforms.t.value = main.texture; bright.uniforms.th.value = p.threshold || 0.85; pass(bright, a);
         blur.uniforms.t.value = a.texture; blur.uniforms.dir.value.set(1 / (w >> 2), 0); pass(blur, b);
         blur.uniforms.t.value = b.texture; blur.uniforms.dir.value.set(0, 1 / (h >> 2)); pass(blur, a);

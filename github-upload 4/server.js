@@ -523,6 +523,8 @@ app.get('/api/ice', (req, res) => {
 });
 
 app.get('/healthz', (req, res) => res.json({ ok: true, players: players.size, parties: parties.size }));
+// how the endless war is doing (tbground.js)
+app.get('/api/tb/ground', sec.routeLimit('tbground', 60, 60000), (req, res) => { const i = bg.info(); res.json({ players: i.players, regions: (i.regions || []).length, fronts: i.fronts || 0, threads: i.threads || 0, handoffs: i.handoffs || 0, tickMs: i.tickMs || 0 }); });
 // anything else under /api is a 404 (as JSON), and no error ever shows a stack trace
 app.use('/api/', (req, res) => res.status(404).json({ error:'Not found.' }));
 app.use(sec.errors);
@@ -582,7 +584,8 @@ const nc = require('./neoconnect')({ players, accounts, send, DATA_DIR });
 // (its anti-cheat reports what it catches: logged, and after a few, a report for admins to review)
 const tbm = require('./tbmatch')({ players, send,
   partyOf: (p) => { const party = p.partyCode && parties.get(p.partyCode); return party ? { leader: party.leader, mates: [...party.members].filter(id => id !== p.id).map(id => players.get(id)).filter(Boolean) } : null; },
-  onCheat: (p, what, detail) => {
+  onCheat: (p, what, detail) => tbCheat(p, what, detail) });
+function tbCheat(p, what, detail){
   sec.event('cheat', { player: p.name, user: p.userId || null, what, detail: String(detail || '').slice(0, 120) });
   p.cheats = (p.cheats || 0) + 1;
   if(p.cheats === 25 || p.cheats === 200){
@@ -591,7 +594,10 @@ const tbm = require('./tbmatch')({ players, send,
       reason: 'cheating', details: 'Thunder Battle anti-cheat blocked ' + p.cheats + ' impossible actions (' + what + ').', world: 'thunder battle', evidence: p.chatLog });
     if(!r.error) for(const a of players.values()) if(a.isAdmin) send(a.ws, { t:'admin_report_new', name: p.name, by: 'Anti-cheat', reason: moderation.REASONS.cheating, open: moderation.openCount() });
   }
-} });
+}
+// ---- THUNDER BATTLEGROUNDS: the endless war (tbground.js) — the same anti-cheat reports, parties and data folder
+const partyMates = (p) => { const party = p.partyCode && parties.get(p.partyCode); return party ? { leader: party.leader, mates: [...party.members].filter(id => id !== p.id) } : null; };
+const bg = require('./tbground')({ players, send, DATA_DIR, partyOf: partyMates, onCheat: (p, what, detail) => tbCheat(p, what, detail) });
 // What an 'anim' message may carry: up to 8 tracks, each an animation of up to 200 keyframes moving
 // known joints by bounded angles. Anything else is dropped. Returns null if it's not a list at all.
 const ANIM_JOINTS = new Set(['h','t','b','la','ra','ll','rl']);
@@ -831,13 +837,14 @@ wss.on('connection', (ws, req) => {
     royaleEvent: royaleEventMsg(),
   });
 
-  ws.on('message', (raw) => {
+  ws.on('message', (raw, isBinary) => {
     // up to 150 messages a second (bursts of 300) — a flood gets dropped, and a long one cut off
     if(!sec.bucket(budget, 150, 300)){
       const now = Date.now(); if(now - droppedAt > 10000){ dropped = 0; droppedAt = now; }
       if(++dropped === 1500){ sec.event('ws_flood', { player: player.name, user: player.userId || null, ip: sec.ipTag(ip) }); try{ ws.close(1008, 'too many messages'); }catch(e){} }
       return;
     }
+    if(isBinary){ bg.binary(player, raw); return; }
     let msg;
     try{ msg = JSON.parse(raw); }catch(e){ return; }
     if(!msg || typeof msg !== 'object' || typeof msg.t !== 'string' || msg.t.length > 40) return;
@@ -1241,6 +1248,7 @@ wss.on('connection', (ws, req) => {
       }
       default:
         if(msg.t.startsWith('nc_')) nc.handle(player, msg);
+        else if(msg.t.startsWith('tb_bg_')) bg.handle(player, msg);
         else if(msg.t.startsWith('tb_')) tbm.handle(player, msg);
         break;
     }
@@ -1250,7 +1258,7 @@ wss.on('connection', (ws, req) => {
     const n = (wsPerIp.get(ip) || 1) - 1; if(n > 0) wsPerIp.set(ip, n); else wsPerIp.delete(ip);
     players.delete(id);
     nc.onClose(player);
-    tbm.onClose(player);
+    tbm.onClose(player); bg.onClose(player);
     leavePartyInternal(id);
     if(globalVoice.has(id)){
       globalVoice.delete(id);

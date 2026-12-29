@@ -28,6 +28,26 @@
     with a run bob, recoil, reloading and aiming down sights. Falling, gliding, the winner's
     cutscene and spectating stay in third person. It only changes your own picture: others see you
     as always, and aiming and damage are the same in both views.
+  - **Thunder Battlegrounds** (the ⚡ card at the top of the mode list) — an endless war, not a battle royale: no
+    timer, no rounds, no storm circle, no winner, and no player limit. You join onto the live **Warfront Map**, press
+    **INSTANT DROP** (or pick a front, a squadmate, or tap anywhere in the world), fall from 820 m in a drop pod, and
+    drop again 3 seconds after you go down. Two sides, Volt and Ember; sectors A–D to hold; five kits. **F3** (📡 on a
+    phone) shows where you are to the millimetre, the biome, chunks, FPS and how many people are playing.
+    - `tb-bg-gen.js` — the world: 9,000 × 9,000 km (81 million km², about 60.6 million of it land), made by maths from
+      one seed, so the page, its workers and the server all have the same mountains, cities, trees and walls.
+    - `tb-bg-terrain.js` + `tb-bg-worker.js` — the land you see: chunks at 12 levels of detail, made in Web Workers.
+      `tb-bg-sky.js` — sun, moon, haze, clouds, thunderstorms (lightning, late thunder, rain, wet ground).
+      **Floating origin:** everything is kept in 64-bit world coordinates; only while drawing is the picture moved so
+      that you're near (0, 0). Never put a world position into a mesh without going through `V.ox`/`V.oz`.
+    - `tb-bg-war.js` — the war itself (soldiers, fronts, loot, hits, the Director that brings a fight to anyone on
+      their own). The same file runs on the server (`tbground.js`), in its worker threads, and in the page when
+      there's no connection. The world is split into 65 km **regions** that only talk in messages, so they can run in
+      other threads (or, later, on other machines); walking over a border hands you over without a blink.
+    - `tb-bg.js`/`tb-bg.css` — the mode: map, pods, HUD, telemetry. It uses `tb.js`'s player, weapons and HUD.
+    - Only what's within ~620 m of you is sent to you, 15 times a second; far battles are blips on the map.
+      `TB_BG_THREADS` (default: processors − 1) and `TB_BG_PER_THREAD` (250) set the threads. `GET /api/tb/ground`
+      says how it's doing. The score of the war is kept in `data/bg_war.json`. `node test/war.test.js` checks it.
+    - Not in VR yet.
   - **In VR** (`public/rbx/tb-vr.js`, Meta Quest browser) — **🥽 PLAY IN VR** in the lobby, or in the
     match menu. You're in your character's shoes and the gun is in your hand: left stick moves, right
     stick turns (up/down: next weapon), right trigger shoots, left grip on the barrel steadies it (snipers

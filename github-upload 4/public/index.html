@@ -551,6 +551,7 @@
 <link rel="stylesheet" href="rbx/race.css">
 <link rel="stylesheet" href="rbx/start.css">
 <link rel="stylesheet" href="rbx/tb.css">
+<link rel="stylesheet" href="rbx/tb-bg.css">
 </head>
 <body>
   <!-- ============ START SCREEN (title screen while the site loads: tap / press any key to start) ============ -->
@@ -1521,7 +1522,7 @@ function initNet(){
     let ws;
     try{
       const proto = location.protocol==='https:' ? 'wss:' : 'ws:';
-      ws = new WebSocket(window.NEOBLOX_SERVER || (proto+'//'+location.host+'/ws'));
+      ws = new WebSocket(window.NEOBLOX_SERVER || (proto+'//'+location.host+'/ws')); ws.binaryType = 'arraybuffer';
     }catch(e){ resolve(false); return; }
     let settled = false;
     // the first try only holds up startup for 3s; if the server is slow to answer (a busy phone,
@@ -1537,6 +1538,7 @@ function initNet(){
       if(Admin.pass){ LastAdminPassAttempt = Admin.pass; LastAdminAuthWasAutomatic = true; netSend({ t:'admin_auth', pass: Admin.pass }); }
     });
     ws.addEventListener('message', (ev)=>{
+      if(typeof ev.data !== 'string'){ netEmit('bin', ev.data); return; }   // (Thunder Battlegrounds: who's near you — rbx/tb-bg.js)
       let msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
       if(msg.t==='welcome' && !settled){
         settled = true; clearTimeout(to);
@@ -7357,6 +7359,11 @@ document.addEventListener('DOMContentLoaded', async ()=>{
 <script src="rbx/tb-event.js"></script>
 <script src="rbx/tb-lobby.js"></script>
 <script src="rbx/tb-duo.js"></script>
+<script src="rbx/tb-bg-gen.js"></script>
+<script src="rbx/tb-bg-war.js"></script>
+<script src="rbx/tb-bg-sky.js"></script>
+<script src="rbx/tb-bg-terrain.js"></script>
+<script src="rbx/tb-bg.js"></script>
 <script src="rbx/tb-vr-reload.js"></script>
 <script src="rbx/tb-vr.js"></script>
 <script src="rbx/tb.js"></script>

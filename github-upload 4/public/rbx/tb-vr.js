@@ -58,6 +58,8 @@
   VR.enter = async function(){
     const S = G.S();
     if(!S || session || starting || !navigator.xr) return;
+    if(S.M && S.M.bg){ G.toast("🥽 Thunder Battlegrounds isn't in VR yet — the other modes are"); return; }
+    if(S.bgm){ const c = $('#tbBgm'); if(c) c.click(); }
     starting = true; let s = null;
     try{
       // (first thing after the tap, so the browser counts it as your choice)

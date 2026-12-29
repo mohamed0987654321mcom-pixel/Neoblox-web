@@ -17,6 +17,8 @@
 // aim (in build mode: change material) · R reload · E open/pick up · 1 pickaxe · 2-6 slots ·
 // wheel cycle · Q build (Q wall, X floor, C ramp, V roof, also F1-F4) · T first/third person ·
 // M map · Esc pause.
+// THUNDER BATTLEGROUNDS (an endless war on a 9,000 km world, any number of players) is tb-bg.js: it uses this file's
+// player, weapons, building and HUD; `M.bg` marks the few places where it does something of its own.
 // Phones: joystick, drag to look, on-screen buttons. VR (Meta Quest browser): tb-vr.js, tb-vr-reload.js.
 'use strict';
 (function(){
@@ -41,7 +43,7 @@
   const acct = ()=> (typeof Session !== 'undefined' && Session.user) || null;
   const plusOwned = ()=>{ const u = acct(); return !!(u && Array.isArray(u.inventory) && u.inventory.includes('thunder_plus')); };
   // not in play yet: on the bus, waiting for their meteor, or inside one
-  const offPlay = (ch)=> ch.state === 'bus' || ch.state === 'wait' || ch.state === 'meteor';
+  const offPlay = (ch)=> ch.state === 'pod' || ch.state === 'bus' || ch.state === 'wait' || ch.state === 'meteor';
   const BOT_NAMES = ['PixelPanda', 'NeoNinja', 'BlockBuster99', 'ZapQueen', 'CubeCrusher', 'Thunderling', 'SkyBuilder', 'RampRusher', 'LootLlama', 'BoltBoy', 'NovaStrike', 'TurboTaco',
     'GlitchGamer', 'CrispyCube', 'StormChaser', 'MintMango', 'VoxelViper', 'ShieldSlurp', 'PogoPrime', 'EpicEmu', 'LagLord', 'ChestHunter', 'WallWizard', 'DuneDasher', 'Sneaky_Sam', 'BananaBlast'];
   // storm phases: shown at `show`, shrinks from `start` over `dur` seconds to radius r; damage per second outside
@@ -149,6 +151,7 @@
         <div class="tl-pop" id="tbAdminPop" hidden><div class="tl-popin" id="tbAdminIn"></div></div>
         <div class="tl-pop" id="tbModePop" hidden><div class="tl-popin">
           <div class="hd"><b>CHOOSE A MODE</b><button class="x" data-x aria-label="Close">✕</button></div>
+          <label class="tb-ult tb-bgm"><input type="checkbox" id="tbBgm"><span class="sw"><i></i></span><span class="tx"><b>⚡ THUNDER BATTLEGROUNDS</b><small>Endless war · a world bigger than Asia · any number of players · drop in, drop out</small></span></label>
           <div class="tb-seg tb-mode tl-modes" id="tbModeSel"><button data-m="solo"><i>👤</i><b>SOLO</b><small>You + 23 bots</small></button><button data-m="online"><i>🌐</i><b>ONLINE</b><small>Real players (+ bots if you like)</small></button></div>
           <div class="tb-sub"></div>
           <label class="tb-ult tb-duo"><input type="checkbox" id="tbDuo"><span class="sw"><i></i></span><span class="tx"><b>📱 THE iPHONE DUO EVENT</b><small>Fight on a giant iPhone Duo in space · win and it sucks you in</small></span></label>
@@ -219,6 +222,7 @@
         <button data-a="vr" class="tb-vronly" hidden>🥽 Play in VR</button>
         <button data-a="aa" class="plusonly">⚡ Auto aim: On</button>
         <button data-a="as" class="plusonly">⚡ Auto shoot: On</button>
+        <button data-a="tel" class="bgonly" hidden>📡 Telemetry: Off</button>
         <button data-a="admin" class="adminonly" hidden>🛡️ Admin tools</button>
         <button data-a="leave">Leave match</button></div></div>
       <div class="tb-admin" id="tbAdmin" hidden></div>
@@ -245,7 +249,7 @@
     S = {
       el, canvas, renderer, touch, gfx, mode: 'lobby', t: 0, keys: {}, mouse: { l: false, r: false }, tin: { mx: 0, mz: 0, fire: false, aim: false },
       sens: +ls.get('tb_sens', '12'), vol: +ls.get('tb_vol', '80'), onClose: opts.onClose || null, from: opts.from || 'home',
-      ult: ls.get('tb_ult', '0') === '1', duo: ls.get('tb_duo', '0') === '1',
+      bgm: ls.get('tb_bgm', '0') === '1' && !!TB.BG, ult: ls.get('tb_ult', '0') === '1', duo: ls.get('tb_duo', '0') === '1',
       fp: ls.get('tb_fp', '0') === '1', fpK: 0,
       autoAim: ls.get('tb_aa', '1') === '1', autoShoot: ls.get('tb_as', '1') === '1',
       online: ls.get('tb_online', '0') === '1', botLevel: ls.get('tb_bots', 'normal'), netBots: ls.get('tb_bots_online', 'none'), net: null,
@@ -253,7 +257,7 @@
     // (solo always has bots; online can be real players only — that's the default there)
     if(!TB.Bots.LEVELS[S.botLevel]) S.botLevel = 'normal';
     if(S.netBots !== 'none' && !TB.Bots.LEVELS[S.netBots]) S.netBots = 'none';
-    if(!TB._netHooked && typeof netOn === 'function'){ TB._netHooked = true; netOn('tb', (msg)=> onNetMsg(msg)); }
+    if(!TB._netHooked && typeof netOn === 'function'){ TB._netHooked = true; netOn('tb', (msg)=> onNetMsg(msg)); netOn('bin', (b)=>{ if(TB.BG) TB.BG.onBin(b); }); }
     document.body.classList.add('tb-on');
     el.classList.toggle('touch', touch);
     try{ if(document.pointerLockElement) document.exitPointerLock(); }catch(e){}
@@ -472,6 +476,7 @@
     }));
     $$('#tbModeSel [data-m]', el).forEach(b=> b.addEventListener('click', ()=>{ S.online = b.dataset.m === 'online'; ls.set('tb_online', S.online ? '1' : '0'); Audio.resume(); Audio.ui(); $('#tbOnMsg', S.el).hidden = true; refreshLobby(); }));
     $('#tbUlt', el).addEventListener('change', (e)=> setUlt(!!e.target.checked));
+    $('#tbBgm', el).addEventListener('change', (e)=> setBgm(!!e.target.checked));
     $('#tbDuo', el).addEventListener('change', (e)=> setDuo(!!e.target.checked));
     $('#tbRoyale', el).addEventListener('click', ()=>{ if(!royalePasses().length) return; Audio.resume(); Audio.ui(); continueRun(); });
     $$('[data-view]', el).forEach(b=> b.addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); setView(b.dataset.view === 'first'); }));
@@ -519,7 +524,14 @@
     S.scene && S.scene.traverse(o=>{ if(o.material) o.material.needsUpdate = true; });
     S.lobby && S.lobby.scene.traverse(o=>{ if(o.material) o.material.needsUpdate = true; });
   }
-  function playNow(){ Audio.resume(); Audio.ui(); closePop(); if(S.online) goOnline(); else if(S.duo && TB.Duo) launchThen(()=> startMatch({ duo: true })); else startMatch({}); }
+  function playNow(){ Audio.resume(); Audio.ui(); closePop(); if(S.bgm && TB.BG) startBG(); else if(S.online) goOnline(); else if(S.duo && TB.Duo) launchThen(()=> startMatch({ duo: true })); else startMatch({}); }
+  function setBgm(on){ S.bgm = !!on && !!TB.BG; ls.set('tb_bgm', S.bgm ? '1' : '0'); Audio.resume(); Audio.ui(); refreshLobby(); }
+  // THUNDER BATTLEGROUNDS (tb-bg.js): what it may use of this file
+  function startBG(){
+    if(!S.renderer.capabilities.isWebGL2){ toast('⚠️ Thunder Battlegrounds needs a newer browser or graphics card (WebGL 2)'); return; }
+    $('#tbLobby', S.el).hidden = true; $('#tbResults', S.el).hidden = true; $('#tbLoading', S.el).hidden = false; $('#tbLoadingText', S.el).textContent = 'Joining the war…'; S.mode = 'loading';
+    setTimeout(()=>{ if(!S) return; disposeLobby(); TB.BG.start({ S, V3, Audio, makeChar, makeRig, makeGlider, makeFx, remoteRig, addNameTag, addPickup, removePickup, give, message, banner, pushFeed, dmgNumber, hitMarker, hurtFlash, tracer, fireRocket, M_fx, select, setBuild, hotbarDirty, updateHud, resize, botApi, enterLobby, endLaunch, disposeTree, esc, ls, held, curWeapon, fmtN, groundY, renderPlusChip, renderPauseAssist, setPaused, pauseAction, plusOwned, acct, clearDmgs: ()=>{ dmgs.length = 0; }, toast, $: (q)=> $(q, S.el), $$: (q)=> $$(q, S.el), PG }); }, 30);
+  }
   function setDuo(on){ S.duo = !!on && !!TB.Duo; ls.set('tb_duo', S.duo ? '1' : '0'); Audio.resume(); Audio.ui(); if(S.duo) TB.Duo.load().catch(()=>{}); refreshLobby(); }
   function setUlt(on){ S.ult = !!on; ls.set('tb_ult', S.ult ? '1' : '0'); Audio.resume(); Audio.ui(); refreshLobby(); }
   function setTab(tab){
@@ -589,7 +601,7 @@
     $$('[data-gfx]', el).forEach(b=> b.classList.toggle('on', b.dataset.gfx === S.gfx));
     renderView();
     $('#tbAdminTag', el).hidden = !isAdmin();
-    el.classList.toggle('ult', !!S.ult); el.classList.toggle('duo', !!S.duo);
+    el.classList.toggle('ult', !!S.ult); el.classList.toggle('duo', !!S.duo); el.classList.toggle('bgm', !!S.bgm);
     // the top bar
     const coins = $('#tbCoins', el); coins.hidden = !u; if(u) coins.innerHTML = `<i>🪙</i>${u.unlimited ? '∞' : fmtN(u.tokens || 0)}`;
     const name = (typeof Profile !== 'undefined' && (Session.user ? Session.user.username : Profile.name)) || 'You';
@@ -615,6 +627,12 @@
     $('.tb-sub', el).textContent = S.online ? (S.netBots === 'none' ? 'Real players only · no bots · last one standing wins' : 'Real players + bots up to 24 · last one standing wins') : 'You + 23 bots · last one standing wins';
     $('#tbUlt', el).checked = !!S.ult; $('#tbDuo', el).checked = !!S.duo;
     if(S.duo) $('.tb-sub', el).textContent = 'A giant iPhone Duo in space · ' + $('.tb-sub', el).textContent;
+    $('#tbBgm', el).checked = !!S.bgm;
+    if(S.bgm){
+      $('.tb-tag', el).innerHTML = '<small>⚡ ENDLESS WAR · BIGGER THAN ASIA</small>THUNDER BATTLEGROUNDS';
+      $('#tbOptsT', el).textContent = 'Drop in any time'; $('#tbPlay', el).textContent = 'DROP IN'; $('#tbPlay', el).classList.add('on');
+      $('.tb-sub', el).textContent = 'No timer, no rounds, no storm circle, no player limit: pick a front, drop in, and leave whenever you like';
+    }
     // Ultimate Royale: a winner's pass to crash into a match that's already going, with the winning loot
     const passes = royalePasses(), rb = $('#tbRoyale', el);
     rb.hidden = !passes.length;
@@ -640,6 +658,7 @@
     if(R.state === 'live') a.push({ k: 'event', t: 'ULTIMATE ROYALE', s: 'Live now — watch the island!', ic: '☄️' });
     if(R.state === 'done') a.push({ k: 'split', t: 'ULTIMATE ROYALE', s: 'Watch the island split again', ic: '☄️' });
     if(TB.Duo) a.push({ k: 'duo', t: S.duo ? '📱 iPHONE DUO EVENT · ON' : '📱 THE iPHONE DUO EVENT', s: S.duo ? 'Press PLAY: blast off to a giant iPhone Duo in space' : 'Fight on a giant iPhone Duo in space — tap to join', ic: '📱' });
+    if(TB.BG) a.splice(R.state === 'countdown' || R.state === 'live' ? 1 : 0, 0, { k: 'bgm', t: S.bgm ? '⚡ BATTLEGROUNDS IS ON' : '⚡ NEW: THUNDER BATTLEGROUNDS', s: S.bgm ? 'Press DROP IN: the war never stops' : 'An endless war on a world bigger than Asia — tap to choose it', ic: '⚡' });
     if(royalePasses().length) a.push({ k: 'royale', t: 'YOUR RUN IS PAUSED · LV ' + runLvOf(runPass()), s: 'Continue it: crash into a match in progress with your loot', ic: '👑' });
     a.push({ k: 'world', t: 'WORLD UPDATE ' + W.UPDATE, s: W.COUNTRIES.map(c=> c.flag).join(' ') + ' · ' + W.COUNTRIES.length + ' islands', ic: '' });
     a.push({ k: 'ult', t: S.ult ? 'ULTIMATE IS ON' : 'TRY ULTIMATE', s: S.ult ? 'Meteor drop · ultra-realistic island' : 'Tap to drop in by purple meteor', ic: '☄️' });
@@ -666,6 +685,7 @@
     else if(k === 'world') setTab('career');
     else if(k === 'ult') setUlt(!S.ult);
     else if(k === 'duo') setDuo(!S.duo);
+    else if(k === 'bgm') setBgm(!S.bgm);
     else if(k === 'plus') setTab('shop');
     else if(k === 'quests') setTab('quests');
   }
@@ -1077,6 +1097,7 @@
   }
   function disposeMatch(){
     if(S && S.arrive){ S.arrive.el.remove(); S.arrive = null; }
+    if(S && S.M && S.M.bg) S.M.bg.stop();
     if(TB.Duo) TB.Duo.use(false);   // (the island is the World again)
     if(!S || !S.scene) return;
     disposeTree(S.scene);
@@ -1567,6 +1588,7 @@
     if(d.m || (d.b && d.b.length) || d.e) netSendNow({ t: 'tb_s', d });
   }
   function onNetMsg(msg){
+    if(msg.t.slice(0, 5) === 'tb_bg'){ if(TB.BG) TB.BG.onMsg(msg); return; }
     if(msg.t === 'tb_party_go'){ partyGo(msg); return; }
     if(!S || !S.net) return;
     const M = S.M;
@@ -1981,6 +2003,7 @@
     return null;
   }
   function tryPickup(ch, p, swap){
+    if(S.M.bg) return S.M.bg.pick(p, swap);
     // online: ask the server first (two people can grab the same thing)
     if(S.M.net){
       if(p.pending || !S.M.pick.has(p.id)) return false;
@@ -2015,6 +2038,7 @@
   function openChest(ch, c){
     const M = S.M;
     if(c.open || c.pending || c.sealed) return;
+    if(M.bg){ M.bg.open(c); return; }
     if(M.net){ c.pending = true; const k = M.chests.indexOf(c); netClaim('c:' + k, ch, ()=> chestOpened(ch, c, k), ()=>{ c.pending = false; }); return; }
     chestOpened(ch, c, -1);
   }
@@ -2245,6 +2269,7 @@
   // ------------------------------------------------------------------ damage + eliminations
   function damage(ch, amount, by, how, head, quiet){
     if(!ch.alive || amount <= 0) return;
+    if(S.M.bg && S.M.bg.damage(ch, amount, by, how, head)) return;   // (there the server keeps everyone's health)
     if(ch === S.M.me && (S.cine || (S.god && adminOK()))) return;   // (your cutscene; admin god mode)
     if(ch.puppet){
       // online: tell whoever runs them; show your own hit right away
@@ -2336,7 +2361,7 @@
     return { t: 'cone', i, j, k, mat };
   }
   function canPlace(ch, spec){
-    if(!spec || spec.j < -1 || spec.j > 40 || ch.swim) return false;
+    if(!spec || spec.j < -1 || spec.j > (S.M.bg ? 1500 : 40) || ch.swim) return false;
     if(ch.mats[spec.mat] < PIECE_COST) return false;
     if(S.M.sys.pieces.has(S.M.sys.keyOf(spec))) return false;
     return Math.hypot(ch.pos.x - (spec.i + 0.5) * C, ch.pos.z - (spec.k + 0.5) * C) < C * 1.9;
@@ -2400,6 +2425,7 @@
     u.it.n--;
     if(u.it.n <= 0){ ch.slots[ch.slots.indexOf(u.it)] = null; }
     ch.using = null;
+    if(S.M.bg) S.M.bg.healed(u.it.c);
     if(!ch.isBot){ hotbarDirty(); Audio.healDone(!!def.sh); }
     if(S.M && ch === S.M.me) S.M.myHeals = (S.M.myHeals || 0) + 1;
   }
@@ -2449,6 +2475,7 @@
     const wl = Math.hypot(wx, wz); if(wl > 1){ wx /= wl; wz /= wl; }
     let firing = S.mouse.l || tin.fire;
     S.lock = null;
+    if(M.bg && M.bg.control(dt, wx, wz, fwd)){ S.jumpPressed = false; return; }
     if(me.state === 'bus'){
       if(S.jumpPressed && M.bus.t > 1.5){ jumpOut(me); }
       S.jumpPressed = false;
@@ -2535,7 +2562,7 @@
     const cone = S.ads ? 0.42 : 0.62;   // how far off the crosshair (radians) it'll still turn to
     let best = null, bs = 1e9;
     for(const c of M.chars){
-      if(c === me || !c.alive || offPlay(c) || (M.net && c.human)) continue;
+      if(c === me || !c.alive || offPlay(c) || (M.net && c.human) || (M.bg && c.team === me.team)) continue;
       const aim = c.pos.clone().add(_v.set(0, c.state === 'ground' ? 1.35 : 1.0, 0));
       const dv = aim.clone().sub(cam), dist = dv.length();
       if(dist > reach + 3 || dist < 0.5) continue;
@@ -2667,10 +2694,10 @@
       }
     });
     if(M.arena) duoTick();
-    if(M.net) netTick(dt);
+    if(M.bg) M.bg.tick(dt); else if(M.net) netTick(dt);
     if(M.net) M.chars.forEach(ch=>{ if(ch.beam){ const k = (M.t - ch.beamT) / 11; if(k >= 1 || !ch.alive){ S.scene.remove(ch.beam); disposeTree(ch.beam); ch.beam = null; } else ch.beam.children.forEach(m=> m.material.opacity = m.userData.op * (1 - k * k)); } });
     M.sys.update(dt); M.objs.update(dt);
-    updateStorm(dt);
+    if(!M.bg) updateStorm(dt);
     updatePickups(dt);
     updateRockets(dt);
     M.chests.forEach(c=>{ if(c.open && c.t < 1){ c.t += dt; c.mesh.userData.lid.rotation.x = -Math.min(1, c.t * 3) * 1.9; } else if(!c.open) c.mesh.userData.glow.material.opacity = 0.45 + Math.sin(S.t * 4 + c.pos.x) * 0.15; });
@@ -2684,9 +2711,10 @@
     if(S.cine && S.cine.stage === 1 && !S.presim) S.cine.frame(dt, draw);
     if(!draw) return;
     cullFar(dt);
-    countrySign(dt);
+    if(!M.bg) countrySign(dt);
     poseAll(dt);
     if(inVR()) TB.VR.hud(dt); else updateHud(dt);
+    if(M.bg){ M.bg.render(dt); return; }
     // keep the shadows around where you are
     // (high up in a meteor or the sky, the shadows that matter are on the ground below)
     M.sky.children[0].position.set(S.camera.position.x, 0, S.camera.position.z);
@@ -2720,7 +2748,7 @@
     const M = S.M, c = S.camera.position;
     const near = (p, r)=>{ const dx = p.x - c.x, dz = p.z - c.z; return dx * dx + dz * dz < r * r; };
     M.pickups.forEach(p=>{ p.mesh.visible = near(p.pos, 75); });
-    M.chests.forEach(ch=>{ ch.mesh.visible = near(ch.pos, ch.vault != null ? 220 : 95); });
+    M.chests.forEach(ch=>{ ch.mesh.visible = near(ch.pos, ch.sid ? 900 : ch.vault != null ? 220 : 95); });
     M.boxes.forEach(b=>{ if(!b.open) b.mesh.visible = near(b.pos, 70); });
     W.cars.forEach(car=>{ if(car.mesh && !M.objs.list.find(o=> o.src === car && o.gone)) car.mesh.visible = near(car, 170); });
     // far-off parts of the world (lost in the haze anyway) aren't drawn: ground tiles, and whole countries' trees
@@ -2735,9 +2763,10 @@
     const M = S.M, vr = inVR(), fp = vr || fpShown();
     if(M.fpArms) M.fpArms.visible = false;
     M.chars.forEach(ch=>{
+      if(!ch.rig) return;   // (Battlegrounds: far away, drawn as part of a crowd)
       const rig = ch.rig, g = rig.group;
       if(!ch.alive || offPlay(ch)){ g.visible = false; if(ch.gun) ch.gun.visible = false; ch.pick.visible = false; return; }
-      const far = ch !== M.me && ch.pos.distanceTo(S.camera.position) > 260;
+      const far = ch !== M.me && ch.pos.distanceTo(S.camera.position) > (M.bg ? 700 : 260);
       g.visible = !far && !(ch === M.me && (S.scoped || fp));
       g.position.copy(ch.pos);
       g.rotation.y = ch.yaw;
@@ -2919,6 +2948,7 @@
     const M = S.M, cam = S.camera, me = M.me;
     // in VR your head is the camera (no shaking, no zooming)
     if(inVR()){ S.scoped = false; S.fpK = 0; S.shake = 0; if(S.kickT > 0) S.kickT -= dt; TB.VR.camera(dt); haze(dt); return; }
+    if(M.bg && M.bg.camera(dt)) return;
     let target = me, mode = me.state;
     if(!me.alive){ target = S.spectate && S.spectate.alive ? S.spectate : null; mode = target ? target.state : 'orbit'; }
     if(S.kickT > 0){ S.kickT -= dt; }
@@ -2971,7 +3001,7 @@
       // don't go through walls or the ground
       const dir = want.clone().sub(shoulder), len = dir.length(); dir.divideScalar(len);
       const hb = M.sys.raycast(shoulder, dir, len), ht = M.sys.rayTerrain(shoulder, dir, len);
-      let cut = len; if(hb) cut = Math.min(cut, hb.dist - 0.3); if(ht) cut = Math.min(cut, ht.dist - 0.4);
+      let cut = len; if(hb) cut = Math.min(cut, hb.dist - 0.3); if(M.bg){ const hs = M.objs.raycast(shoulder, dir, len); if(hs) cut = Math.min(cut, hs.dist - 0.3); } if(ht) cut = Math.min(cut, ht.dist - 0.4);
       want = shoulder.clone().addScaledVector(dir, Math.max(0.3, cut));
       cam.position.copy(want);
       if(target !== me){ cam.position.lerp(target.pos.clone().add(new V3(0, 3, 0)).addScaledVector(f, -6), 0.5); }
@@ -2996,6 +3026,7 @@
   }
   // the haze in the distance — purple, and all around you, when you're in the storm
   function haze(dt){
+    if(S.M.bg) return;   // (it has a sky of its own: tb-bg-sky.js)
     const M = S.M, cam = S.camera, vr = inVR(), storm = inStorm(cam.position);
     const fog = S.scene.fog, fk = 1 - Math.exp(-dt * 4);
     S.stormK = lerp(S.stormK || 0, storm ? 1 : 0, fk);
@@ -3025,7 +3056,7 @@
       vertexShader: 'attribute float size; attribute float alpha; varying vec3 vC; varying float vA; uniform float scale; void main(){ vC = color; vA = alpha; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = min(220.0, size * scale / -mv.z); gl_Position = projectionMatrix * mv; }',
       fragmentShader: 'uniform sampler2D map; varying vec3 vC; varying float vA; void main(){ vec4 t = texture2D(map, gl_PointCoord); gl_FragColor = vec4(vC, t.a * vA); }',
     });
-    const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = 8; scene.add(pts);
+    const pts = new THREE.Points(geo, mat), org = pts.position; pts.frustumCulled = false; pts.renderOrder = 8; scene.add(pts);
     const P = []; for(let n = 0; n < MAX; n++) P.push({ life: 0 });
     let head = 0;
     const cl = new THREE.Color();
@@ -3051,13 +3082,15 @@
         else if(kind === 'mtrail'){ spawn(at.clone().add(rv(1.2)), rv(2), 0.75, 1.5, Math.random() < 0.5 ? 0xa64dff : 0xe0a6ff, -0.5, 1.4); }
         else if(kind === 'confetti'){ const cs = [0xc8ff4d, 0x4de3ff, 0xff5c72, 0xffd23f, 0xb06bff]; for(let k = 0; k < 120; k++){ const v = rv(10); v.y = 6 + Math.random() * 8; spawn(at, v, 2.5, 0.3, cs[k % 5], 6); } }
       },
+      // (Battlegrounds: thousands of km from the middle, positions are given from a point near you)
+      from(x, z){ org.set(x, 0, z); },
       update(dt){
         let n = 0;
         for(const p of P){
           if(p.life <= 0){ alpha[n] = 0; size[n] = 0; n++; continue; }
           p.life -= dt; p.vy -= p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
           const k = Math.max(0, p.life / p.max);
-          pos[n * 3] = p.x; pos[n * 3 + 1] = p.y; pos[n * 3 + 2] = p.z;
+          pos[n * 3] = p.x - org.x; pos[n * 3 + 1] = p.y; pos[n * 3 + 2] = p.z - org.z;
           col[n * 3] = p.r; col[n * 3 + 1] = p.g; col[n * 3 + 2] = p.b;
           size[n] = p.size * (1 + (1 - k) * p.grow); alpha[n] = Math.min(1, k * 2);
           n++;
@@ -3070,9 +3103,9 @@
   }
   function tracer(a, b, r){
     const M = S.M;
-    const g = new THREE.BufferGeometry().setFromPoints([a, b]);
+    const g = new THREE.BufferGeometry().setFromPoints([new V3(), b.clone().sub(a)]);
     const m = new THREE.Line(g, new THREE.LineBasicMaterial({ color: r >= 3 ? I.RAR[r].hex : 0xfff2b0, transparent: true, opacity: 0.85 }));
-    S.scene.add(m); M.tracers.push({ m, t: 0.07 });
+    m.position.copy(a); S.scene.add(m); M.tracers.push({ m, t: 0.07 });
   }
   function updateTracers(dt){
     const a = S.M.tracers;
@@ -3118,7 +3151,8 @@
     // minimap (a few times a second is plenty)
     S.miniT = (S.miniT || 0) - dt;
     if(S.miniT <= 0 || force){ S.miniT = 0.12; drawMini(); }
-    if(S.mapOn) drawMap();
+    if(S.mapOn && !M.bg) drawMap();
+    if(M.bg) M.bg.hud(dt);
     updateDmgNumbers(dt);
   }
   function renderHotbar(){
@@ -3178,6 +3212,7 @@
   function hurtFlash(kind){ if(inVR()) TB.VR.hurt(kind); const el = $('#tbHurt', S.el); el.className = 'tb-hurt on ' + kind; clearTimeout(S.hurtT); S.hurtT = setTimeout(()=> el.className = 'tb-hurt', 260); if(kind !== 'storm') Audio.hurt(kind === 'shield'); }
   // minimap: north up, centred on you
   function drawMini(){
+    if(S.M.bg){ S.M.bg.mini(); return; }
     const cv = $('#tbMini', S.el), x = cv.getContext('2d'), M = S.M, me = M.me;
     const size = cv.width, span = 170, img = S.mini, MAPR = W.MAPR;
     const c = S.camTarget || me.pos;
@@ -3208,6 +3243,7 @@
     x.restore();
   }
   function toggleMap(on){
+    if(S.M && S.M.bg){ S.M.bg.map(on); return; }
     S.mapOn = on === undefined ? !S.mapOn : on;
     $('#tbMap', S.el).hidden = !S.mapOn;
     if(S.mapOn){ if(document.pointerLockElement) document.exitPointerLock(); drawMap(); }
@@ -3244,6 +3280,7 @@
     if(S.mode === 'event'){ if(S.ev) S.ev.key(e.code); return; }
     if(S.mode !== 'match' || S.presim) { if(S.mode === 'lobby') lobbyKey(e); return; }
     if(S.adminOn){ if(e.code === 'Escape' || e.code === 'KeyP') toggleAdmin(false); return; }
+    if(S.M.bg && !S.paused && S.M.bg.key(e)) return;
     if(e.code === 'KeyP' && isAdmin() && !S.paused){ toggleAdmin(true); return; }
     if(e.code === 'Escape'){ if(S.mapOn) toggleMap(false); else setPaused(!S.paused); return; }
     if(S.paused) return;
@@ -3288,7 +3325,7 @@
   const ctx = (e)=>{ if(S) e.preventDefault(); };
   // touch: a joystick on the left, drag anywhere else to look, buttons on the right.
   // (touches on a menu belong to the menu: cancelling them would kill its taps, sliders and scrolling)
-  const TOUCH_MENUS = '.tb-pause, .tb-admin, .tb-adminchip, .tb-map, .tb-results, .tb-spec';
+  const TOUCH_MENUS = '.tb-bgmap, .tb-bgtelb, .tb-pause, .tb-admin, .tb-adminchip, .tb-map, .tb-results, .tb-spec';
   const onMenu = (t)=> !!(t.target.closest && t.target.closest(TOUCH_MENUS));
   function onTouchStart(e){
     if(!S || S.mode !== 'match') return;
@@ -3364,7 +3401,7 @@
   function setPaused(on){
     if(S.mode !== 'match') return;
     S.paused = on;
-    if(on){ renderPauseAssist(); renderView(); }
+    if(on){ renderPauseAssist(); renderView(); const b = $('#tbPause [data-a=tel]', S.el); b.hidden = !S.M.bg; if(S.M.bg) b.textContent = '📡 Telemetry: ' + (S.M.bg.telOn() ? 'On' : 'Off'); }
     $('#tbPause', S.el).hidden = !on;
     $('#tbPause [data-a=gfx]', S.el).textContent = 'Graphics: ' + (S.gfx === 'high' ? 'High' : 'Fast');
     S.mouse.l = S.mouse.r = false; S.keys = {};
@@ -3377,6 +3414,7 @@
     else if(a === 'view'){ Audio.ui(); setView(!S.fp); }
     else if(a === 'admin'){ $('#tbPause', S.el).hidden = true; toggleAdmin(true); }
     else if(a === 'vr') TB.VR.enter();
+    else if(a === 'tel'){ if(S.M && S.M.bg) S.M.bg.telemetry(); }
     else if(a === 'gfx'){ S.gfx = S.gfx === 'high' ? 'low' : 'high'; ls.set('tb_gfx', S.gfx); applyGfx(); $('#tbPause [data-a=gfx]', S.el).textContent = 'Graphics: ' + (S.gfx === 'high' ? 'High' : 'Fast'); }
     else if(a === 'leave'){ if(S.M && !S.M.recorded && S.M.me){ S.M.recorded = true; progressFor(S.M, { left: true }); } S.paused = false; $('#tbPause', S.el).hidden = true; ls.set('tb_streak', '0'); Audio.pause(false); Audio.bus(false); Audio.sky(false); Audio.meteor(false); netLeave(); enterLobby(); }
   }
@@ -3390,7 +3428,7 @@
     later(1.6, ()=>{ if(!M.ended || M.chars.find(c=> c.alive) !== M.me) showResults(false); });
   }
   function endMatch(){
-    const M = S.M; if(M.ended) return;
+    const M = S.M; if(M.ended || M.bg) return;   // (the endless war has no end)
     M.ended = true;
     const winner = M.chars.find(c=> c.alive);
     M.winner = winner ? winner.name : null;
@@ -3903,6 +3941,12 @@
     A.reload = ()=>{ if(!ok()) return; const t = ac.currentTime; noise(t + 0.05, 0.04, 'highpass', 2500, 1, 0.35, master); noise(t + 0.35, 0.05, 'highpass', 1800, 1, 0.4, master); };
     A.shell = ()=>{ if(!ok()) return; noise(ac.currentTime, 0.05, 'bandpass', 1600, 2, 0.35, master); };
     A.empty = ()=>{ if(!ok()) return; noise(ac.currentTime, 0.03, 'highpass', 3000, 1, 0.3, master); };
+    // THUNDER BATTLEGROUNDS: thunder (d metres away: a crack close by, a long low roll far off), rain, the drop pod, a sector taken
+    A.thunder = (d)=>{ if(!ok()) return; const t = ac.currentTime, v = Math.exp(-d / 7500) * 1.1, dest = master; if(d < 1800){ noise(t, 0.10, 'highpass', 1600, 0.7, v * 0.9, dest); noise(t + 0.05, 0.35, 'bandpass', 900, 0.6, v * 0.8, dest); } const long = 1.6 + Math.min(5, d / 1800); const f = noise(t + 0.02, long, 'lowpass', Math.max(90, 620 - d / 16), 0.8, v, dest, 0.03 + Math.min(0.6, d / 14000)); f.frequency.exponentialRampToValueAtTime(60, t + long); for(let k = 0; k < 3; k++) noise(t + 0.35 + k * (0.5 + Math.random() * 0.6), 0.9, 'lowpass', 150 + Math.random() * 120, 0.8, v * (0.55 - k * 0.12), dest, 0.12); };
+    let rainN = null; A.rain = (k)=>{ if(!ok()) return; if(k > 0.02 && !rainN){ const s = nsrc(true), f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 0.35; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(master); s.start(); rainN = { s, g }; } if(rainN){ rainN.g.gain.setTargetAtTime(k * 0.22, ac.currentTime, 0.4); if(k <= 0.02){ const r = rainN; rainN = null; r.g.gain.setTargetAtTime(0, ac.currentTime, 0.2); r.s.stop(ac.currentTime + 1.2); } } };
+    let podN = null; A.pod = (on, v)=>{ if(!ok()) return; if(on && !podN){ const s = nsrc(true), f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'lowpass'; f.frequency.value = 420; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(master); s.start(); podN = { s, f, g }; } if(podN){ if(on){ podN.g.gain.setTargetAtTime(0.5 * (v || 1), ac.currentTime, 0.15); podN.f.frequency.setTargetAtTime(260 + 500 * (v || 1), ac.currentTime, 0.2); } else { const p = podN; podN = null; p.g.gain.setTargetAtTime(0, ac.currentTime, 0.05); p.s.stop(ac.currentTime + 0.5); } } };
+    A.sector = (good)=>{ if(!ok()) return; const t = ac.currentTime; (good ? [523, 659, 784, 1047] : [392, 330, 262]).forEach((f, n)=> tone(t + n * 0.09, f, f, 0.35, 'triangle', 0.2, master)); };
+    A.far = (d)=>{ if(!ok()) return; const v = Math.exp(-d / 2200) * 0.5; noise(ac.currentTime, 0.7, 'lowpass', 190, 0.8, v, master, 0.02); };
     // reloading by hand in VR: a magazine out / in, a slide back / home, a hand on it
     A.gun = (k)=>{
       if(!ok()) return; const t = ac.currentTime, d = master;
