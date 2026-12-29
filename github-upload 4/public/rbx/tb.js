@@ -80,6 +80,7 @@
           <span class="tl-coins" id="tbCoins"></span>
           <span class="tl-grow"></span>
           <button class="tb-admintag" id="tbAdminTag" hidden title="Admin: live events" aria-label="Admin">🛡️<span> ADMIN</span></button>
+          <button class="tl-partybtn" id="tbMusicBtn" title="Lobby music" aria-label="Lobby music"></button>
           <button class="tl-partybtn" id="tbPartyBtn" title="Party">👥<b id="tbPartyN"></b></button>
           <button class="tl-me" id="tbMeChip" title="Locker"><i id="tbMeAv"></i><span class="on"></span></button>
         </div>
@@ -95,6 +96,7 @@
               <button class="tl-opts" id="tbOpts"><span class="ic">⚙</span><b id="tbOptsT"></b><span class="ch">▾</span></button>
               <button class="tb-play" id="tbPlay">PLAY</button>
             </div>
+            <div class="tb-pmsg" id="tbPMsg" hidden></div>
             <button class="tb-vrbtn tb-vronly" id="tbVrBtn" hidden>🥽 PLAY IN VR</button>
             <div class="tb-onmsg" id="tbOnMsg" hidden></div>
           </div>
@@ -135,9 +137,10 @@
             <div><b>WASD</b> move · <b>Space</b> jump · <b>Shift</b> walk</div>
             <div><b>T</b> first / third person (👁 on a phone)</div>
             <div><b>Click</b> shoot / place · <b>Right click</b> aim</div>
-            <div><b>R</b> reload · <b>E</b> open / pick up · <b>M</b> map</div>
+            <div><b>R</b> reload · <b>E</b> open / pick up · <b>M</b> map · <b>Tab</b> players</div>
             <div><b>Q</b> build · <b>Q X C V</b> wall floor ramp roof</div>
             <div><b>1</b> pickaxe · <b>2–6</b> items · <b>Esc</b> menu</div>
+            <div><b>Landing</b>: hold <b>W</b> or <b>Shift</b> to come down faster · in deep water, <b>Space</b> rides a wave back to land</div>
           </div>
         </div></div>
         <div class="tl-hints" id="tbHints"><button data-h="play"><kbd>Enter</kbd>Play</button><button data-h="emote"><kbd>B</kbd>Emote</button><button data-h="party"><kbd>P</kbd>Party</button><button data-h="back"><kbd>Esc</kbd>Back</button></div>
@@ -168,8 +171,11 @@
       <div class="tb-hud" id="tbHud" hidden>
         <div class="tb-tr">
           <canvas class="tb-mini" id="tbMini" width="220" height="220"></canvas>
-          <div class="tb-stats"><span class="st"><i>⏱</i><b id="tbStorm">0:00</b></span><span class="st"><i>👤</i><b id="tbAlive">24</b></span><span class="st"><i>🎯</i><b id="tbKills">0</b></span></div>
+          <div class="tb-stats"><span class="st"><i>⏱</i><b id="tbStorm">0:00</b></span><span class="st"><i>👤</i><b id="tbAlive">24</b></span><span class="st"><i>🎯</i><b id="tbKills">0</b></span><button class="st who" id="tbWho" hidden title="Who's in this match (Tab)"><i>👥</i><b id="tbWhoN"></b></button></div>
         </div>
+        <div class="tb-mates" id="tbMates" hidden></div>
+        <div class="tb-land" id="tbLand" hidden></div>
+        <div class="tb-roster" id="tbRoster" hidden></div>
         <div class="tb-stormmsg" id="tbStormMsg"></div>
         <div class="tb-pluschip" id="tbPlusChip" hidden></div>
         <div class="tb-ultchip" id="tbUltChip" hidden></div>
@@ -213,7 +219,7 @@
         </div>
       </div>
       <div class="tb-map" id="tbMap" hidden><canvas id="tbMapC" width="900" height="900"></canvas><div class="tb-maphint">M / tap to close</div></div>
-      <div class="tb-pause" id="tbPause" hidden><div class="tb-panel"><h2>MENU</h2>
+      <div class="tb-pause" id="tbPause" hidden><div class="tb-panel"><h2>MENU</h2><div class="tb-pmode" id="tbPMode"></div><div class="tb-pwho" id="tbPWho"></div>
         <button data-a="resume">Resume</button>
         <label>Look sensitivity <input type="range" id="tbSens" min="2" max="40"></label>
         <label>Volume <input type="range" id="tbVol" min="0" max="100"></label>
@@ -230,6 +236,10 @@
     document.body.appendChild(el);
     return el;
   }
+
+  // new here? (your first five matches: Easy bots unless you pick, and Normal ones go easier on you)
+  const ROOKIE_MATCHES = 5;
+  function isRookie(){ try{ return PG().stats().matches < ROOKIE_MATCHES; }catch(e){ return false; } }
 
   // ------------------------------------------------------------------ open / close
   TB.open = function(opts){
@@ -250,20 +260,21 @@
       el, canvas, renderer, touch, gfx, mode: 'lobby', t: 0, keys: {}, mouse: { l: false, r: false }, tin: { mx: 0, mz: 0, fire: false, aim: false },
       sens: +ls.get('tb_sens', '12'), vol: +ls.get('tb_vol', '80'), onClose: opts.onClose || null, from: opts.from || 'home',
       bgm: ls.get('tb_bgm', '0') === '1' && !!TB.BG, ult: ls.get('tb_ult', '0') === '1', duo: ls.get('tb_duo', '0') === '1',
-      fp: ls.get('tb_fp', '0') === '1', fpK: 0,
+      fp: ls.get('tb_fp', '0') === '1', fpK: 0, music: ls.get('tb_music', '1') === '1', rosterOn: false, mine: null,
       autoAim: ls.get('tb_aa', '1') === '1', autoShoot: ls.get('tb_as', '1') === '1',
-      online: ls.get('tb_online', '0') === '1', botLevel: ls.get('tb_bots', 'normal'), netBots: ls.get('tb_bots_online', 'none'), net: null,
+      online: ls.get('tb_online', '0') === '1', botLevel: ls.get('tb_bots', '') || (isRookie() ? 'easy' : 'normal'), netBots: ls.get('tb_bots_online', 'none'), net: null,
     };
     // (solo always has bots; online can be real players only — that's the default there)
     if(!TB.Bots.LEVELS[S.botLevel]) S.botLevel = 'normal';
     if(S.netBots !== 'none' && !TB.Bots.LEVELS[S.netBots]) S.netBots = 'none';
     if(!TB._netHooked && typeof netOn === 'function'){ TB._netHooked = true; netOn('tb', (msg)=> onNetMsg(msg)); netOn('bin', (b)=>{ if(TB.BG) TB.BG.onBin(b); }); }
     document.body.classList.add('tb-on');
+    try{ if(document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); }catch(e){}   // (a chat box underneath would keep eating your keys)
     el.classList.toggle('touch', touch);
     try{ if(document.pointerLockElement) document.exitPointerLock(); }catch(e){}
     resize(); window.addEventListener('resize', resize);
     installInput();
-    Audio.init();
+    Audio.init(); Audio.resume();
     wireLobby();
     enterLobby();
     if(TB.VR) TB.VR.buttons();
@@ -343,7 +354,8 @@
     [S.camera, S.lobby && S.lobby.camera, S.ev && S.ev.camera].forEach(c=>{ if(c){ c.aspect = w / h; c.updateProjectionMatrix(); } });
     if(S.post){ const pr = S.renderer.getPixelRatio(); S.post.setSize(w * pr, h * pr); }
   }
-  function disposeTree(o){ o.traverse(n=>{ if(n.geometry) n.geometry.dispose(); if(n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach(m=> m.dispose()); }); }
+  // (pics: the pictures on it too, when a match ends; one that's shared goes back up by itself the next time it's drawn)
+  function disposeTree(o, pics){ o.traverse(n=>{ if(n.geometry) n.geometry.dispose(); if(n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach(m=>{ if(pics){ for(const k in m) if(m[k] && m[k].isTexture) m[k].dispose(); if(m.uniforms) for(const k in m.uniforms){ const t = m.uniforms[k] && m.uniforms[k].value; if(t && t.isTexture) t.dispose(); } } m.dispose(); }); }); }
 
   // ------------------------------------------------------------------ avatars
   const randOf = (r, a)=> a[(r() * a.length) | 0];
@@ -484,6 +496,10 @@
     $('#tbVrBtn', el).addEventListener('click', ()=>{ TB.VR.enter(); Audio.resume(); });
     $('#tbOpts', el).addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); openPop('mode'); });
     $$('.tl-pop', el).forEach(p=> p.addEventListener('click', (e)=>{ if(e.target === p || e.target.closest('[data-x]')) closePop(); }));
+    $('#tbMusicBtn', el).addEventListener('click', ()=>{ S.music = !S.music; ls.set('tb_music', S.music ? '1' : '0'); Audio.resume(); Audio.lobby(S.music); renderMusic(); });
+    renderMusic();
+    $('#tbWho', el).addEventListener('pointerdown', (e)=>{ e.stopPropagation(); e.preventDefault(); showRoster(!S.rosterOn); });
+    $('#tbRoster', el).addEventListener('pointerdown', (e)=>{ e.stopPropagation(); showRoster(false); });
     $('#tbPartyBtn', el).addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); openPop('party'); });
     $('#tbMeChip', el).addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); setTab('locker'); });
     $('#tbLvRing', el).addEventListener('click', ()=>{ Audio.resume(); Audio.ui(); setTab('career'); });
@@ -510,10 +526,10 @@
     // your party (the Neoblox party): who's on the pads next to you; invites
     if(!TB._partyHooked && typeof netOn === 'function'){
       TB._partyHooked = true;
-      netOn('party', ()=>{ if(S && S.mode === 'lobby'){ refreshLobby(); if(S.pop === 'party') renderPartyPop(); } });
-      netOn('party_error', (reason, code)=>{ if(S) toast(reason === 'not_found' ? 'No party found for ' + (code || 'that code') : 'Party error'); });
+      netOn('party', ()=>{ if(S && S.mode === 'lobby') refreshLobby(); });
       netOn('royale', ()=> onRoyale());
-      netOn('party_invited', (msg)=>{ if(S) toast(`<b>${esc(msg.name || 'Someone')}</b> invited you to their party`, { label: 'JOIN', fn: ()=> netSend({ t: 'party_join', code: msg.code }) }); });
+      // (invites, codes and being called into a match: rbx/party.js, the same everywhere in Neoblox)
+      if(window.NeoParty) NeoParty.onChange(()=>{ if(S && S.mode === 'lobby') refreshLobby(); });
     }
   }
   function applyGfx(){
@@ -524,7 +540,33 @@
     S.scene && S.scene.traverse(o=>{ if(o.material) o.material.needsUpdate = true; });
     S.lobby && S.lobby.scene.traverse(o=>{ if(o.material) o.material.needsUpdate = true; });
   }
-  function playNow(){ Audio.resume(); Audio.ui(); closePop(); if(S.bgm && TB.BG) startBG(); else if(S.online) goOnline(); else if(S.duo && TB.Duo) launchThen(()=> startMatch({ duo: true })); else startMatch({}); }
+  // ---- playing with your party: it always goes online, together, and the leader says when
+  const partyN = ()=>{ const p = myParty(); return p ? p.members.length : 0; };
+  const inParty = ()=> partyN() > 1;
+  const iLead = ()=>{ const p = myParty(); return !p || p.leader === myNetId(); };
+  const leadName = ()=>{ const p = myParty(), m = p && p.members.find(m=> m.id === p.leader); return (m && m.name) || 'the leader'; };
+  const goesOnline = ()=> !!S.online || inParty();
+  const pickedBots = ()=> S.online ? S.netBots : S.botLevel;
+  const pickedMode = ()=> S.duo && TB.Duo ? 'duo' : S.ult ? 'ult' : 'classic';
+  const MODE_NAME = { duo: '📱 iPhone Duo · Ultimate', ult: '☄️ Ultimate', classic: '⚡ Classic', bg: '⚡ Battlegrounds' };
+  const botsName = (b)=> b === 'none' ? 'No bots' : (TB.Bots.LEVELS[b] || TB.Bots.LEVELS.normal).name + ' bots';
+  function soloMatch(){ if(S.duo && TB.Duo) launchThen(()=> startMatch({ duo: true })); else startMatch({}); }
+  function playNow(){
+    Audio.resume(); Audio.ui(); closePop(); if(S.launch) return;
+    if(S.bgm && TB.BG){ if(inParty() && iLead()) netSendNow({ t: 'tb_party_bg' }); startBG(); return; }
+    if(inParty() && !iLead()){ const r = !NeoParty.ready(); NeoParty.setReady(r); toast(r ? `✅ Ready! When 👑 <b>${esc(leadName())}</b> presses PLAY, you're in the same match` : 'Not ready'); return; }
+    if(goesOnline()) goOnline(); else soloMatch();
+  }
+  // for rbx/party.js: can you be called into a match right now — and in you go
+  TB.partyState = ()=> !S ? null : S.mode === 'lobby' && !S.launch ? 'lobby' : !S.cine && !S.cineNext && (S.mode === 'over' || (S.mode === 'match' && S.M && !S.M.bg && !S.M.me.alive)) ? 'results' : 'busy';
+  TB.toast = (html)=> toast(html);
+  TB.partyJoin = function(msg){
+    if(!S || S.launch) return;
+    if(S.mode !== 'lobby'){ netLeave(); enterLobby(); } else if(S.net) netLeave();
+    partyGo(msg);
+  };
+  // (their settings are for that match only: yours are back when you're back in the lobby)
+  function ownSettings(){ if(S && S.mine){ Object.assign(S, S.mine); S.mine = null; } }
   function setBgm(on){ S.bgm = !!on && !!TB.BG; ls.set('tb_bgm', S.bgm ? '1' : '0'); Audio.resume(); Audio.ui(); refreshLobby(); }
   // THUNDER BATTLEGROUNDS (tb-bg.js): what it may use of this file
   function startBG(){
@@ -610,29 +652,35 @@
     const av = typeof myAvatarProfile === 'function' ? myAvatarProfile() : {};
     const meAv = $('#tbMeAv', el); meAv.textContent = (name[0] || '?').toUpperCase(); meAv.style.background = av.shirt || '#4dabf7';
     const party = myParty();
-    $('#tbPartyN', el).textContent = party ? party.members.length : '';
+    const inv = window.NeoParty ? NeoParty.invites().length : 0; $('#tbPartyN', el).textContent = inv ? '💌' : party ? party.members.length : ''; $('#tbPartyBtn', el).classList.toggle('inv', inv > 0);
     $('#tbNameCr', el).hidden = !(party && party.members.length > 1 && party.leader === myNetId());
     // passes / quests: a dot when there's something new
     $('#tbTabs [data-tab=passes]', el).classList.toggle('new', royalePasses().length > 0);
     const qs = PG().quests(), qDone = qs.filter(q=> q.done).length;
     $('#tbTabs [data-tab=quests]', el).classList.toggle('new', qDone < qs.length && +ls.get('tb_qseen', '0') !== new Date().getDate());
     // the mode card
-    const lvNow = S.online ? S.netBots : S.botLevel, lvName = lvNow === 'none' ? 'No bots' : ((TB.Bots.LEVELS[lvNow] || TB.Bots.LEVELS.normal).name + ' bots');
-    $('.tb-tag', el).innerHTML = S.duo ? '<small>📱 LIMITED-TIME EVENT</small>THE iPHONE DUO' : `<small>${S.ult ? '☄️ THUNDER BATTLE ULTIMATE' : '⚡ THUNDER BATTLE'}</small>BATTLE ROYALE`;
-    $('#tbOptsT', el).textContent = (S.online ? 'Online' : 'Solo') + ', ' + lvName;
+    const online = goesOnline(), together = inParty() && !S.bgm, lvNow = pickedBots(), lvName = botsName(lvNow);
+    $('.tb-tag', el).innerHTML = S.duo ? '<small>📱 LIMITED-TIME EVENT · ULTIMATE</small>THE iPHONE DUO' : `<small>${S.ult ? '☄️ THUNDER BATTLE ULTIMATE' : '⚡ THUNDER BATTLE'}</small>BATTLE ROYALE`;
+    $('#tbOptsT', el).textContent = (together ? 'Party of ' + partyN() : online ? 'Online' : 'Solo') + ', ' + lvName;
     $$('#tbBotLv [data-b]', el).forEach(b=>{ b.classList.toggle('on', b.dataset.b === lvNow); if(b.dataset.b === 'none') b.hidden = !S.online; });
-    $$('#tbModeSel [data-m]', el).forEach(b=> b.classList.toggle('on', (b.dataset.m === 'online') === !!S.online));
-    $('#tbPlay', el).textContent = S.online ? 'PLAY ONLINE' : 'PLAY';
-    $('#tbPlay', el).classList.toggle('on', !!S.online);
-    $('.tb-sub', el).textContent = S.online ? (S.netBots === 'none' ? 'Real players only · no bots · last one standing wins' : 'Real players + bots up to 24 · last one standing wins') : 'You + 23 bots · last one standing wins';
-    $('#tbUlt', el).checked = !!S.ult; $('#tbDuo', el).checked = !!S.duo;
+    $$('#tbModeSel [data-m]', el).forEach(b=> { b.classList.toggle('on', (b.dataset.m === 'online') === online); if(b.dataset.m === 'solo'){ b.disabled = together; $('small', b).textContent = together ? 'Not while you\'re in a party' : 'You + 23 bots'; } });
+    const rdy = together && !iLead() && NeoParty.ready(), play = together ? iLead() ? 'PLAY TOGETHER' : rdy ? '✓ READY' : 'READY UP' : online ? 'PLAY ONLINE' : 'PLAY';
+    $('#tbPlay', el).textContent = play;
+    $('#tbPlay', el).classList.toggle('on', online); $('#tbPlay', el).classList.toggle('rdy', rdy);
+    // who's coming along, and where they are now
+    const pm = $('#tbPMsg', el); pm.hidden = !together;
+    if(together){ const ot = party.members.filter(m=> m.id !== myNetId()), st = (m)=> m.tb === 'match' ? 'in a match' : m.ready ? 'ready ✅' : m.world === 'tb' ? 'here' : 'called when you press PLAY'; pm.innerHTML = iLead() ? '👥 ' + ot.slice(0, 3).map(m=> `<b>${esc(m.name)}</b> ${st(m)}`).join(' · ') + (ot.length > 3 ? ` · +${ot.length - 3}` : '') : `👑 <b>${esc(leadName())}</b> starts the match — you're taken along`; }
+    $('.tb-sub', el).textContent = online ? (lvNow === 'none' ? 'Real players only · no bots · last one standing wins' : 'Real players + bots up to 24 · last one standing wins') : 'You + 23 bots · last one standing wins';
+    $('#tbUlt', el).checked = !!S.ult || !!S.duo; $('#tbUlt', el).disabled = !!S.duo; $('#tbDuo', el).checked = !!S.duo;   // (the iPhone Duo is always Ultimate)
+    if(online && typeof Net !== 'undefined' && Net.connected) $('#tbOnMsg', el).hidden = true;
     if(S.duo) $('.tb-sub', el).textContent = 'A giant iPhone Duo in space · ' + $('.tb-sub', el).textContent;
     $('#tbBgm', el).checked = !!S.bgm;
     if(S.bgm){
       $('.tb-tag', el).innerHTML = '<small>⚡ ENDLESS WAR · BIGGER THAN ASIA</small>THUNDER BATTLEGROUNDS';
-      $('#tbOptsT', el).textContent = 'Drop in any time'; $('#tbPlay', el).textContent = 'DROP IN'; $('#tbPlay', el).classList.add('on');
+      $('#tbOptsT', el).textContent = 'Drop in any time'; $('#tbPlay', el).textContent = 'DROP IN'; $('#tbPlay', el).classList.add('on'); $('#tbPlay', el).classList.remove('rdy');
       $('.tb-sub', el).textContent = 'No timer, no rounds, no storm circle, no player limit: pick a front, drop in, and leave whenever you like';
     }
+    { const h = $('#tbHints [data-h=play]', el), t = $('#tbPlay', el).textContent; if(h && h.lastChild) h.lastChild.textContent = t[0] + t.slice(1).toLowerCase(); }
     // Ultimate Royale: a winner's pass to crash into a match that's already going, with the winning loot
     const passes = royalePasses(), rb = $('#tbRoyale', el);
     rb.hidden = !passes.length;
@@ -704,40 +752,19 @@
       const m = mates[i];
       return m ? `<div class="tl-mate" data-i="${i}">${m.leader ? '<span class="cr">👑</span>' : ''}<b>${esc(m.name || 'Player')}</b></div>` : `<button class="tl-plus" data-slot="${i}" data-i="${i}" title="Invite to your party">+</button>`;
     }).join('');
-    if(S.pop === 'party') renderPartyPop();
   }
+  // (the window itself is rbx/party.js's: the same one as in the 💬 panel)
   function renderPartyPop(){
-    const box = $('#tbPartyIn', S.el), p = myParty(), me = myNetId(), on = typeof Net !== 'undefined' && Net.connected;
-    let h = `<div class="hd"><b>👥 PARTY</b><button class="x" data-x aria-label="Close">✕</button></div>`;
-    if(!on) h += `<p class="tl-note">Can't reach the Neoblox server right now — try again in a moment.</p>`;
-    else if(!p){
-      h += `<p class="tl-note">Make a party and share its code. When the party leader presses <b>PLAY ONLINE</b>, everyone in the party who's in this lobby joins the same match.</p>
-        <button class="tb-play small" data-pa="create">CREATE PARTY</button>
-        <div class="tl-join"><input id="tbPartyCode" maxlength="8" placeholder="Party code" autocomplete="off" spellcheck="false"><button class="tb-btn" data-pa="join">JOIN</button></div>`;
-    } else {
-      const lead = p.leader === me;
-      h += `<div class="tl-code"><span>PARTY CODE</span><b>${esc(p.code)}</b><button class="tb-btn" data-pa="copy">Copy</button></div>
-        <div class="tl-members">${p.members.map(m=> `<div class="${m.id === me ? 'me' : ''}">${m.id === p.leader ? '👑 ' : ''}${esc(m.name || 'Player')}${m.id === me ? ' <small>(you)</small>' : ''}</div>`).join('')}</div>
-        <p class="tl-note">${lead ? 'You lead: press <b>PLAY ONLINE</b> and your party comes with you.' : 'When the leader presses <b>PLAY ONLINE</b>, you join their match.'}</p>`;
-      const here = typeof Net !== 'undefined' && Net.peers ? Object.values(Net.peers).filter(x=> x && x.id && x.name && !p.members.some(m=> m.id === x.id)).slice(0, 6) : [];
-      if(here.length) h += `<div class="tl-sec">PLAYERS NEARBY</div><div class="tl-near">${here.map(x=> `<div><span>${esc(x.name)}</span><button class="tb-btn" data-inv="${esc(x.id)}">Invite</button></div>`).join('')}</div>`;
-      h += `<button class="tb-btn ghost" data-pa="leave">Leave party</button>`;
-    }
-    box.innerHTML = h;
-    $$('[data-pa]', box).forEach(b=> b.addEventListener('click', ()=>{
-      Audio.ui(); const a = b.dataset.pa;
-      if(a === 'create') netSend({ t: 'party_create' });
-      else if(a === 'join'){ const c = ($('#tbPartyCode', box).value || '').trim().toUpperCase(); if(c) netSend({ t: 'party_join', code: c }); }
-      else if(a === 'leave') netSend({ t: 'party_leave' });
-      else if(a === 'copy'){ const c = myParty() && myParty().code; if(!c) return; const ok = ()=> toast('Party code copied!'); try{ navigator.clipboard.writeText(c).then(ok, ()=> toast('Code: ' + c)); }catch(e){ toast('Code: ' + c); } }
-    }));
-    $$('[data-inv]', box).forEach(b=> b.addEventListener('click', ()=>{ netSend({ t: 'party_invite', targetId: b.dataset.inv }); b.disabled = true; b.textContent = 'Invited'; }));
-    const inp = $('#tbPartyCode', box); if(inp) inp.addEventListener('keydown', (e)=>{ if(e.key === 'Enter'){ e.preventDefault(); $('[data-pa=join]', box).click(); } });
+    const box = $('#tbPartyIn', S.el); if(box.firstChild) return;
+    box.innerHTML = `<div class="hd"><b>👥 PARTY</b><button class="x" data-x aria-label="Close">✕</button></div><div id="tbNpBox"></div>`;
+    if(window.NeoParty) NeoParty.mount($('#tbNpBox', box), 'tbPartyCode');
   }
   // the party leader pressed PLAY ONLINE: come along (if you're here in the lobby)
   function partyGo(msg){
     if(!S || S.mode !== 'lobby' || S.net) return;
-    S.online = true; S.ult = msg.mode === 'ult'; S.duo = msg.mode === 'duo' && !!TB.Duo; S.netBots = TB.Bots.LEVELS[msg.bots] || msg.bots === 'none' ? msg.bots : 'none';
+    closePop(); if(!S.mine) S.mine = { online: S.online, ult: S.ult, duo: S.duo, bgm: S.bgm, netBots: S.netBots };
+    if(msg.mode === 'bg'){ if(!TB.BG) return; S.bgm = true; refreshLobby(); toast(`Dropping in with <b>${esc(msg.by || 'your party leader')}</b>…`); startBG(); return; }
+    S.bgm = false; S.online = true; S.ult = msg.mode === 'ult'; S.duo = msg.mode === 'duo' && !!TB.Duo; S.netBots = TB.Bots.LEVELS[msg.bots] || msg.bots === 'none' ? msg.bots : 'none';
     refreshLobby();
     toast(`Joining <b>${esc(msg.by || 'your party leader')}</b>'s match…`);
     goOnline();
@@ -954,7 +981,7 @@
     $$('#tbPause .adminonly', S.el).forEach(b=> b.hidden = !isAdmin());
     $$('#tbPause .plusonly', S.el).forEach(b=> b.hidden = !own);
     const aa = $('#tbPause [data-a=aa]', S.el), as = $('#tbPause [data-a=as]', S.el);
-    if(aa) aa.textContent = '⚡ Auto aim: ' + (S.autoAim ? 'On' : 'Off');
+    if(aa) aa.textContent = '⚡ Auto aim: ' + (S.autoAim ? 'On' : 'Off'); [['aa', S.autoAim], ['as', S.autoShoot]].forEach(([k, on])=>{ const b = $('#tbPause [data-a=' + k + ']', S.el); if(b){ b.classList.toggle('sw-on', !!on); b.classList.toggle('sw-off', !on); } });
     if(as) as.textContent = '⚡ Auto shoot: ' + (S.autoShoot ? 'On' : 'Off');
   }
   function renderPlusChip(){
@@ -1012,18 +1039,18 @@
     if(S.cine){ S.cine.dispose(); S.cine = null; }
     S.cineNext = null; S.presim = false; S.silent = false;
     if(S.arrive){ S.arrive.el.remove(); S.arrive = null; }
-    S.mode = 'lobby';
+    S.mode = 'lobby'; ownSettings(); showRoster(false);
     disposeMatch();
     $('#tbLobby', S.el).hidden = false; $('#tbHud', S.el).hidden = true; $('#tbResults', S.el).hidden = true; $('#tbLoading', S.el).hidden = true;
     if(!S.lobby){
       S.lobby = TB.Lobby({ myRig: ()=> makeRig(false), remoteRig: (m)=> remoteRig(m), animate: animateAvatar, shadows: ()=> S && S.gfx === 'high' });
       S.lobbySnap = true; S.partyKey = null;
     }
-    S.emote = null;
+    S.emote = null; Audio.lobby(S.music);
     setTab(S.tab || 'play');   // (refreshes everything)
     resize();
   }
-  function disposeLobby(){ if(S && S.lobbyDuo){ S.lobbyDuo.dispose(); S.lobbyDuo = null; } if(S && S.lobby){ S.lobby.dispose(); S.lobby = null; S.partyKey = null; } }
+  function disposeLobby(){ Audio.lobby(false); if(S && S.lobbyDuo){ S.lobbyDuo.dispose(); S.lobbyDuo = null; } if(S && S.lobby){ S.lobby.dispose(); S.lobby = null; S.partyKey = null; } }
   // ---- THE iPHONE DUO: you blast off out of the lobby, up into space — then the match
   function launchThen(fn){
     if(S.launch) return;   // (already on the way)
@@ -1091,7 +1118,7 @@
     S.mode = 'loading';
     setTimeout(()=>{
       if(!S) return;
-      $('#tbLoadingText', S.el).textContent = (opts && (opts.royale || (opts.ult != null ? opts.ult : S.ult))) ? 'Building the ultra-realistic island…' : 'Building the island…';
+      $('#tbLoadingText', S.el).textContent = opts && (opts.duo || (opts.net && opts.net.settings.mode === 'duo')) ? 'Unfolding the giant iPhone Duo…' : (opts && (opts.royale || (opts.ult != null ? opts.ult : S.ult))) ? 'Building the ultra-realistic island…' : 'Building the island…';
       setTimeout(()=>{ if(!S) return; buildMatch(opts || {}); }, 30);
     }, opts && opts.instant ? 0 : 400);
   }
@@ -1100,7 +1127,7 @@
     if(S && S.M && S.M.bg) S.M.bg.stop();
     if(TB.Duo) TB.Duo.use(false);   // (the island is the World again)
     if(!S || !S.scene) return;
-    disposeTree(S.scene);
+    disposeTree(S.scene, true);
     S.scene = null; S.M = null; S.camera = null;
     $('#tbHud', S.el).hidden = true;
   }
@@ -1118,7 +1145,8 @@
     let sun;
     if(real){
       sc.fog = new THREE.FogExp2(duo ? 0x060a1c : RL.horizon.getHex(), 0.0021);
-      sc.add(new THREE.HemisphereLight(0xcfe2ff, 0x5c5640, 0.42));
+      // (the iPhone Duo's screen lights everyone from below; on the island, enough light in the shade to see who's in it)
+      sc.add(duo ? new THREE.HemisphereLight(0xdfe8ff, 0xa79be0, 0.62) : new THREE.HemisphereLight(0xd6e6ff, 0x7a7052, 0.62));
       sun = new THREE.DirectionalLight(0xfff0d6, 1.12);
       if(!S.envTex) S.envTex = RL.envMap(S.renderer);
       sc.environment = S.envTex;
@@ -1148,7 +1176,7 @@
       t: 0, r, phase: 'bus', chars: [], pickups: [], chests: [], boxes: [], rockets: [], fx: null, tracers: [],
       feed: [], alive: 0, place: 0, ended: false, kills: 0, later: [],
       ult, real, duo, arena: duo, phases: duo ? TB.Duo.PHASES : null, royale: !!opts.royale, sea: seaG, flashL, sky: skyG, terrain: terrainG, nature: natureG, plus: plusOwned(), ticket: null, reward: null,
-      botLevel: net ? (net.settings.bots === 'none' ? 'normal' : net.settings.bots) : S.botLevel, stormR: W.rng((seed ^ 0x5bd1e995) >>> 0), pseq: 0, pick: new Map(),
+      botLevel: net ? (net.settings.bots === 'none' ? 'normal' : net.settings.bots) : S.botLevel, rookie: !net && isRookie(), stormR: W.rng((seed ^ 0x5bd1e995) >>> 0), pseq: 0, pick: new Map(),
       net: net ? { host: net.host === Net.id, hostId: net.host, ids: new Map(), claims: new Map(), out: [], sendT: 0, seq: 0, goAt: net.goAt } : null,
     };
     if(M.plus && acct()) apiFetch('/api/tb/match', { method: 'POST' }).then((d)=>{ M.ticket = d.ticket; }).catch(()=>{});
@@ -1244,6 +1272,7 @@
     M.api = botApi();
     $('#tbLoading', S.el).hidden = true;
     $('#tbFeed', S.el).innerHTML = ''; $('#tbDmgs', S.el).innerHTML = ''; dmgs.length = 0; $('#tbMsg', S.el).className = 'tb-msg'; $('#tbSpec', S.el).hidden = true;
+    freshHud();
     $('#tbHud', S.el).hidden = false;
     $('#tbTouch', S.el).hidden = !S.touch;
     $('#tbResults', S.el).hidden = true;
@@ -1265,7 +1294,7 @@
     if(opts.royale) joinInProgress();
     // online: everyone's clock counts from the moment the match was started, not from when this screen finished building it
     if(M.net && opts.invade){ M.t = Math.max(0, (performance.now() - M.net.goAt) / 1000); M.bus.t = M.t; invadeCatchUp(M, opts.invade); return; }
-    if(M.net){ M.t = Math.max(0, (performance.now() - M.net.goAt) / 1000); M.bus.t = M.t; banner(M.ult ? 'THUNDER BATTLE ULTIMATE · ONLINE' : 'ONLINE MATCH', M.chars.some(c=> c.isBot) ? `${M.chars.filter(c=> c.human).length} players + ${M.chars.filter(c=> c.isBot).length} ${TB.Bots.LEVELS[M.botLevel].name} bots` : `${M.chars.length} real players · no bots`, 3); }
+    if(M.net){ M.t = Math.max(0, (performance.now() - M.net.goAt) / 1000); M.bus.t = M.t; banner(M.ult ? 'THUNDER BATTLE ULTIMATE · ONLINE' : 'ONLINE MATCH', M.chars.some(c=> c.isBot) ? `${M.chars.filter(c=> c.human).length} players + ${M.chars.filter(c=> c.isBot).length} ${TB.Bots.LEVELS[M.botLevel].name} bots` : `${M.chars.length} real players · no bots`, 3); const pm = M.chars.filter(c=> isMate(c.netId)); if(pm.length) later(3.4, ()=> message('', '👥 ' + pm.map(c=> c.name).join(', ') + (pm.length > 1 ? ' are' : ' is') + ' in this match — the green name', 4)); }
   }
 
   // ------------------------------------------------------------------ ULTIMATE ROYALE: crash into a match that's already going
@@ -1482,7 +1511,7 @@
   // ------------------------------------------------------------------ THE iPHONE DUO EVENT (the arena: tb-duo.js)
   function buildDuo(M, sc){
     const D = TB.Duo;
-    M.phoneSlab = D.placeholder(); sc.add(M.phoneSlab);
+    M.phoneSlab = D.placeholder(); sc.add(M.phoneSlab); sc.add(D.floor(S.gfx !== 'high'));
     D.instance().then((inst)=>{ if(!S || S.M !== M) return; M.phone = D.arenaPhone(inst); sc.add(M.phone); M.phoneSlab.visible = false; M.phoneInst = inst; }).catch((e)=> console.warn('iPhone Duo model', e));
     // (one more, for the winner's cutscene: the phone that sucks you in)
     D.instance().then((inst)=>{ if(S && S.M === M) M.cinePhone = inst; }).catch(()=>{});
@@ -1589,7 +1618,7 @@
   }
   function onNetMsg(msg){
     if(msg.t.slice(0, 5) === 'tb_bg'){ if(TB.BG) TB.BG.onMsg(msg); return; }
-    if(msg.t === 'tb_party_go'){ partyGo(msg); return; }
+    if(msg.t === 'tb_party_go') return;   // (rbx/party.js)
     if(!S || !S.net) return;
     const M = S.M;
     if(msg.t === 'tb_room' || msg.t === 'tb_tick'){ if(msg.t === 'tb_room') S.net.room = msg; else if(S.net.room){ S.net.room.startsIn = msg.startsIn; } renderWait(); return; }
@@ -1597,6 +1626,7 @@
       S.net.phase = 'live'; S.net.go = Object.assign({ goAt: performance.now() }, msg);
       $('#tbWait', S.el).hidden = true;
       if(msg.settings.mode !== 'duo') S.ult = msg.settings.mode === 'ult';
+      if(!S.mine && msg.settings.mode !== 'duo') S.duo = false;
       // (the iPhone Duo: you blast off out of the lobby first)
       if(msg.settings.mode === 'duo') launchThen(()=> startMatch({ net: S.net.go, instant: true }));
       else startMatch({ net: S.net.go, instant: true });
@@ -1695,16 +1725,64 @@
     rig.group.rotation.order = 'YXZ';
     return rig;
   }
+  // Real players have their name over them: big enough to read, up to 130 m away, when there's nothing in
+  // between. Your party's names are green, with how far away they are, and show through walls.
+  const isMate = (id)=> !!id && !!(window.NeoParty && NeoParty.has(id)) && id !== myNetId();
   function addNameTag(ch){
-    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 48; const x = cv.getContext('2d');
-    x.font = '900 26px Nunito Sans, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    const w = Math.min(250, x.measureText(ch.name).width + 26);
-    x.fillStyle = 'rgba(10,12,30,0.65)'; x.beginPath(); if(x.roundRect) x.roundRect(128 - w / 2, 6, w, 36, 12); else x.rect(128 - w / 2, 6, w, 36); x.fill();
-    x.fillStyle = '#ffffff'; x.fillText(ch.name, 128, 25);
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false }));
-    sp.scale.set(2.4, 0.45, 1); sp.position.y = 2.75; sp.renderOrder = 9;
-    ch.rig.group.add(sp); ch.tag = sp;
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 96;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, fog: false }));
+    sp.scale.set(3.2, 0.6, 1); sp.position.y = 2.85; sp.renderOrder = 9;
+    ch.rig.group.add(sp); ch.tag = sp; ch.tagCv = cv; ch.tagKey = null; drawTag(ch, false, 0);
   }
+  function drawTag(ch, mate, d){
+    const key = ch.name + '|' + mate + '|' + (mate ? d : ''); if(ch.tagKey === key) return; ch.tagKey = key;
+    const cv = ch.tagCv, x = cv.getContext('2d'); x.clearRect(0, 0, 512, 96); x.font = '900 46px "Nunito Sans", sans-serif'; x.textBaseline = 'middle';
+    let n = String(ch.name); while(n.length > 3 && x.measureText(n).width > (mate ? 300 : 420)) n = n.slice(0, -2) + '…';
+    const a = (mate ? '👥 ' : '') + n, b = mate ? '  ' + d + ' m' : '', wa = x.measureText(a).width, wb = b ? x.measureText(b).width : 0, w = Math.min(508, wa + wb + 44), l = 256 - w / 2;
+    x.fillStyle = mate ? 'rgba(18,92,44,0.88)' : 'rgba(10,12,30,0.78)'; x.strokeStyle = mate ? '#7dff9b' : 'rgba(255,255,255,0.55)'; x.lineWidth = 4; x.beginPath(); if(x.roundRect) x.roundRect(l, 12, w, 72, 24); else x.rect(l, 12, w, 72); x.fill(); x.stroke();
+    x.textAlign = 'left'; x.fillStyle = '#ffffff'; x.fillText(a, l + 22, 50); if(b){ x.fillStyle = '#b6ffc6'; x.fillText(b, l + 22 + wa, 50); }
+    ch.tag.material.map.needsUpdate = true;
+  }
+  function tagsTick(){
+    const M = S.M, cam = S.camera; if(!M.net || M.bg) return;
+    for(const ch of M.chars){
+      if(!ch.tag) continue; const mate = isMate(ch.netId), d = ch.pos.distanceTo(cam.position), sp = ch.tag, m = sp.material;
+      sp.visible = ch.alive && (mate || d < 130); if(!sp.visible) continue;
+      if(m.depthTest === mate){ m.depthTest = !mate; m.needsUpdate = true; sp.renderOrder = mate ? 12 : 9; }
+      drawTag(ch, mate, Math.max(1, d < 30 ? Math.round(d) : Math.round(d / 5) * 5));
+      // (the same size on your screen from about 9 m out, so it can be read)
+      const k = Math.max(0.9, Math.min(mate ? 60 : 13, d / (mate ? 8 : 9.5))); sp.scale.set(3.2 * k, 0.6 * k, 1); sp.position.y = 2.5 + 0.38 * k; m.opacity = mate ? 1 : clamp((130 - d) / 30, 0, 1);
+    }
+  }
+  // ---- who's in this match (hold Tab, or tap 👥): real players first, your party on top
+  const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], dirTo = (a, b)=> COMPASS[((Math.round(Math.atan2(b.x - a.x, -(b.z - a.z)) / (Math.PI / 4)) % 8) + 8) % 8];
+  function matchName(){ const M = S.M; if(!M) return ''; if(M.bg) return MODE_NAME.bg; const mode = M.duo ? 'duo' : M.ult ? 'ult' : 'classic', bots = M.net ? S.net && S.net.go ? S.net.go.settings.bots : M.botLevel : M.botLevel; return MODE_NAME[mode] + ' · ' + (M.net ? 'Online' : 'Solo') + ' · ' + botsName(bots); }
+  function rosterHtml(full){
+    const M = S.M, me = M.me, hum = M.chars.filter(c=> !c.isBot), bots = M.chars.filter(c=> c.isBot), rank = (c)=> c === me ? 0 : isMate(c.netId) ? 1 : 2;
+    hum.sort((a, b)=> rank(a) - rank(b) || (b.alive - a.alive) || b.kills - a.kills);
+    const row = (c)=>{ const mate = isMate(c.netId), k = c === me ? M.kills : c.kills; return `<div class="rw${c === me ? ' me' : mate ? ' mate' : ''}${c.alive ? '' : ' out'}"><i>${c.alive ? '●' : '✕'}</i><b>${mate ? '👥 ' : ''}${esc(c.name)}${c === me ? ' <small>(you)</small>' : ''}</b><span>${c.alive ? mate ? Math.round(c.pos.distanceTo(me.pos)) + ' m ' + dirTo(me.pos, c.pos) : 'in' : c.place ? 'out · #' + c.place : 'out'}</span><em>🎯 ${k}</em></div>`; };
+    return `${full ? `<h3>${esc(matchName())}</h3>` : ''}<div class="hd">${hum.length} real player${hum.length === 1 ? '' : 's'}${bots.length ? ` · ${bots.length} bots` : ''} · <b>${M.alive}</b> still in</div>${hum.map(row).join('')}${bots.length ? `<div class="rw bots"><i>🤖</i><b>${esc(botsName(M.botLevel))}</b><span>${bots.filter(c=> c.alive).length} still in</span><em></em></div>` : ''}`;
+  }
+  // every match starts with a clean screen: nothing the last one was saying is left on it
+  function freshHud(){
+    const q = (s)=> $(s, S.el); ['#tbBus', '#tbLand', '#tbMates', '#tbUse', '#tbPrompt', '#tbScope', '#tbSpec', '#tbBuildBar', '#tbUltChip', '#tbPluschip', '#tbRoster'].forEach(s=>{ const e = q(s); if(e){ e.hidden = true; e._h = null; } });
+    ['#tbBus', '#tbLand', '#tbMates', '#tbStormMsg', '#tbMsg', '#tbWName', '#tbAmmo', '#tbPrompt', '#tbFeed', '#tbDmgs'].forEach(s=>{ const e = q(s); if(e) e.innerHTML = ''; }); q('#tbBus').className = 'tb-bus'; q('#tbMsg').className = 'tb-msg'; q('#tbHit').className = 'tb-hit'; q('#tbHurt').className = 'tb-hurt'; q('#tbStormFx').classList.remove('on');
+    S.msgT = 0; S.scoped = false; S.rosterOn = false; S.whoT = 0;
+  }
+  function showRoster(on){ if(!S) return; on = !!on && S.mode === 'match' && !!S.M && !S.M.bg; S.rosterOn = on; const el = $('#tbRoster', S.el); el.hidden = !on; if(on) el.innerHTML = rosterHtml(true); }
+  function whoTick(dt){
+    const M = S.M; S.whoT = (S.whoT || 0) - dt; if(S.whoT > 0) return; S.whoT = 0.25;
+    const w = $('#tbWho', S.el); w.hidden = !!M.bg || (!M.net && !S.touch); if(!w.hidden) $('#tbWhoN', S.el).textContent = M.chars.filter(c=> !c.isBot && c.alive).length;
+    if(S.rosterOn){ const el = $('#tbRoster', S.el), h = rosterHtml(true); if(el._h !== h){ el._h = h; el.innerHTML = h; } }
+    // your party, always in the corner of your eye
+    const mates = M.net && !M.bg ? M.chars.filter(c=> c !== M.me && isMate(c.netId)) : [], el = $('#tbMates', S.el); el.hidden = !mates.length; if(!mates.length) return;
+    const c = M.me.pos, h = mates.map(m=>{ const a = -(Math.atan2(m.pos.x - c.x, m.pos.z - c.z) - S.yaw); return `<div class="${m.alive ? '' : 'out'}"><i style="transform:rotate(${Math.round(a * 57.3)}deg)">▲</i><b>${esc(m.name)}</b><span>${m.alive ? m.state === 'bus' || m.state === 'wait' ? 'dropping' : Math.round(m.pos.distanceTo(c)) + ' m' : 'out'}</span></div>`; }).join(''); if(el._h !== h){ el._h = h; el.innerHTML = h; }
+  }
+  function drawMatesOn(x, toPx, big, size){
+    const M = S.M; if(!M.net) return; for(const m of M.chars){ if(m === M.me || !m.alive || !isMate(m.netId)) continue; let [a, b] = toPx(m.pos.x, m.pos.z); if(!big){ a = clamp(a, 9, size - 9); b = clamp(b, 9, size - 9); }
+      x.fillStyle = '#3fe070'; x.strokeStyle = '#06240f'; x.lineWidth = big ? 3 : 2; x.beginPath(); x.arc(a, b, big ? 10 : 7, 0, TAU); x.fill(); x.stroke(); if(big){ x.font = '900 18px "Nunito Sans", sans-serif'; x.textAlign = 'center'; x.lineWidth = 5; x.strokeStyle = 'rgba(0,0,0,0.75)'; x.strokeText(m.name, a, b - 16); x.fillStyle = '#b6ffc6'; x.fillText(m.name, a, b - 16); } }
+  }
+  function renderMusic(){ const b = $('#tbMusicBtn', S.el); b.textContent = S.music ? '🎵' : '🔇'; b.classList.toggle('off', !S.music); b.title = 'Lobby music: ' + (S.music ? 'on' : 'off'); }
   // matchmaking: find (or open) an online match and wait for it to start
   function goOnline(){
     $('#tbOnMsg', S.el).hidden = true;
@@ -1713,30 +1791,33 @@
       return;
     }
     S.net = { phase: 'queue', room: null };
-    netSendNow({ t: 'tb_queue', mode: S.duo && TB.Duo ? 'duo' : S.ult ? 'ult' : 'classic', bots: S.netBots });
+    netSendNow({ t: 'tb_queue', mode: pickedMode(), bots: pickedBots() });
     renderWait();
   }
   function netLeave(){
     if(!S || !S.net) return;
     netSendNow({ t: 'tb_leave' });
     S.net = null;
-    const w = $('#tbWait', S.el); if(w) w.hidden = true;
+    const w = $('#tbWait', S.el); if(w){ w.hidden = true; w._h = null; }
   }
+  // (drawn again only when something in it changed — the seconds tick on their own — so a button is never
+  // swapped for a new one while you're pressing it)
   function renderWait(){
     const el = $('#tbWait', S.el); if(!el || !S.net || S.net.phase === 'live') return;
+    if(!el._w){ el._w = true; el.addEventListener('click', (e)=>{ const b = e.target.closest('[data-w]'); if(!b || b.disabled || !S.net) return; Audio.ui(); if(b.dataset.w === 'start'){ netSendNow({ t: 'tb_start' }); b.textContent = 'STARTING…'; } else { netLeave(); ownSettings(); refreshLobby(); } }); }
     el.hidden = false;
-    const room = S.net.room;
-    if(!room){ el.innerHTML = `<div class="tb-wpanel"><h2>🌐 ONLINE</h2><div class="tb-spin"></div><p>Finding a match…</p><div class="row"><button class="tb-btn ghost" data-w="leave">Cancel</button></div></div>`; }
+    const room = S.net.room; let h, secs = 0;
+    if(!room){ h = `<div class="tb-wpanel"><h2>🌐 ONLINE</h2><div class="tb-spin"></div><p>Finding a match…</p><div class="row"><button class="tb-btn ghost" data-w="leave">Cancel</button></div></div>`; }
     else {
-      const host = room.host === Net.id, n = room.players.length, secs = Math.ceil((room.startsIn || 0) / 1000);
+      const host = room.host === Net.id, n = room.players.length; secs = Math.ceil((room.startsIn || 0) / 1000);
       const none = room.settings.bots === 'none', lv = TB.Bots.LEVELS[room.settings.bots] || TB.Bots.LEVELS.normal, canGo = !none || n >= 2;
-      el.innerHTML = `<div class="tb-wpanel"><h2>🌐 ONLINE MATCH</h2>
-        <div class="set"><span>${room.settings.mode === 'ult' ? '☄️ Ultimate' : '⚡ Classic'}</span><span>${none ? '🚫 No bots · real players only' : '🤖 ' + esc(lv.name) + ' bots'}</span></div>
-        <div class="who">${room.players.map(p=> `<div class="pl${p.id === Net.id ? ' me' : ''}">${p.id === room.host ? '👑 ' : ''}${esc(p.name)}${p.id === Net.id ? ' <small>(you)</small>' : ''}</div>`).join('')}</div>
-        <div class="cnt">${none ? (n < 2 ? `<b>${n}</b> player · waiting for someone else to join…` : `<b>${n}</b> players · starting in <b>${secs}s</b>`) : `<b>${n}</b> player${n === 1 ? '' : 's'} + <b>${Math.max(0, 24 - n)}</b> bots · starting in <b>${secs}s</b>`}</div>
+      h = `<div class="tb-wpanel"><h2>${inParty() ? '👥 PARTY MATCH' : '🌐 ONLINE MATCH'}</h2>
+        <div class="set"><span>${MODE_NAME[room.settings.mode] || MODE_NAME.classic}</span><span>${none ? '🚫 No bots · real players only' : '🤖 ' + esc(lv.name) + ' bots'}</span></div>
+        <div class="who">${room.players.map(p=> `<div class="pl${p.id === Net.id ? ' me' : isMate(p.id) ? ' mate' : ''}">${p.id === room.host ? '👑 ' : ''}${esc(p.name)}${p.id === Net.id ? ' <small>(you)</small>' : isMate(p.id) ? ' <small>(party)</small>' : ''}</div>`).join('')}${(room.coming || []).map(p=> `<div class="pl soon">⏳ ${esc(p.name)} <small>on the way…</small></div>`).join('')}</div>
+        <div class="cnt">${none ? (n < 2 ? `<b>${n}</b> player · waiting for someone else to join…` : `<b>${n}</b> players · starting in <b class="secs"></b>`) : `<b>${n}</b> player${n === 1 ? '' : 's'} + <b>${Math.max(0, 24 - n)}</b> bots · starting in <b class="secs"></b>`}</div>
         <div class="row">${host ? `<button class="tb-play small" data-w="start"${canGo ? '' : ' disabled'}>START NOW</button>` : '<span class="hint">The host can start early</span>'}<button class="tb-btn ghost" data-w="leave">Leave</button></div></div>`;
     }
-    $$('[data-w]', el).forEach(b=> b.addEventListener('click', ()=>{ Audio.ui(); if(b.dataset.w === 'start') netSendNow({ t: 'tb_start' }); else netLeave(); }));
+    if(el._h !== h){ el._h = h; el.innerHTML = h; } const q = $('.secs', el); if(q) q.textContent = secs + 's';
   }
 
   // ------------------------------------------------------------------ ULTIMATE: the purple meteor drop
@@ -1867,9 +1948,10 @@
     if(ch.state === 'sky'){
       const hs = dive ? 22 : 11, vy = dive ? -30 : -19;
       v.x = lerp(v.x, wx * hs, 1 - Math.exp(-dt * 1.8)); v.z = lerp(v.z, wz * hs, 1 - Math.exp(-dt * 1.8)); v.y = lerp(v.y, vy, 1 - Math.exp(-dt * 2.2));
-      if(above < 34 || (deploy && above < 90)){ ch.state = 'glide'; ch.glider.visible = true; if(!ch.isBot) Audio.glider(); }
+      if(above < 28 || (deploy && above < 60)){ ch.state = 'glide'; ch.glider.visible = true; if(!ch.isBot) Audio.glider(); }
     } else {
-      const hs = 13, vy = -6.2 - (dive ? 2.5 : 0);
+      // (a wave throwing you out of the sea: up first, then down like any glide)
+      const hs = ch.waveV || 17, vy = ch.boost > 0 ? 22 : -10 - (dive ? 7 : 0); if(ch.boost > 0) ch.boost -= dt;
       v.x = lerp(v.x, wx * hs, 1 - Math.exp(-dt * 1.3)); v.z = lerp(v.z, wz * hs, 1 - Math.exp(-dt * 1.3)); v.y = lerp(v.y, vy, 1 - Math.exp(-dt * 2));
     }
     ch.pos.addScaledVector(v, dt);
@@ -1879,10 +1961,37 @@
     const rr = Math.hypot(ch.pos.x, ch.pos.z); if(rr > W.WORLD_R){ ch.pos.x *= W.WORLD_R / rr; ch.pos.z *= W.WORLD_R / rr; }
     const g = groundY(ch.pos.x, ch.pos.z, ch.pos.y);
     if(ch.pos.y <= g + 0.05){
-      ch.pos.y = g; ch.state = 'ground'; ch.onGround = true; ch.glider.visible = false; v.set(0, 0, 0); ch.rig.group.rotation.x = 0;
+      ch.pos.y = g; ch.state = 'ground'; ch.onGround = true; ch.glider.visible = false; ch.waveV = 0; v.set(0, 0, 0); ch.rig.group.rotation.x = 0;
       if(!ch.isBot){ Audio.land(0.5); Audio.sky(false); }
     }
     ch.speed = Math.hypot(v.x, v.z);
+  }
+
+  // ---- where you're going to land: on land, or in the sea — and which way the nearest land is
+  function nearestLand(x, z){ const ok = S.M.arena ? (a, b)=> W.inside(a, b) > 8 : (a, b)=> W.onLand(a, b) && W.inside(a, b) > 14 && W.height(a, b) > W.SEA + 0.3;   // (well up the beach, not the waterline)
+    for(let r = 0; r <= 900; r += r < 120 ? 12 : 30) for(let n = 0; n < 24; n++){ const a = n * TAU / 24, q = x + Math.sin(a) * r, w = z + Math.cos(a) * r; if(ok(q, w)) return { x: q, z: w, d: r }; if(!r) break; } return null; }
+  function landing(me, dt){
+    const M = S.M; if(M.bg) return null; const L = M.land = M.land || { t: 0 }; L.t -= dt; if(L.t > 0) return L; L.t = 0.15;
+    const gy = Math.max(W.height(me.pos.x, me.pos.z), W.SEA, M.arena ? 0 : -1e9), T = Math.max(0, me.pos.y - gy) / Math.max(9, -me.vel.y), x = me.pos.x + me.vel.x * T, z = me.pos.z + me.vel.z * T;
+    L.x = x; L.z = z; L.wet = M.arena ? W.inside(x, z) < 3 : !W.onLand(x, z) || W.height(x, z) < W.SEA - 0.9; L.over = M.arena ? W.inside(me.pos.x, me.pos.z) < 8 : !W.onLand(me.pos.x, me.pos.z); L.near = L.wet || L.over ? nearestLand(me.pos.x, me.pos.z) : null;
+    if(L.near){ const dx = L.near.x - me.pos.x, dz = L.near.z - me.pos.z, d = Math.hypot(dx, dz) || 1; L.to = { x: dx / d, z: dz / d }; L.d = Math.round(d); } else L.to = null;
+    return L;
+  }
+  // a ring on the ground under you: green, or red over the sea
+  function landTick(){
+    const M = S.M, me = M.me, el = $('#tbLand', S.el), air = me.alive && !M.bg && (me.state === 'sky' || me.state === 'glide' || me.state === 'meteor'), L = air ? me.state === 'meteor' ? landing(me, 0.02) : M.land : null; let h = '';
+    if(L && L.x !== undefined){
+      if(!M.ring){ M.ring = new THREE.Group(); const g = new THREE.RingGeometry(1.7, 2.3, 40), d = new THREE.CircleGeometry(0.35, 16); g.rotateX(-Math.PI / 2); d.rotateX(-Math.PI / 2); const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, side: THREE.DoubleSide, fog: false }); M.ring.add(new THREE.Mesh(g, m), new THREE.Mesh(d, m)); M.ring.children.forEach(q=> q.renderOrder = 11); S.scene.add(M.ring); }
+      M.ring.visible = true; M.ring.children[0].material.color.setHex(L.wet ? 0xff4d4d : 0x7dff9b); M.ring.position.set(L.x, (M.arena ? 0 : Math.max(W.height(L.x, L.z), W.SEA)) + 0.25, L.z); M.ring.scale.setScalar(clamp(S.camera.position.distanceTo(M.ring.position) / 26, 1, 9) * (1 + Math.sin(S.t * 6) * 0.06));
+      if(L.wet && L.to){ const a = -(Math.atan2(L.to.x, L.to.z) - S.yaw); h = `<i style="transform:rotate(${Math.round(a * 57.3)}deg)">▲</i><b>${M.arena ? 'Off the edge!' : 'You\'re heading for the sea'}</b><small>${M.arena ? 'Steer back' : 'Land is ' + L.d + ' m this way'}</small>`; }
+    } else if(M.ring) M.ring.visible = false;
+    if(!h && me.alive && me.swim && !M.bg){ const w = Math.ceil((me.waveAt || 0) - M.t); h = `<i>🌊</i><b>${w > 0 ? 'Next wave in ' + w + 's' : S.touch ? 'Tap ⤒ to ride a wave' : 'Press SPACE to ride a wave'}</b><small>It throws you back towards land</small>`; }
+    if(el._h !== h){ el._h = h; el.innerHTML = h; el.hidden = !h; el.classList.toggle('warn', /edge|sea</.test(h)); }
+  }
+  function rideWave(me){
+    const M = S.M, n = nearestLand(me.pos.x, me.pos.z), a = n ? Math.atan2(n.x - me.pos.x, n.z - me.pos.z) : S.yaw; S.jumpPressed = false; me.waveAt = M.t + 4;
+    me.swim = false; me.onGround = false; me.state = 'glide'; me.glider.visible = true; me.boost = 1.7; me.pos.y += 0.6; const v = me.waveV = n ? clamp((Math.hypot(n.x - me.pos.x, n.z - me.pos.z) + 8) / 6, 10, 26) : 17; me.vel.set(Math.sin(a) * v, 16, Math.cos(a) * v); if(M.land) M.land.t = 0;
+    for(let i = 0; i < 5; i++) M.fx.emit('hit', me.pos.clone().add(new V3((Math.random() - 0.5) * 2, 0.6, (Math.random() - 0.5) * 2)), 1, 0xdff4ff); Audio.wave();
   }
 
   // ------------------------------------------------------------------ the storm
@@ -2335,7 +2444,10 @@
     let i, k, j;
     if(type === 'wall'){
       [i, k] = edgeDist >= 0.35 ? [pi, pk] : ahead(edgeDist + 0.5);
-      j = Math.floor((feet + 0.4) / L) + (pitch > 0.55 ? 1 : 0);
+      j = Math.floor((feet + 0.4) / L);
+      // on a hillside that level can be nearly all underground: if it wouldn't even reach your chest, go one up
+      if(!g.piece && (j + 1) * L - feet < 1.3) j++;
+      if(pitch > 0.55) j++;
       // a wall sits on an edge: the far edge of that cell in the facing direction
       if(dir === 0) return { t: 'wall', i, j, k: k + 1, axis: 'x', mat };
       if(dir === 2) return { t: 'wall', i, j, k, axis: 'x', mat };
@@ -2430,7 +2542,8 @@
     if(S.M && ch === S.M.me) S.M.myHeals = (S.M.myHeals || 0) + 1;
   }
   function select(ch, n){
-    if(n === ch.sel) return;
+    // (the one you already have, while building: back to it)
+    if(n === ch.sel){ if(!ch.isBot && S.build.on){ setBuild(false); hotbarDirty(); } return; }
     ch.sel = n; ch.reload = null; ch.using = null; ch.fireCd = Math.max(ch.fireCd, 0.18);
     if(!ch.isBot){ hotbarDirty(); if(S.build.on) setBuild(false); }
   }
@@ -2490,11 +2603,14 @@
     }
     if(me.state === 'sky' || me.state === 'glide'){
       me.yaw = S.yaw;
-      moveSky(me, dt, wx, wz, fwd > 0.3, S.jumpPressed);
+      // heading for the sea (or off the edge of the phone) with your hands off? It turns for the nearest land
+      const L = landing(me, dt); if(L && (L.wet || L.over) && L.to && wl < 0.15){ wx = L.to.x; wz = L.to.z; }
+      moveSky(me, dt, wx, wz, fwd > 0.3 || !!(k.ShiftLeft || k.ShiftRight || tin.down), S.jumpPressed);
       S.jumpPressed = false;
       return;
     }
     if(me.state !== 'ground') return;
+    if(me.swim && !M.bg && (S.jumpPressed || k.Space) && M.t > (me.waveAt || 0)) return rideWave(me);
     me.ads = (S.mouse.r || tin.aim) && !S.build.on && !!curWeapon(me) && !me.reload;
     S.ads = me.ads;
     const speed = me.using ? USE_SPEED : me.ads || k.ShiftLeft || k.ShiftRight ? WALK : RUN;
@@ -2702,6 +2818,7 @@
     updateRockets(dt);
     M.chests.forEach(c=>{ if(c.open && c.t < 1){ c.t += dt; c.mesh.userData.lid.rotation.x = -Math.min(1, c.t * 3) * 1.9; } else if(!c.open) c.mesh.userData.glow.material.opacity = 0.45 + Math.sin(S.t * 4 + c.pos.x) * 0.15; });
     if(M.me.alive) updateInteract(dt);
+    if(draw) landTick();
     M.fx.update(dt);
     updateTracers(dt);
     Audio.update(dt);
@@ -2712,7 +2829,7 @@
     if(!draw) return;
     cullFar(dt);
     if(!M.bg) countrySign(dt);
-    poseAll(dt);
+    poseAll(dt); tagsTick();
     if(inVR()) TB.VR.hud(dt); else updateHud(dt);
     if(M.bg){ M.bg.render(dt); return; }
     // keep the shadows around where you are
@@ -3153,7 +3270,7 @@
     if(S.miniT <= 0 || force){ S.miniT = 0.12; drawMini(); }
     if(S.mapOn && !M.bg) drawMap();
     if(M.bg) M.bg.hud(dt);
-    updateDmgNumbers(dt);
+    updateDmgNumbers(dt); whoTick(dt);
   }
   function renderHotbar(){
     const me = S.M.me, el = $('#tbHotbar', S.el);
@@ -3223,7 +3340,7 @@
     x.fillStyle = M.arena ? '#050816' : '#2b8ec0'; x.fillRect(0, 0, size, size);
     x.drawImage(img, sx, sz, sw, sw, 0, 0, size, size);
     drawStormOn(x, toPx, size / span);
-    drawVaultsOn(x, toPx, false);
+    drawVaultsOn(x, toPx, false); drawMatesOn(x, toPx, false, size);
     if(M.bus.mesh.visible){ x.strokeStyle = 'rgba(255,255,255,0.8)'; x.setLineDash([6, 5]); x.lineWidth = 2; x.beginPath(); const a = toPx(M.bus.from.x, M.bus.from.z), b = toPx(M.bus.to.x, M.bus.to.z); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); x.setLineDash([]); const p = toPx(M.bus.mesh.position.x, M.bus.mesh.position.z); x.fillStyle = '#ffd23f'; x.beginPath(); x.arc(p[0], p[1], 5, 0, 7); x.fill(); }
     // you: an arrow the way you face
     const p = toPx(me.pos.x, me.pos.z);
@@ -3254,7 +3371,7 @@
     x.fillStyle = M.arena ? '#050816' : '#2b8ec0'; x.fillRect(0, 0, size, size);
     x.drawImage(S.mini, 0, 0, size, size);
     drawStormOn(x, toPx, size / (2 * MAPR));
-    drawVaultsOn(x, toPx, true);
+    drawVaultsOn(x, toPx, true); drawMatesOn(x, toPx, true, size);
     x.textAlign = 'center';
     x.font = '800 12px "Nunito Sans", sans-serif';
     W.POIS.forEach(p=>{ const [px, py] = toPx(p.x, p.z); x.lineWidth = 3; x.strokeStyle = 'rgba(0,0,0,0.6)'; x.strokeText(p.name.toUpperCase(), px, py); x.fillStyle = '#fff'; x.fillText(p.name.toUpperCase(), px, py); });
@@ -3266,14 +3383,17 @@
   }
 
   // ------------------------------------------------------------------ input
+  function onTop(t){ if(S.el.contains(t)) return true; const q = t.getBoundingClientRect(); if(!q.width) return false; const e = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return !!e && (e === t || t.contains(e) || e.contains(t) && !e.contains(S.el)); }
   const BUILD_KEYS = { KeyQ: 'wall', KeyX: 'floor', KeyC: 'ramp', KeyV: 'cone', F1: 'wall', F2: 'floor', F3: 'ramp', F4: 'cone' };
   function onKey(e){
     if(!S || S.outfit) return;   // (the Neoblox locker is open on top: its keys are its own)
-    const t = e.target; if(t && (t.tagName === 'INPUT' && t.type !== 'range' || t.tagName === 'TEXTAREA')) return;
+    // typing? Only if you can see the box you're typing in: one that's underneath the game lets go of the keyboard
+    const t = e.target; if(t && (t.tagName === 'INPUT' && t.type !== 'range' || t.tagName === 'TEXTAREA' || t.isContentEditable)){ if(onTop(t)) return; try{ t.blur(); }catch(err){} e.preventDefault(); }
     e.stopImmediatePropagation();
     const down = e.type === 'keydown';
     if(down && ['Space', 'Tab', 'F1', 'F2', 'F3', 'F4', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
     S.keys[e.code] = down;
+    if(e.code === 'Tab' && !down && S.rosterOn && S.mode === 'match') showRoster(false);
     if(!down || e.repeat) return;
     Audio.resume();
     if(S.cine && S.cine.stage === 2){ if(e.code === 'Enter' || e.code === 'Space') S.cine.skip(); else if(e.code === 'Escape') S.cine.end(); return; }
@@ -3285,7 +3405,8 @@
     if(e.code === 'Escape'){ if(S.mapOn) toggleMap(false); else setPaused(!S.paused); return; }
     if(S.paused) return;
     const me = S.M.me;
-    if(e.code === 'KeyM' || e.code === 'Tab'){ toggleMap(); return; }
+    if(e.code === 'KeyM'){ toggleMap(); return; }
+    if(e.code === 'Tab'){ showRoster(true); return; }
     if(e.code === 'KeyT'){ toggleView(); return; }
     if(e.code === 'Space') S.jumpPressed = true;
     if(!me.alive) return;
@@ -3301,7 +3422,7 @@
   }
   function onMouseDown(e){
     if(!S || S.mode !== 'match' || S.paused || S.presim) return;
-    if(e.target !== S.canvas && !e.target.closest('.tb-hud') || e.target.closest('.tb-adminchip')) return;
+    if(e.target !== S.canvas && !e.target.closest('.tb-hud') || e.target.closest('.tb-adminchip, .tb-stats .who, .tb-roster')) return;
     Audio.resume();
     if(!S.touch && document.pointerLockElement !== S.canvas){ try{ S.canvas.requestPointerLock(); }catch(err){} if(S.M.me.state !== 'bus') return; }
     if(e.button === 0) S.mouse.l = true;
@@ -3310,6 +3431,8 @@
   function onMouseUp(e){ if(!S) return; if(e.button === 0) S.mouse.l = false; if(e.button === 2) S.mouse.r = false; }
   function onMouseMove(e){
     if(!S || S.mode !== 'match' || S.paused || document.pointerLockElement !== S.canvas) return;
+    // (some browsers send one huge jump just as the mouse is locked: that's not you)
+    if(S.newLock){ S.newLock = false; if(Math.abs(e.movementX) + Math.abs(e.movementY) > 80) return; }
     const k = S.sens * 0.00012 * (S.ads ? 0.6 / Math.max(1, (curWeapon(S.M.me) ? I.WEAPONS[curWeapon(S.M.me).w].zoom * 0.6 : 1)) : 1);
     S.yaw -= e.movementX * k; S.pitch -= e.movementY * k;
   }
@@ -3318,6 +3441,7 @@
     const me = S.M.me; select(me, (me.sel + (e.deltaY > 0 ? 1 : 5)) % 6);
   }
   function onLockChange(){
+    if(S && document.pointerLockElement === S.canvas) S.newLock = true;
     // (a lock that arrives late — during the cutscene, or after the match — is let go straight away)
     if(S && document.pointerLockElement === S.canvas && ((S.cine && S.cine.stage === 2) || S.mode !== 'match' || S.adminOn)){ document.exitPointerLock(); return; }
     if(S && S.mode === 'match' && !S.touch && document.pointerLockElement !== S.canvas && !S.mapOn && !S.paused && !S.adminOn && S.M && S.M.me.alive && !S.manual) setPaused(true);
@@ -3325,7 +3449,7 @@
   const ctx = (e)=>{ if(S) e.preventDefault(); };
   // touch: a joystick on the left, drag anywhere else to look, buttons on the right.
   // (touches on a menu belong to the menu: cancelling them would kill its taps, sliders and scrolling)
-  const TOUCH_MENUS = '.tb-bgmap, .tb-bgtelb, .tb-pause, .tb-admin, .tb-adminchip, .tb-map, .tb-results, .tb-spec';
+  const TOUCH_MENUS = '.tb-stats .who, .tb-roster, .tb-bgmap, .tb-bgtelb, .tb-pause, .tb-admin, .tb-adminchip, .tb-map, .tb-results, .tb-spec';
   const onMenu = (t)=> !!(t.target.closest && t.target.closest(TOUCH_MENUS));
   function onTouchStart(e){
     if(!S || S.mode !== 'match') return;
@@ -3401,7 +3525,7 @@
   function setPaused(on){
     if(S.mode !== 'match') return;
     S.paused = on;
-    if(on){ renderPauseAssist(); renderView(); const b = $('#tbPause [data-a=tel]', S.el); b.hidden = !S.M.bg; if(S.M.bg) b.textContent = '📡 Telemetry: ' + (S.M.bg.telOn() ? 'On' : 'Off'); }
+    showRoster(false); if(on){ $('#tbPMode', S.el).textContent = matchName(); $('#tbPWho', S.el).innerHTML = S.M.bg ? '' : rosterHtml(false); renderPauseAssist(); renderView(); const b = $('#tbPause [data-a=tel]', S.el); b.hidden = !S.M.bg; if(S.M.bg){ b.textContent = '📡 Telemetry: ' + (S.M.bg.telOn() ? 'On' : 'Off'); b.classList.toggle('sw-on', !!S.M.bg.telOn()); b.classList.toggle('sw-off', !S.M.bg.telOn()); } }
     $('#tbPause', S.el).hidden = !on;
     $('#tbPause [data-a=gfx]', S.el).textContent = 'Graphics: ' + (S.gfx === 'high' ? 'High' : 'Fast');
     S.mouse.l = S.mouse.r = false; S.keys = {};
@@ -3844,10 +3968,15 @@
       ${won && M.gotRoyale ? `<div class="tb-unlock"><div class="cr">👑</div><div class="tx"><b>${runLvOf(M.gotRoyale) > 1 ? 'RUN CONTINUED · ULTIMATE LV ' + runLvOf(M.gotRoyale) : "YOU'RE AN ULTIMATE · LV 1"}</b><small>Continue your run: crash into a match that's already going, with all of this loot and +${ULT_SHIELD} shield</small></div><div class="loot">${loadoutIcons(M.gotRoyale)}</div></div>` : ''}
       ${!won && M.runSaved ? `<div class="tb-unlock anchor"><div class="cr">⚓</div><div class="tx"><b>RUN SAVED · ULTIMATE LV ${runLvOf(M.pass)}</b><small>The Ultimate Anchor kept your run, your level and the loot you came in with</small></div></div>` : ''}
       ${!won && M.runOver ? `<div class="tb-unlock over"><div class="cr">💔</div><div class="tx"><b>RUN OVER · ULTIMATE LV ${runLvOf(M.pass)}</b><small>Win a match to start a new run</small></div></div>` : ''}
-      <div class="btns">${won && M.gotRoyale ? '<button class="tb-play small royal" data-r="royale">👑 CONTINUE RUN</button>' : ''}${!won && M.runSaved ? '<button class="tb-play small royal" data-r="royale">⚓ CONTINUE RUN</button>' : ''}<button class="tb-play small${won && M.gotRoyale ? ' alt' : ''}" data-r="again">PLAY AGAIN</button>${!won && S.spectate ? '<button class="tb-btn" data-r="watch">Spectate</button>' : ''}<button class="tb-btn ghost" data-r="lobby">Lobby</button></div></div>`;
+      <div class="btns">${won && M.gotRoyale ? '<button class="tb-play small royal" data-r="royale">👑 CONTINUE RUN</button>' : ''}${!won && M.runSaved ? '<button class="tb-play small royal" data-r="royale">⚓ CONTINUE RUN</button>' : ''}<button class="tb-play small${won && M.gotRoyale ? ' alt' : ''}" data-r="again">${inParty() ? iLead() ? 'PLAY TOGETHER AGAIN' : 'READY FOR THE NEXT ONE' : 'PLAY AGAIN'}</button>${!won && S.spectate ? '<button class="tb-btn" data-r="watch">Spectate</button>' : ''}<button class="tb-btn ghost" data-r="lobby">Lobby</button></div></div>`;
     $$('[data-r]', el).forEach(b=> b.addEventListener('click', ()=>{
       const r = b.dataset.r;
-      if(r === 'again'){ Audio.ui(); const wasNet = !!M.net; netLeave(); disposeMatch(); if(wasNet) goOnline(); else startMatch({}); }
+      if(r === 'again'){
+        Audio.ui(); const wasNet = !!M.net, duo = !!M.duo; netLeave();
+        if(inParty()){ enterLobby(); playNow(); return; }
+        if(wasNet){ enterLobby(); goOnline(); return; }
+        disposeMatch(); startMatch(duo ? { duo: true } : {});
+      }
       else if(r === 'royale'){ Audio.ui(); continueRun(); }
       else if(r === 'lobby'){ netLeave(); enterLobby(); }
       else if(r === 'watch'){ el.hidden = true; const sp = $('#tbSpec', S.el); sp.hidden = false; sp.innerHTML = `SPECTATING <b>${esc(S.spectate.name)}</b> <button class="tb-btn" id="tbSpecBack">Results</button>`; $('#tbSpecBack', S.el).addEventListener('click', ()=>{ sp.hidden = true; el.hidden = false; }); }
@@ -3871,10 +4000,35 @@
       if(!ac){ try{ ac = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){ ac = null; return; }
         master = ac.createGain(); const comp = ac.createDynamicsCompressor(); comp.threshold.value = -12; comp.ratio.value = 6; master.connect(comp); comp.connect(ac.destination); A.volume(); }
       if(ac.state === 'suspended' && !(S && S.paused)) ac.resume().catch(()=>{});
+      if(musWant && !mus) A.lobby(true);
     };
     A.volume = ()=>{ if(master && S) master.gain.value = (S.vol / 100) * 0.7; };
     A.pause = (p)=>{ if(ac){ p ? ac.suspend() : ac.resume(); } };
-    A.stop = ()=>{ if(ac){ try{ ac.close(); }catch(e){} } ac = null; busN = skyN = stormN = metN = null; };
+    A.stop = ()=>{ if(mus){ clearInterval(mus.iv); mus = null; } if(ac){ try{ ac.close(); }catch(e){} } ac = null; busN = skyN = stormN = metN = null; };
+    // ---- the lobby: a slow stormy tune made on the fly (nobody else's song), wind over the headland, and
+    // thunder far away now and then. It fades out when a match starts, and gives way to your own lobby music.
+    let mus = null, musWant = false; const hz = (m)=> 440 * Math.pow(2, (m - 69) / 12);
+    const CHORDS = [[45, 57, 60, 64, 71], [41, 57, 60, 65, 67], [48, 55, 60, 64, 71], [43, 55, 59, 62, 69], [45, 57, 60, 64, 72], [41, 53, 57, 60, 67], [38, 53, 57, 62, 65], [40, 56, 59, 62, 68]];
+    const TUNE = [76, 0, 74, 72, 0, 71, 72, 0, 74, 0, 72, 69, 0, 67, 69, 0, 71, 0, 72, 74, 0, 76, 74, 0, 72, 71, 69, 0, 68, 0, 71, 0];
+    function voice(t, f, dur, type, vol, cut, dest, a){ const o = ac.createOscillator(), g = ac.createGain(), q = ac.createBiquadFilter(); o.type = type; o.frequency.value = f; q.type = 'lowpass'; q.frequency.value = cut; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + a); g.gain.setValueAtTime(vol, t + Math.max(a, dur * 0.6)); g.gain.linearRampToValueAtTime(0.0001, t + dur); o.connect(q); q.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.05); }
+    function step(n, t){
+      const m = mus, bar = Math.floor(n / 16), s = n % 16, C = CHORDS[bar % 8], full = bar % 16 >= 4, lead = bar % 16 >= 8, L = 60 / 88 / 4;
+      if(s === 0){ C.slice(1).forEach((k, i)=>{ voice(t + i * 0.02, hz(k), L * 16.6, 'sawtooth', 0.020, 620 + (bar % 4) * 130, m.g, 1.1); voice(t, hz(k) * 1.004, L * 16.6, 'triangle', 0.028, 1500, m.g, 0.9); }); }
+      if(s === 0 || s === 6 || s === 10) voice(t, hz(C[0] - 12 + 12), L * (s ? 3 : 5), 'triangle', 0.13, 420, m.g, 0.02);
+      if(s % 2 === 0){ const k = C[1 + [0, 2, 3, 1, 2, 3, 1, 2][s / 2]] + 12; voice(t, hz(k), L * 2.4, 'triangle', s % 4 ? 0.020 : 0.030, 2600, m.echo, 0.005); }
+      if(full && s % 8 === 0){ tone(t, 105, 42, 0.22, 'sine', 0.30, m.g, 0.003); } if(full && s % 4 === 2) noise(t, 0.05, 'highpass', 7000, 1, 0.028, m.g, 0.002); if(full && s === 12) noise(t, 0.16, 'bandpass', 1800, 0.8, 0.055, m.g, 0.003);
+      if(lead && s % 4 === 0){ const k = TUNE[(bar % 8) * 4 + s / 4]; if(k) voice(t, hz(k), L * 4.4, 'sine', 0.055, 3200, m.echo, 0.03); }
+    }
+    A.lobby = (on)=>{
+      musWant = !!on; const mine = typeof LobbyMusic !== 'undefined' && LobbyMusic.audio && !LobbyMusic.audio.paused;
+      if(on && ac && ac.state !== 'closed' && !mus && !mine && S && S.mode === 'lobby'){
+        const g = ac.createGain(), e = ac.createDelay(1), fb = ac.createGain(), eg = ac.createGain(); g.gain.setValueAtTime(0.0001, ac.currentTime); g.gain.linearRampToValueAtTime(0.85, ac.currentTime + 2.5); g.connect(master); e.delayTime.value = 60 / 88 * 0.75; fb.gain.value = 0.34; eg.gain.value = 1; eg.connect(g); eg.connect(e); e.connect(fb); fb.connect(e); e.connect(g);
+        const w = nsrc(true), wf = ac.createBiquadFilter(), wg = ac.createGain(), lfo = ac.createOscillator(), lg = ac.createGain(); wf.type = 'bandpass'; wf.frequency.value = 380; wf.Q.value = 0.7; wg.gain.value = 0.05; lfo.frequency.value = 0.07; lg.gain.value = 170; lfo.connect(lg); lg.connect(wf.frequency); w.connect(wf); wf.connect(wg); wg.connect(g); w.start(); lfo.start();
+        mus = { g, echo: eg, n: 0, t: ac.currentTime + 0.1, src: [w, lfo], th: ac.currentTime + 9, iv: setInterval(()=>{ if(!mus || !ac || ac.state !== 'running') return; if(mus.t < ac.currentTime) mus.t = ac.currentTime + 0.05; while(mus.t < ac.currentTime + 0.35){ step(mus.n++, mus.t); mus.t += 60 / 88 / 4; } if(ac.currentTime > mus.th){ mus.th = ac.currentTime + 14 + Math.random() * 16; const t = ac.currentTime; noise(t, 2.6, 'lowpass', 190, 0.6, 0.20 + Math.random() * 0.12, mus.g, 0.25); } }, 90) };
+      } else if(!on && mus){ const m = mus; mus = null; clearInterval(m.iv); if(ac && ac.state !== 'closed'){ const t = ac.currentTime; m.g.gain.cancelScheduledValues(t); m.g.gain.setValueAtTime(m.g.gain.value, t); m.g.gain.linearRampToValueAtTime(0.0001, t + 0.7); setTimeout(()=>{ try{ m.src.forEach(q=> q.stop()); m.g.disconnect(); }catch(e){} }, 900); } }
+    };
+    A.lobbyOn = ()=> !!mus;
+    A.wave = ()=>{ if(!ok()) return; const t = ac.currentTime, f = noise(t, 1.5, 'bandpass', 420, 0.8, 0.7, master, 0.05); f.frequency.exponentialRampToValueAtTime(2600, t + 1.1); tone(t, 90, 220, 0.9, 'sine', 0.35, master, 0.05); };
     let metN = null;
     const ok = ()=> !!ac && ac.state !== 'closed' && !(S && S.silent);
     A.ui = ()=>{ if(!ok()) return; const t = ac.currentTime; tone(t, 880, 1320, 0.08, 'triangle', 0.15, master); };

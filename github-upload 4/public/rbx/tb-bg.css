@@ -2,7 +2,6 @@
 .tb{ --bgme:#4dc3ff; --bgfoe:#ff7a3c; }
 /* ---- the mode card and its switch */
 .tb-bgm{ max-width:none; margin-bottom:10px; background:linear-gradient(100deg,rgba(10,40,74,.86),rgba(74,34,10,.86)); border-color:rgba(120,200,255,.55); }
-.tb-bgm input:checked + .sw{ background:linear-gradient(90deg,#1c8be0,#ff7a3c); box-shadow:0 0 14px rgba(90,180,255,.7); }
 .tb.bgm .tb-bgm{ box-shadow:0 0 0 2px #7fd0ff, 0 0 26px rgba(70,170,255,.45); }
 .tb.bgm .tl-modes, .tb.bgm .tb-sub ~ .tb-ult, .tb.bgm .tb-botlv{ opacity:.32; pointer-events:none; }
 .tl-news .art.bgm{ background:radial-gradient(circle at 30% 30%,#2a78b8,#0b1c33 62%,#5a2a10); }

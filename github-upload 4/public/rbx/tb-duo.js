@@ -144,7 +144,7 @@
     const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xfff4d6, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending })); sun.position.set(560, 1000, 380); sun.scale.set(260, 260, 1); dome.add(sun);
     grp.add(dome);
     // the Earth, far below (it stays put; you're the one in orbit)
-    const earth = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 24), new THREE.MeshStandardMaterial({ map: earthTex(), roughness: 0.9, metalness: 0, fog: false, emissive: 0x050d1c, emissiveIntensity: 0.4 }));
+    const earth = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 24), new THREE.MeshStandardMaterial({ map: earthTex(), color: 0x8e8e8e, roughness: 0.9, metalness: 0, fog: false, emissive: 0x050d1c, emissiveIntensity: 0.4 }));
     earth.position.set(700, -1400, -900); earth.rotation.set(0.35, 0, 0.2); grp.add(earth);
     const atm = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0x6fb8ff, transparent: true, opacity: 0.5, depthWrite: false, fog: false, blending: THREE.AdditiveBlending })); atm.position.copy(earth.position); atm.scale.set(2200, 2200, 1); atm.material.opacity = 0.35; grp.add(atm);
     grp.userData.earth = earth;
@@ -195,7 +195,7 @@
   function iconsGroup(){
     const grp = new THREE.Group(), L = layout();
     L.icons.forEach((ic)=>{
-      const m = new THREE.Mesh(iconGeo(), new THREE.MeshStandardMaterial({ map: iconTex(ic.k), roughness: 0.35, metalness: 0.05, emissive: 0xffffff, emissiveMap: iconTex(ic.k), emissiveIntensity: 0.32 }));
+      const m = new THREE.Mesh(iconGeo(), new THREE.MeshStandardMaterial({ map: iconTex(ic.k), color: 0xc4c4c4, roughness: 0.5, metalness: 0.02, emissive: 0xffffff, emissiveMap: iconTex(ic.k), emissiveIntensity: 0.26, envMapIntensity: 0.35 }));
       m.position.set(ic.x, 0, ic.z); m.castShadow = true; m.receiveShadow = true;
       grp.add(m); ic.mesh = m;
     });
@@ -216,7 +216,7 @@
     const rr = (x0, z0, x1, z1, r)=>{ x.beginPath(); x.moveTo(px(x0) + r, px(z0)); x.arcTo(px(x1), px(z0), px(x1), px(z1), r); x.arcTo(px(x1), px(z1), px(x0), px(z1), r); x.arcTo(px(x0), px(z1), px(x0), px(z0), r); x.arcTo(px(x0), px(z0), px(x1), px(z0), r); x.closePath(); };
     rr(-AX, -AZ, AX, AZ, CR * sc); x.fillStyle = '#2b3550'; x.fill();
     rr(-AX + 4, -AZ + 4, AX - 4, AZ - 4, (CR - 4) * sc);
-    const g = x.createLinearGradient(0, px(-AZ), 0, px(AZ)); g.addColorStop(0, '#3a3f6e'); g.addColorStop(0.55, '#6b5a7a'); g.addColorStop(1, '#2a2f4a'); x.fillStyle = g; x.fill();
+    const g = x.createLinearGradient(0, px(-AZ), 0, px(AZ)); g.addColorStop(0, '#5b7fd6'); g.addColorStop(0.5, '#a07cd0'); g.addColorStop(1, '#d98f8a'); x.fillStyle = g; x.fill();
     x.strokeStyle = 'rgba(255,255,255,0.18)'; x.lineWidth = Math.max(1, sc * 1.2); x.beginPath(); x.moveTo(px(0), px(-AZ + 4)); x.lineTo(px(0), px(AZ - 4)); x.stroke();
     layout().icons.forEach(ic=>{ const [a] = COLORS[ic.k % 12]; x.fillStyle = a; const s = ICON * sc; x.fillRect(px(ic.x) - s / 2, px(ic.z) - s / 2, s, s); });
     x.fillStyle = 'rgba(255,255,255,0.75)'; x.font = `800 ${Math.round(size * 0.05)}px sans-serif`; x.textAlign = 'center'; x.fillText('9:41', px(-78), px(-58));
@@ -263,6 +263,34 @@
     }));
   };
 
+  // the wallpaper you fight on: bright, so bots, loot and shadows stand out against it (the phone's own
+  // picture is nearly black). A soft grid shows how far away things are; darker bands mark the edge.
+  function wallpaper(small){
+    const k = small ? 'wallS' : 'wall';
+    return _tex[k] || (_tex[k] = canvasTex(small ? 1024 : 2048, small ? 728 : 1456, (x, w, h)=>{
+      const X = (v)=> (v / AX * 0.5 + 0.5) * w, Z = (v)=> (v / AZ * 0.5 + 0.5) * h, u = w / (2 * AX);
+      let g = x.createLinearGradient(0, 0, w, h); [[0, '#3f86f5'], [0.32, '#8a74f0'], [0.6, '#ea78b0'], [0.82, '#ff9d6b'], [1, '#3fcfd0']].forEach(([a, c])=> g.addColorStop(a, c)); x.fillStyle = g; x.fillRect(0, 0, w, h);
+      // slow waves of light
+      [['rgba(255,255,255,0.10)', 0.30, 0.16, 0.9], ['rgba(90,210,255,0.22)', 0.52, 0.12, 2.1], ['rgba(255,196,110,0.22)', 0.74, 0.14, 3.4]].forEach(([c, y, a, p])=>{ x.fillStyle = c; x.beginPath(); x.moveTo(0, h); for(let i = 0; i <= 64; i++) x.lineTo(i / 64 * w, h * (y + a * Math.sin(i / 64 * 5.2 + p))); x.lineTo(w, h); x.closePath(); x.fill(); });
+      // the grid: every 10 m, and a stronger line every 50
+      for(let v = -120; v <= 120; v += 10){ x.strokeStyle = v % 50 ? 'rgba(20,24,70,0.13)' : 'rgba(20,24,70,0.24)'; x.lineWidth = u * (v % 50 ? 0.12 : 0.22); x.beginPath(); x.moveTo(X(v), 0); x.lineTo(X(v), h); if(Math.abs(v) < AZ){ x.moveTo(0, Z(v)); x.lineTo(w, Z(v)); } x.stroke(); }
+      // the hinge, the clock
+      g = x.createLinearGradient(X(-3.5), 0, X(3.5), 0); g.addColorStop(0, 'rgba(20,20,60,0)'); g.addColorStop(0.5, 'rgba(20,20,60,0.32)'); g.addColorStop(1, 'rgba(20,20,60,0)'); x.fillStyle = g; x.fillRect(X(-3.5), 0, 7 * u, h);
+      x.fillStyle = 'rgba(255,255,255,0.92)'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `800 ${Math.round(21 * u)}px "Nunito Sans", system-ui, sans-serif`; x.fillText('9:41', X(-78), Z(-52));
+      // the last few metres before the edge: a warning stripe
+      x.strokeStyle = 'rgba(255,72,72,0.55)'; x.lineWidth = u * 1.1; const e = 5.2, r = CR - e; x.beginPath(); x.moveTo(X(-AX + e + r), Z(-AZ + e)); x.arcTo(X(AX - e), Z(-AZ + e), X(AX - e), Z(AZ - e), r * u); x.arcTo(X(AX - e), Z(AZ - e), X(-AX + e), Z(AZ - e), r * u); x.arcTo(X(-AX + e), Z(AZ - e), X(-AX + e), Z(-AZ + e), r * u); x.arcTo(X(-AX + e), Z(-AZ + e), X(AX - e), Z(-AZ + e), r * u); x.closePath(); x.stroke();
+    }));
+  }
+  D.floor = function(small){
+    const e = 2.6, ax = AX - e, az = AZ - e, r = CR - e, sh = new THREE.Shape();
+    sh.moveTo(-ax + r, -az); sh.lineTo(ax - r, -az); sh.quadraticCurveTo(ax, -az, ax, -az + r); sh.lineTo(ax, az - r); sh.quadraticCurveTo(ax, az, ax - r, az); sh.lineTo(-ax + r, az); sh.quadraticCurveTo(-ax, az, -ax, az - r); sh.lineTo(-ax, -az + r); sh.quadraticCurveTo(-ax, -az, -ax + r, -az);
+    const g = new THREE.ShapeGeometry(sh, 10), p = g.attributes.position, uv = g.attributes.uv; for(let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / AX * 0.5 + 0.5, p.getY(i) / AZ * 0.5 + 0.5); g.rotateX(-Math.PI / 2);
+    const t = wallpaper(small); t.anisotropy = small ? 2 : 8;
+    // (half its own light, half the light on it: it shines, and still shows everyone's shadow)
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.14, color: 0x757575, roughness: 0.9, metalness: 0, envMapIntensity: 0.12, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
+    m.position.y = 0.012; m.receiveShadow = true; m.name = 'duoFloor'; return m;
+  };
+
   // the phone as the arena: open, screen up, its glass at y = 0, centred on the origin
   D.arenaPhone = function(inst){
     const holder = new THREE.Group();
@@ -273,7 +301,7 @@
     // (you're looking across it from a metre or two up: tone down the mirror-like coat, or the glass
     // just shows the sky)
     inst.scene.traverse(o=>{ if(!o.isMesh) return; o.receiveShadow = true; o.castShadow = false; const m = o.material; if(m){ if(m.clearcoat) m.clearcoat = Math.min(m.clearcoat, 0.06); if('envMapIntensity' in m) m.envMapIntensity = 0.45; } });
-    inst.screens.forEach(m=>{ m.emissiveIntensity = 1.7; m.userData.glow0 = 1.7; });   // (a bright screen to fight on)
+    inst.screens.forEach(m=>{ m.visible = false; });   // (the arena has a wallpaper of its own: D.floor)
     return holder;
   };
   // (until the model has loaded: a plain dark slab with a glowing screen, so the match can start)

@@ -548,8 +548,12 @@ const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 256 * 1024, v
 // ---- state ----
 /** id -> { ws, id, name, avatar, x,y,z,ry, anim, world, partyCode, alive } */
 const players = new Map();
-/** code -> { leader, members: Set<id>, voice: Set<id> } */
+// There is ONE party system, this one. A party is a leader and everyone who came with them, wherever
+// they are on Neoblox; Thunder Battle's matchmaking (tbmatch.js) and Battlegrounds ask it who belongs
+// together (partyOf). The game shows it in one window too: public/rbx/party.js.
+/** code -> { leader, members: Set<id>, voice: Set<id>, ready: Set<id>, invited: Set<id>, back: Map<key, { lead, at }>, emptyAt } */
 const parties = new Map();
+const PARTY_MAX = 8, PARTY_BACK_MS = 60000;   // (a dropped connection can come back to its place for a minute)
 /** everyone currently in the site-wide voice room (not party-scoped) */
 const globalVoice = new Set();
 // Mesh WebRTC means every extra participant adds a connection to everyone else already in the
@@ -585,6 +589,7 @@ const nc = require('./neoconnect')({ players, accounts, send, DATA_DIR });
 // (its anti-cheat reports what it catches: logged, and after a few, a report for admins to review)
 const tbm = require('./tbmatch')({ players, send,
   partyOf: (p) => { const party = p.partyCode && parties.get(p.partyCode); return party ? { leader: party.leader, mates: [...party.members].filter(id => id !== p.id).map(id => players.get(id)).filter(Boolean) } : null; },
+  onStatus: (ids) => ids.forEach(i => { const p = players.get(i), party = p && p.partyCode && parties.get(p.partyCode); if(!party) return; if(tbm.status(i) === 'match') party.ready.delete(i); touchParty(p.partyCode); }),
   onCheat: (p, what, detail) => tbCheat(p, what, detail) });
 function tbCheat(p, what, detail){
   sec.event('cheat', { player: p.name, user: p.userId || null, what, detail: String(detail || '').slice(0, 120) });
@@ -650,7 +655,8 @@ function partyRoster(code){
   if(!party) return [];
   return [...party.members].map(id => {
     const p = players.get(id);
-    return p ? { id: p.id, name: p.name, avatar: p.avatar, inVoice: party.voice.has(id) } : null;
+    // (where they are, and whether they're waiting for a match, in one, or ready: so nobody has to guess)
+    return p ? { id: p.id, name: p.name, avatar: p.avatar, inVoice: party.voice.has(id), world: p.world || null, tb: tbm.status(id), ready: party.ready.has(id) } : null;
   }).filter(Boolean);
 }
 function globalVoiceRoster(){
@@ -668,19 +674,34 @@ function broadcastPartyUpdate(code){
   const party = parties.get(code);
   if(!party) return;
   const msg = { t:'party_update', code, leader: party.leader, members: partyRoster(code) };
-  for(const id of party.members) sendTo(id, msg);
+  // (key: yours alone — it gets you back in, as the leader if you were, after a dropped connection)
+  for(const id of party.members){ const p = players.get(id); if(p) send(p.ws, Object.assign({ key: p.partyKey || null }, msg)); }
 }
-function leavePartyInternal(id){
-  const p = players.get(id);
+// something about a member changed (where they are, a match…): tell the party, once for a burst of changes
+const partyDirty = new Set();
+function touchParty(code){ if(!partyDirty.size) setTimeout(()=>{ const a = [...partyDirty]; partyDirty.clear(); a.forEach(broadcastPartyUpdate); }, 40); partyDirty.add(code); }
+function newParty(p){
+  const code = makePartyCode();
+  parties.set(code, { leader: p.id, members: new Set([p.id]), voice: new Set(), ready: new Set(), invited: new Set(), back: new Map(), emptyAt: 0 });
+  p.partyCode = code; p.partyKey = crypto.randomBytes(9).toString('hex');
+  return code;
+}
+function endParty(code){ const party = parties.get(code); if(!party) return; parties.delete(code); for(const i of party.invited) sendTo(i, { t:'party_invite_gone', code }); }
+setInterval(()=>{ const now = Date.now(); for(const [code, party] of parties) if(!party.members.size && now - party.emptyAt > PARTY_BACK_MS) endParty(code); }, 15000).unref();
+function leavePartyInternal(id, dropped){
+  const p = dropped || players.get(id);
   if(!p || !p.partyCode) return;
-  const code = p.partyCode;
+  const code = p.partyCode, key = p.partyKey;
   const party = parties.get(code);
-  p.partyCode = null;
+  p.partyCode = null; p.partyKey = null;
   if(!party) return;
   party.members.delete(id);
   party.voice.delete(id);
+  party.ready.delete(id);
+  // (the connection dropped: keep their place for a minute, and the party too if they were alone in it)
+  if(dropped && key) party.back.set(key, { lead: party.leader === id, at: Date.now() });
   if(party.members.size === 0){
-    parties.delete(code);
+    if(dropped) party.emptyAt = Date.now(); else endParty(code);
     return;
   }
   if(party.leader === id){
@@ -918,6 +939,7 @@ wss.on('connection', (ws, req) => {
             if(other.id !== id && other.world === player.world && other.pstate) send(ws, { t:'pstate', id:other.id, dead:other.pstate.dead, stats:other.pstate.stats, veh:other.pstate.veh || null });
             if(other.id !== id && other.world === player.world && other.animState) send(ws, { t:'anim', id:other.id, tracks:other.animState });
           }
+          if(player.partyCode) touchParty(player.partyCode);
           if(player.world === BATTLE_WORLD) battleEnter(player);
           const gk = gameKeyForWorld(player.world);
           if(gk){ gameStat(gk).visits++; gameStatsDirty = true; }
@@ -1163,9 +1185,7 @@ wss.on('connection', (ws, req) => {
       }
       case 'party_create': {
         if(player.partyCode) leavePartyInternal(id);
-        const code = makePartyCode();
-        parties.set(code, { leader: id, members: new Set([id]), voice: new Set() });
-        player.partyCode = code;
+        const code = newParty(player);
         if(player.userId){ const u = accounts.getUser(player.userId); if(u) accounts.notePartyJoin(u); }
         broadcastPartyUpdate(code);
         break;
@@ -1174,12 +1194,18 @@ wss.on('connection', (ws, req) => {
         if(sec.limit('pjoin:' + ip, 20, 60000)){ send(ws, { t:'party_error', reason:'not_found', code:'' }); break; }
         const code = String(msg.code || '').toUpperCase().trim().slice(0, 8);
         const party = parties.get(code);
-        if(!party){ send(ws, { t:'party_error', reason:'not_found', code }); break; }
+        // (back: this is the game itself, picking up after a dropped connection — no need to say it's over)
+        if(!party){ send(ws, { t:'party_error', reason: msg.key ? 'back' : 'not_found', code }); break; }
+        if(player.partyCode === code){ broadcastPartyUpdate(code); break; }
+        if(party.members.size >= PARTY_MAX){ send(ws, { t:'party_error', reason:'full', code }); break; }
         if(player.partyCode) leavePartyInternal(id);
-        party.members.add(id);
-        player.partyCode = code;
+        const back = typeof msg.key === 'string' && party.back.get(msg.key); if(back) party.back.delete(msg.key);
+        party.members.add(id); party.invited.delete(id); party.emptyAt = 0;
+        if(party.members.size === 1 || (back && back.lead && Date.now() - back.at < PARTY_BACK_MS)) party.leader = id;
+        player.partyCode = code; player.partyKey = crypto.randomBytes(9).toString('hex');
         if(player.userId){ const u = accounts.getUser(player.userId); if(u) accounts.notePartyJoin(u); }
         broadcastPartyUpdate(code);
+        tbm.callIn(player);   // (they're waiting for a match right now: in you go)
         break;
       }
       case 'party_leave': {
@@ -1190,15 +1216,26 @@ wss.on('connection', (ws, req) => {
       case 'party_invite': {
         if(!sec.bucket(player.invB = player.invB || {}, 0.2, 5)) break;
         const target = players.get(String(msg.targetId || ''));
-        if(!target) break;
+        if(!target || target.id === id) break;
         let code = player.partyCode;
-        if(!code){
-          code = makePartyCode();
-          parties.set(code, { leader: id, members: new Set([id]), voice: new Set() });
-          player.partyCode = code;
-          broadcastPartyUpdate(code);
-        }
-        send(target.ws, { t:'party_invited', from:id, name:player.name, code });
+        if(!code){ code = newParty(player); broadcastPartyUpdate(code); }
+        const party = parties.get(code);
+        if(party.members.has(target.id)){ send(ws, { t:'party_error', reason:'already', code, name: target.name }); break; }
+        party.invited.add(target.id);
+        send(target.ws, { t:'party_invited', from:id, name:player.name, code, n: party.members.size, world: player.world || null });
+        send(ws, { t:'party_invite_sent', to: target.id, name: target.name });
+        break;
+      }
+      case 'party_decline': {
+        if(!sec.bucket(player.decB = player.decB || {}, 1, 5)) break;
+        const party = parties.get(String(msg.code || '').toUpperCase().slice(0, 8));
+        if(party && party.invited.delete(id)) for(const mid of party.members) if(mid === msg.from) sendTo(mid, { t:'party_declined', name: player.name });
+        break;
+      }
+      case 'party_ready': {
+        const party = partyOf(id); if(!party || !sec.bucket(player.rdyB = player.rdyB || {}, 2, 6)) break;
+        if(msg.on) party.ready.add(id); else party.ready.delete(id);
+        broadcastPartyUpdate(player.partyCode);
         break;
       }
       case 'gvoice_join': {
@@ -1272,7 +1309,7 @@ wss.on('connection', (ws, req) => {
     players.delete(id);
     nc.onClose(player);
     tbm.onClose(player); bg.onClose(player);
-    leavePartyInternal(id);
+    leavePartyInternal(id, player);   // (they're already off the list: hand them over, or they'd stay in the party as a ghost)
     if(globalVoice.has(id)){
       globalVoice.delete(id);
       for(const pid of globalVoice) sendTo(pid, { t:'gvoice_peer_leave', id });

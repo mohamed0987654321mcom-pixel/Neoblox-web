@@ -504,7 +504,7 @@
 
   // ------------------------------------------------------------------ input
   function installInput(){
-    const typing = (e)=> e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+    const typing = (e)=>{ const t = e.target; if(!t || !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return false; if(S.el.contains(t)) return true; const q = t.getBoundingClientRect(), a = q.width ? document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2) : null; if(a && (a === t || t.contains(a))) return true; try{ t.blur(); }catch(err){} return false; };   // (a chat box underneath the game doesn't get your keys)
     S._kd = (e)=>{
       if(!S || typing(e)) return;
       Audio.resume();

@@ -751,7 +751,7 @@
   W.buildSea = function(opts){
     if(opts && opts.real) return TB.Real.sea();
     const g = new THREE.PlaneGeometry(6000, 6000, 1, 1); g.rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ color: 0x2ea7d8, shininess: 90, specular: 0x9fdcff, transparent: true, opacity: 0.84 }));
+    const m = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ color: 0x2ea7d8, shininess: 160, specular: 0x24404c, transparent: true, opacity: 0.84 }));
     m.position.y = SEA;
     const grp = new THREE.Group(); grp.add(m);
     return grp;

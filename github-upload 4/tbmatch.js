@@ -14,7 +14,8 @@
 'use strict';
 const crypto = require('crypto');
 
-module.exports = function({ players, send, onCheat, partyOf }){
+module.exports = function({ players, send, onCheat, partyOf, onStatus }){
+  const HOLD_MS = 25000;            // how long a seat is kept for a party member who's on the way
   const MAX_PLAYERS = 24, WAIT_MS = 30000, ROOM_TTL_MS = 25 * 60 * 1000;
   // invading: one invader per match, only after the drop is over and not in the last few minutes,
   // and only while enough people are still in it
@@ -90,53 +91,61 @@ module.exports = function({ players, send, onCheat, partyOf }){
   }
   const MODES = new Set(['classic', 'ult', 'duo']), BOTS = new Set(['none', 'easy', 'normal', 'hard', 'insane']);
   // 'none' = real players only: those rooms need at least two people to start
+  const EASIER = ['easy', 'normal', 'hard', 'insane'];
   const playersOnly = (room)=> room.settings.bots === 'none';
   const rooms = new Map();          // id -> room
   const roomOf = new Map();         // player id -> room id
 
   function info(p){ return { id: p.id, name: p.name, avatar: p.avatar, isAdmin: !!p.isAdmin }; }
   function members(room){ return room.members.map(id => players.get(id)).filter(Boolean); }
+  // seats kept for party members on their way here
+  function coming(room){ const now = Date.now(); for(const [id, at] of room.holds) if(at < now || !players.has(id) || roomOf.get(id) === room.id) room.holds.delete(id); return [...room.holds.keys()]; }
+  const seats = (room, forId)=> MAX_PLAYERS - room.members.length - coming(room).filter(id => id !== forId).length;
+  const status = (ids)=>{ if(onStatus) try{ onStatus(ids); }catch(e){} };
   function toRoom(room, msg, exceptId){ for(const p of members(room)) if(p.id !== exceptId) send(p.ws, msg); }
   function roomMsg(room){
     return { t:'tb_room', id: room.id, state: room.state, host: room.host, settings: room.settings,
-      players: members(room).map(info), max: MAX_PLAYERS, startsIn: room.state === 'wait' ? Math.max(0, room.startAt - Date.now()) : 0 };
+      players: members(room).map(info), coming: coming(room).map(id => ({ id, name: players.get(id).name })), max: MAX_PLAYERS, startsIn: room.state === 'wait' ? Math.max(0, room.startAt - Date.now()) : 0 };
   }
-  function openRoom(settings){
-    // players-only rooms and rooms with bots don't mix
-    // (the iPhone Duo event's matches are on their own: a giant phone in space, not the island)
-    for(const r of rooms.values()) if(r.state === 'wait' && r.members.length < MAX_PLAYERS && playersOnly(r) === (settings.bots === 'none') && (r.settings.mode === 'duo') === (settings.mode === 'duo')) return r;
-    return null;
+  // a room that's waiting for the match you picked: the same mode (Classic, Ultimate, iPhone Duo — so
+  // what you chose is what you get), and players-only rooms and rooms with bots don't mix. The same
+  // bots first; otherwise any, and the room takes the easier of the two. `need`: seats for your party.
+  function openRoom(settings, player, need){
+    const ok = [...rooms.values()].filter(r => r.state === 'wait' && r.settings.mode === settings.mode && playersOnly(r) === (settings.bots === 'none') && seats(r, player.id) >= need);
+    return ok.find(r => r.settings.bots === settings.bots) || ok[0] || null;
   }
   function join(player, settings){
     leave(player, true);
     // a party sticks together: go where a party member is waiting (if there's room)
     let room = null;
     const pt = partyOf ? partyOf(player) : null;
-    if(pt) for(const m of pt.mates){ const r = rooms.get(roomOf.get(m.id)); if(r && r.state === 'wait' && r.members.length < MAX_PLAYERS){ room = r; break; } }
-    if(!room) room = openRoom(settings);
+    if(pt) for(const m of pt.mates){ const r = rooms.get(roomOf.get(m.id)); if(r && r.state === 'wait' && seats(r, player.id) >= 1){ room = r; break; } }
+    if(!room){ room = openRoom(settings, player, 1 + (pt && pt.leader === player.id ? pt.mates.length : 0)); if(room && settings.bots !== 'none' && EASIER.indexOf(settings.bots) < EASIER.indexOf(room.settings.bots)) room.settings = Object.assign({}, room.settings, { bots: settings.bots }); }
     if(!room){
-      room = { id: crypto.randomBytes(6).toString('hex'), state: 'wait', host: player.id, members: [], settings, createdAt: Date.now(), startAt: Date.now() + WAIT_MS, taken: new Set() };
+      room = { id: crypto.randomBytes(6).toString('hex'), state: 'wait', host: player.id, members: [], settings, createdAt: Date.now(), startAt: Date.now() + WAIT_MS, taken: new Set(), holds: new Map() };
       rooms.set(room.id, room);
     }
     room.members.push(player.id);
-    roomOf.set(player.id, room.id);
-    toRoom(room, roomMsg(room));
-    if(room.members.length >= MAX_PLAYERS) start(room);
+    roomOf.set(player.id, room.id); room.holds.delete(player.id);
+    toRoom(room, roomMsg(room)); status([player.id]);
+    if(room.members.length >= MAX_PLAYERS || (room.go && !coming(room).length)) start(room);
   }
   function start(room){
     if(room.state !== 'wait') return;
     if(playersOnly(room) && room.members.length < 2) return;
+    room.holds.clear();
     room.state = 'live'; room.startedAt = Date.now();
     room.seed = crypto.randomBytes(4).readUInt32BE(0);
     const roster = members(room).map(info);
     room.roster = roster; room.log = []; room.logBytes = 0; room.snaps = new Map(); room.al = null;
     toRoom(room, { t:'tb_go', id: room.id, seed: room.seed, host: room.host, settings: room.settings, roster });
+    status(room.members);
   }
   function leave(player, quiet){
     const rid = roomOf.get(player.id); if(!rid) return;
     roomOf.delete(player.id);
     const room = rooms.get(rid); if(!room) return;
-    room.members = room.members.filter(id => id !== player.id);
+    room.members = room.members.filter(id => id !== player.id); if(!quiet) status([player.id]);
     if(!room.members.length){ rooms.delete(rid); return; }
     if(room.host === player.id){ room.host = room.members[0]; if(room.state === 'live') toRoom(room, { t:'tb_host', id: room.host }); }
     if(room.state === 'live') toRoom(room, { t:'tb_left', id: player.id });
@@ -147,6 +156,7 @@ module.exports = function({ players, send, onCheat, partyOf }){
     for(const room of rooms.values()){
       // (a players-only room with one person in it keeps waiting for someone else)
       if(room.state === 'wait' && now >= room.startAt && playersOnly(room) && room.members.length < 2){ room.startAt = now + WAIT_MS; toRoom(room, roomMsg(room)); }
+      else if(room.state === 'wait' && room.go && (now >= room.go || !coming(room).length)) start(room);
       else if(room.state === 'wait' && now >= room.startAt) start(room);
       else if(room.state === 'wait') toRoom(room, { t:'tb_tick', startsIn: room.startAt - now, n: room.members.length });
       if(room.state === 'live' && now - room.startedAt > ROOM_TTL_MS){ for(const id of room.members) roomOf.delete(id); rooms.delete(room.id); }
@@ -169,14 +179,34 @@ module.exports = function({ players, send, onCheat, partyOf }){
         if(pt && pt.leader === player.id && Date.now() - (player.tbPartyAt || 0) > 3000){
           player.tbPartyAt = Date.now();
           const room = rooms.get(roomOf.get(player.id));
-          for(const m of pt.mates) if(!roomOf.has(m.id)) send(m.ws, { t:'tb_party_go', mode: room ? room.settings.mode : settings.mode, bots: room ? room.settings.bots : settings.bots, by: player.name });
+          if(!room || room.state !== 'wait') return;
+          // everyone who isn't here yet, wherever they are: called in, a seat kept, and time to get to it
+          const far = pt.mates.filter(m => roomOf.get(m.id) !== room.id);
+          for(const m of far) room.holds.set(m.id, Date.now() + HOLD_MS);
+          if(far.length) room.startAt = Math.max(room.startAt, Date.now() + 15000);
+          for(const m of far) send(m.ws, { t:'tb_party_go', mode: room.settings.mode, bots: room.settings.bots, by: player.name, startsIn: room.startAt - Date.now() });
+          if(far.length) toRoom(room, roomMsg(room));
         }
+        return;
+      }
+      case 'tb_pass': {
+        // a party member who isn't coming this time: their seat is free, nobody waits for them
+        for(const room of rooms.values()) if(room.state === 'wait' && room.holds.delete(player.id)){ toRoom(room, roomMsg(room)); if(room.go && !coming(room).length) start(room); }
+        return;
+      }
+      case 'tb_party_bg': {
+        // the party leader dropped into Battlegrounds: the same call (it has no rooms and no seats — drop in any time)
+        const pt = partyOf ? partyOf(player) : null;
+        if(!pt || pt.leader !== player.id || Date.now() - (player.tbPartyAt || 0) < 3000) return;
+        player.tbPartyAt = Date.now(); for(const m of pt.mates) send(m.ws, { t:'tb_party_go', mode: 'bg', bots: 'none', by: player.name });
         return;
       }
       case 'tb_leave': leave(player); return;
       case 'tb_start': {
         const room = rooms.get(roomOf.get(player.id));
-        if(room && room.host === player.id) start(room);
+        if(!room || room.host !== player.id || room.state !== 'wait') return;
+        // (friends on their way: as soon as they're in, or in 8 seconds)
+        if(coming(room).length){ room.go = Date.now() + 8000; room.startAt = Math.min(room.startAt, room.go); toRoom(room, roomMsg(room)); } else start(room);
         return;
       }
       case 'tb_s': case 'tb_ev': {
@@ -205,7 +235,7 @@ module.exports = function({ players, send, onCheat, partyOf }){
         if(!room){ send(player.ws, { t:'tb_inv_none' }); return; }
         room.invaded = player.id;
         room.members.push(player.id);
-        roomOf.set(player.id, room.id);
+        roomOf.set(player.id, room.id); status([player.id]);
         // (their Ultimate level: how many vaults their arrival opens)
         const lv = Math.max(1, Math.min(99, Math.floor(+msg.lv) || 1));
         toRoom(room, { t:'tb_invader', p: Object.assign(info(player), { lv }) }, player.id);
@@ -255,5 +285,12 @@ module.exports = function({ players, send, onCheat, partyOf }){
     return ok[0] || null;
   }
   function onClose(player){ leave(player); }
-  return { handle, onClose };
+  // for the party window: waiting for a match, in one, or neither
+  function statusOf(id){ const r = rooms.get(roomOf.get(id)); return !r ? null : r.state === 'wait' ? 'queue' : 'match'; }
+  // someone joined a party that's in a waiting room: a seat for them there, and the call to come
+  function callIn(player){
+    const pt = partyOf ? partyOf(player) : null; if(!pt || roomOf.has(player.id)) return;
+    for(const m of pt.mates){ const r = rooms.get(roomOf.get(m.id)); if(!r || r.state !== 'wait' || seats(r, player.id) < 1) continue; r.holds.set(player.id, Date.now() + HOLD_MS); r.startAt = Math.max(r.startAt, Date.now() + 12000); send(player.ws, { t:'tb_party_go', mode: r.settings.mode, bots: r.settings.bots, by: m.name, startsIn: r.startAt - Date.now() }); toRoom(r, roomMsg(r)); return; }
+  }
+  return { handle, onClose, callIn, status: statusOf };
 };

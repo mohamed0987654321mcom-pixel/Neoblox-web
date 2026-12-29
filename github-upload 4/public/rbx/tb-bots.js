@@ -16,15 +16,31 @@
   const score = (it)=> it && it.kind === 'weapon' ? WPREF[it.w] + it.r * 0.8 : -1;
 
   // how tough the bots are (picked in the lobby): how good they are, how well they aim, how fast
-  // they react, how far away they start a fight, how often they build when shot
+  // they react, how far away they start a fight, how often they build when shot. And what's fair to a
+  // real player (bots don't get any of this from each other):
+  //   grace   seconds after you land before anyone picks a fight with you (over as soon as you hurt someone)
+  //   crowd   how many of them may be after you at the same time
+  //   settle  how wild the first shots are: it takes a bot a second or two to get its aim in
   const LEVELS = Bots.LEVELS = {
-    easy:   { name:'Easy',   skill:[0.0, 0.3],   aim:1.8,  react:1.7,  range:0.7,  build:0.35 },
-    normal: { name:'Normal', skill:[0.2, 0.85],  aim:1,    react:1,    range:1,    build:1 },
-    hard:   { name:'Hard',   skill:[0.55, 0.95], aim:0.62, react:0.65, range:1.2,  build:1.4 },
-    insane: { name:'Insane', skill:[0.88, 1.0],  aim:0.36, react:0.4,  range:1.35, build:1.9 },
+    easy:   { name:'Easy',   skill:[0.0, 0.3],   aim:1.8,  react:1.7,  range:0.7,  build:0.35, grace:20, crowd:1,  settle:0.12 },
+    normal: { name:'Normal', skill:[0.2, 0.75],  aim:1.12, react:1.15, range:0.95, build:1,    grace:12, crowd:2,  settle:0.075 },
+    hard:   { name:'Hard',   skill:[0.55, 0.95], aim:0.62, react:0.65, range:1.2,  build:1.4,  grace:4,  crowd:3,  settle:0.025 },
+    insane: { name:'Insane', skill:[0.88, 1.0],  aim:0.36, react:0.4,  range:1.35, build:1.9,  grace:0,  crowd:99, settle:0 },
   };
+  // your first few matches (M.rookie): Normal goes easier on you still. Easy already does; Hard and Insane are what you asked for
+  const ROOKIE = Object.assign({}, LEVELS.normal, { aim:1.45, react:1.45, grace:18, crowd:1, settle:0.10 });
+  const levelFor = Bots.levelFor = (M)=> M.rookie && M.botLevel === 'normal' ? ROOKIE : LEVELS[M.botLevel] || LEVELS.normal;
+  // may this bot go after that player?
+  function fair(b, o, M){
+    if(o.isBot) return true;
+    if(o._gT === undefined && o.state === 'ground') o._gT = M.t;
+    const L = b.bot.lv; if(b.bot.enemy === o) return true;
+    if(M.t - (o._gT === undefined ? M.t : o._gT) < L.grace && !(o.dmgDealt > 0) && M.t - b.bot.alert > 3) return false;
+    let n = 0; for(const q of M.chars) if(q !== b && q.isBot && q.alive && q.bot && q.bot.enemy === o && M.t - q.bot.seen < 2) n++;
+    return n < L.crowd;
+  }
   Bots.init = function(b, M, r){
-    const LV = LEVELS[M.botLevel] || LEVELS.normal;
+    const LV = levelFor(M);
     // where to land: somewhere with loot, sometimes a quiet house, sometimes a hot drop
     const spots = W.chestSpots;
     const sp = spots[(r() * spots.length) | 0];
@@ -100,14 +116,14 @@
     if(B.look <= 0){
       B.look = 0.3 + B.r() * 0.15;
       let best = null, bd = 1e9;
-      for(const o of M.chars){ if(o === b || !o.alive || o.state === 'bus' || o.state === 'wait' || o.state === 'meteor') continue; const d = o.pos.distanceTo(b.pos); if(d < bd){ bd = d; best = o; } }
+      for(const o of M.chars){ if(o === b || !o.alive || o.state === 'bus' || o.state === 'wait' || o.state === 'meteor') continue; const d = o.pos.distanceTo(b.pos); if(d < bd && fair(b, o, M)){ bd = d; best = o; } }
       // no gun: only fight back if someone's hitting you
       // (early on, everyone's busy looting: they only pick fights close by)
       const range = anyWeapon(b) ? (M.t < 110 ? 32 : 62) * B.lv.range : M.t - B.alert < 3 ? 6 : 0;
       if(best && bd < range){
         const e = eye(b), tgt = best.pos.clone().add(new V3(0, 1.3, 0)), dir = tgt.clone().sub(e).normalize();
         const h = api.trace(e, dir, bd + 2, b);
-        if(h && h.ch === best){ if(!B.enemy || B.enemy !== best) B.react = (lerp(0.9, 0.28, B.skill) + B.r() * 0.3) * B.lv.react; B.enemy = best; B.seen = M.t; }
+        if(h && h.ch === best){ if(!B.enemy || B.enemy !== best){ B.react = (lerp(0.9, 0.28, B.skill) + B.r() * 0.3) * B.lv.react; B.aimT = 0; } B.enemy = best; B.seen = M.t; }
       }
       if(B.enemy && (!B.enemy.alive || M.t - B.seen > 4)) B.enemy = null;
     }
@@ -184,7 +200,7 @@
       if(visible && B.react <= 0 && def && !b.using){
         const e = eye(b), aimAt = en.pos.clone().add(new V3(0, B.r() < 0.12 + B.skill * 0.15 ? 1.85 : 1.25, 0));
         // aim error: worse when far, when they move, when it's a bad bot
-        const err = (lerp(0.1, 0.03, B.skill) + (en.speed > 2 ? 0.025 : 0) + (td > 40 ? 0.02 : 0) + (M.t < 110 ? 0.03 : 0)) * B.lv.aim;
+        const err = (lerp(0.1, 0.03, B.skill) + (en.speed > 2 ? 0.025 : 0) + (td > 40 ? 0.02 : 0) + (M.t < 110 ? 0.03 : 0)) * B.lv.aim + (en.isBot ? 0 : B.lv.settle * Math.exp(-(B.aimT = (B.aimT || 0) + dt) / 1.1));
         const dir = aimAt.sub(e).normalize();
         b.pitch = Math.asin(clamp(dir.y, -1, 1));
         const facing = Math.abs(angDiff(yawT, b.yaw)) < 0.25;

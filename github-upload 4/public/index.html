@@ -547,6 +547,7 @@
 <link rel="stylesheet" href="rbx/ultimate.css">
 <link rel="stylesheet" href="rbx/lobby-avenue.css">
 <link rel="stylesheet" href="rbx/meteor.css">
+<link rel="stylesheet" href="rbx/party.css">
 <link rel="stylesheet" href="rbx/connect.css">
 <link rel="stylesheet" href="rbx/admin.css">
 <link rel="stylesheet" href="rbx/race.css">
@@ -1105,22 +1106,9 @@
       <div class="net-note">Live party chat &amp; voice need the Neoblox server running on this domain — this preview is offline/solo. Deploy <code>neoblox-server</code> (see README) to turn this on.</div>
     </div>
     <div class="party-body" id="partyBodyOnline" hidden>
-      <div id="partyNoPartyRow">
-        <div class="party-row">
-          <button class="btn small primary" id="btnCreateParty" style="flex:1;">➕ Create party</button>
-        </div>
-        <div class="party-row" style="margin-top:8px;">
-          <input type="text" id="partyJoinCode" placeholder="Party code" maxlength="6" style="text-transform:uppercase;">
-          <button class="btn small ghost" id="btnJoinParty">Join</button>
-        </div>
-      </div>
+      <!-- the party itself: rbx/party.js draws it (the same window as in Thunder Battle) -->
+      <div id="npBox"></div>
       <div id="partyHasPartyRow" hidden>
-        <div class="party-row" style="align-items:center;">
-          <div style="flex:1;font-size:12px;color:var(--ink-dim);">Code: <b id="partyCodeLabel" style="color:var(--accent3);letter-spacing:0.08em;">—</b></div>
-          <button class="btn small ghost" id="btnCopyPartyCode">Copy</button>
-          <button class="btn small danger" id="btnLeaveParty">Leave</button>
-        </div>
-        <div class="party-members" id="partyMembers" style="margin-top:8px;"></div>
         <div class="voice-row" style="margin-top:8px;">
           <button class="btn small studio" id="btnToggleVoice">🎙️ Join voice</button>
           <button class="btn small ghost" id="btnToggleMute" hidden>🔇 Mute</button>
@@ -1142,7 +1130,7 @@
       </div>
       <div class="chat-log" id="chatLog"><div class="chat-empty">No messages yet — say hi!</div></div>
       <div class="chat-input-row">
-        <input type="text" id="chatInput" placeholder="Message…" maxlength="480">
+        <input type="text" id="chatInput" placeholder="Message… (press / to chat)" maxlength="480">
         <button class="btn small primary" id="btnSendChat">Send</button>
       </div>
     </div>
@@ -1741,11 +1729,14 @@ function netHandleMessage(msg){
       battleOnRoundEnd(msg);
       break;
     case 'party_update':
-      Net.party = msg.code ? { code:msg.code, leader:msg.leader, members:msg.members } : null;
+      Net.party = msg.code ? { code:msg.code, leader:msg.leader, members:msg.members, key:msg.key||null } : null;
       netEmit('party', Net.party);
       break;
     case 'party_error':
-      netEmit('party_error', msg.reason, msg.code);
+      netEmit('party_error', msg.reason, msg.code, msg.name);
+      break;
+    case 'party_invite_gone': case 'party_invite_sent': case 'party_declined':
+      netEmit('party_note', msg);
       break;
     case 'party_invited':
       netEmit('party_invited', msg);
@@ -4942,7 +4933,7 @@ function renderPlayerList(){
   });
   list.innerHTML = rows.join('');
   list.querySelectorAll('.invite-btn').forEach(btn=>{
-    btn.addEventListener('click', (e)=>{ e.stopPropagation(); netSend({ t:'party_invite', targetId: btn.dataset.pid }); showToast('Party invite sent!'); });
+    btn.addEventListener('click', (e)=>{ e.stopPropagation(); NeoParty.invite(btn.dataset.pid); });
   });
 }
 function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -5282,13 +5273,10 @@ function initPartyUI(){
   const dock = document.getElementById('partyDock');
   const panel = document.getElementById('partyPanel');
   const dot = document.getElementById('partyDot');
-  const cnt = document.getElementById('partyCnt');
   const statusDot = document.getElementById('partyStatusDot');
   const statusText = document.getElementById('partyStatusText');
   const bodyOffline = document.getElementById('partyBodyOffline');
   const bodyOnline = document.getElementById('partyBodyOnline');
-  const noPartyRow = document.getElementById('partyNoPartyRow');
-  const hasPartyRow = document.getElementById('partyHasPartyRow');
 
   function refreshConnUI(){
     const online = Net.connected;
@@ -5304,50 +5292,9 @@ function initPartyUI(){
   dock.addEventListener('click', ()=>{ panel.hidden = !panel.hidden; if(!panel.hidden) renderChatLog(); });
   document.getElementById('btnClosePartyPanel').addEventListener('click', ()=>{ panel.hidden = true; });
 
-  document.getElementById('btnCreateParty').addEventListener('click', ()=> netSend({ t:'party_create' }));
-  document.getElementById('btnJoinParty').addEventListener('click', ()=>{
-    const code = document.getElementById('partyJoinCode').value.trim().toUpperCase();
-    if(code) netSend({ t:'party_join', code });
-  });
-  document.getElementById('btnLeaveParty').addEventListener('click', ()=>{
-    if(Voice.active) voiceLeave();
-    netSend({ t:'party_leave' });
-  });
-  document.getElementById('btnCopyPartyCode').addEventListener('click', ()=>{
-    if(Net.party) {
-      const doCopy = navigator.clipboard && navigator.clipboard.writeText
-        ? navigator.clipboard.writeText(Net.party.code)
-        : Promise.reject();
-      doCopy.then(()=>showToast('Party code copied!')).catch(()=>showToast('Code: '+Net.party.code));
-    }
-  });
-
-  function renderParty(party){
-    Net.party = party;
-    const cntEl = cnt;
-    if(party){
-      noPartyRow.hidden = true; hasPartyRow.hidden = false;
-      document.getElementById('partyCodeLabel').textContent = party.code;
-      document.getElementById('partyMembers').innerHTML = party.members.map(m=>{
-        const shirt = (m.avatar&&m.avatar.shirt) || '#4de3ff';
-        const you = m.id===Net.id ? ' (you)' : '';
-        return `<div class="party-member"><span class="swatch-mini" style="background:${shirt}"></span><span class="who">${escapeHtml(m.name||'Player')}${you}</span><span class="mic${m.inVoice?' on':''}">${m.inVoice?'🎙️':'🔈'}</span></div>`;
-      }).join('');
-      cntEl.hidden = party.members.length<=1; cntEl.textContent = party.members.length;
-    } else {
-      noPartyRow.hidden = false; hasPartyRow.hidden = true;
-      cntEl.hidden = true;
-      if(Voice.active) voiceLeave();
-    }
-  }
-  netOn('party', renderParty);
-  netOn('party_error', (reason, code)=>{ showToast(reason==='not_found' ? ('No party found for '+code) : 'Party error'); });
-  netOn('party_invited', (msg)=>{
-    showToast((msg.name||'Someone')+' invited you to their party — code '+msg.code);
-    const inp = document.getElementById('partyJoinCode');
-    if(inp) inp.value = msg.code;
-    panel.hidden = false;
-  });
+  // (the party window, its code, members and invites: rbx/party.js. Here: only its voice room.)
+  netOn('party', (party)=>{ document.getElementById('partyHasPartyRow').hidden = !party; if(!party && Voice.active) voiceLeave(); });
+  if(window.NeoParty) NeoParty.init();
 
   // ---- chat ----
   document.getElementById('chatTabParty').addEventListener('click', ()=> setChatScope('party'));
@@ -5399,7 +5346,10 @@ function initPartyUI(){
     input.value = '';
   }
   document.getElementById('btnSendChat').addEventListener('click', sendChat);
-  document.getElementById('chatInput').addEventListener('keydown', (e)=>{ if(e.key==='Enter') sendChat(); e.stopPropagation(); });
+  // (sent, or Esc: the keyboard is the game's again. / opens the chat)
+  document.getElementById('chatInput').addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ sendChat(); e.target.blur(); } else if(e.key==='Escape') e.target.blur(); e.stopPropagation(); });
+  window.addEventListener('pointerdown', (e)=>{ const a = document.activeElement; if(a && a.id==='chatInput' && !panel.contains(e.target)) a.blur(); }, true);
+  window.addEventListener('keydown', (e)=>{ const t = e.target; if(e.key!=='/' || App.mode!=='lobby' || netRoomOpen() || uiBlocking() || (t && /^(INPUT|TEXTAREA)$/.test(t.tagName))) return; e.preventDefault(); panel.hidden = false; renderChatLog(); try{ if(document.pointerLockElement) document.exitPointerLock(); }catch(err){} document.getElementById('chatInput').focus(); });
 
   // ---- voice ----
   document.getElementById('btnToggleVoice').addEventListener('click', ()=>{
@@ -7359,6 +7309,7 @@ document.addEventListener('DOMContentLoaded', async ()=>{
   // ensureRenderer() starts the real render loop itself the moment a renderer actually exists.
 });
 </script>
+<script src="rbx/party.js"></script>
 <script src="rbx/hud.js"></script>
 <script src="rbx/animate.js"></script>
 <script src="rbx/animpacks.js"></script>

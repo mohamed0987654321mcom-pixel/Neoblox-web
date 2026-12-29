@@ -795,6 +795,54 @@ async function ugcUpload(token, fields, glb, png){
       const r = await api('GET', '/api/ice');
       assert.ok(r.data.iceServers[0].urls.some(u => u.startsWith('stun:')));
     });
+    await check('one party: someone who disconnects is really gone, and somebody real leads it', async ()=>{
+      const mk = async (name)=>{ const c = await wsClient(); c.send({ t:'hello', name }); await wait(80); c.id = c.inbox.find(m => m.t==='welcome').id; c.last = (t)=> c.inbox.filter(m => m.t===t).pop(); return c; };
+      const a = await mk('Lead'), b = await mk('Two'), c = await mk('Three');
+      a.send({ t:'party_create' }); await wait(80); const code = a.last('party_update').code, key = a.last('party_update').key; assert.match(key, /^[0-9a-f]{18}$/);
+      for(const p of [b, c]) p.send({ t:'party_join', code: code.toLowerCase() }); await wait(120);
+      assert.deepEqual(b.last('party_update').members.map(m => m.name), ['Lead', 'Two', 'Three']); assert.equal(b.last('party_update').leader, a.id);
+      assert.notEqual(b.last('party_update').key, key);                                             // (each has a key of their own)
+      a.ws.terminate(); await wait(250);
+      let u = b.last('party_update'); assert.equal(u.members.length, 2); assert.ok(u.members.some(m => m.id === u.leader), 'the leader is someone who is here');
+      // the leader is back within a minute: their place, and the crown
+      const a2 = await mk('Lead'); a2.send({ t:'party_join', code, key }); await wait(150);
+      u = b.last('party_update'); assert.equal(u.members.length, 3); assert.equal(u.leader, a2.id);
+      a2.send({ t:'party_join', code, key }); await wait(80); assert.equal(b.last('party_update').members.length, 3);
+      // where everyone is, and who's ready
+      b.send({ t:'presence', x:0,y:1,z:0, ry:0, world:'tb' }); b.send({ t:'party_ready', on:true }); await wait(150);
+      const m = a2.last('party_update').members.find(x => x.id === b.id); assert.equal(m.world, 'tb'); assert.equal(m.ready, true); assert.equal(m.tb, null);
+      // alone, dropped, back: the code still works; left on purpose: it's over, and whoever was invited is told
+      b.send({ t:'party_leave' }); c.send({ t:'party_leave' }); await wait(80); const k2 = a2.last('party_update').key; a2.ws.terminate(); await wait(150);
+      const a3 = await mk('Lead'); a3.send({ t:'party_join', code, key: k2 }); await wait(120); assert.equal(a3.last('party_update').leader, a3.id);
+      a3.send({ t:'party_invite', targetId: b.id }); await wait(100); const inv = b.last('party_invited'); assert.equal(inv.code, code); assert.equal(inv.name, 'Lead'); assert.equal(inv.world, null); assert.equal(a3.last('party_invite_sent').name, 'Two');
+      b.send({ t:'party_decline', code, from: a3.id }); await wait(100); assert.equal(a3.last('party_declined').name, 'Two');
+      a3.send({ t:'party_invite', targetId: c.id }); await wait(100); a3.send({ t:'party_leave' }); await wait(100); assert.equal(c.last('party_invite_gone').code, code); c.send({ t:'party_join', code }); await wait(80); assert.equal(c.last('party_error').reason, 'not_found');
+      // eight at most
+      b.send({ t:'party_create' }); await wait(80); const c8 = b.last('party_update').code, more = []; for(let i = 0; i < 8; i++){ const q = await mk('M' + i); q.send({ t:'party_join', code: c8 }); more.push(q); } await wait(150); assert.equal(b.last('party_update').members.length, 8); assert.equal(more[7].last('party_error').reason, 'full');
+      [a3, b, c, ...more].forEach(q => q.ws.close()); await wait(100);
+    });
+    await check('Thunder Battle: a party lands in the same match, and you get the mode you picked', async ()=>{
+      const mk = async (name)=>{ const c = await wsClient(); c.send({ t:'hello', name }); await wait(60); c.id = c.inbox.find(m => m.t==='welcome').id; c.last = (t)=> c.inbox.filter(m => m.t===t).pop(); return c; };
+      const x = await mk('Stranger'), a = await mk('Lead'), b = await mk('Mate'), c = await mk('Slow');
+      // someone's waiting for a Classic match with Hard bots: Ultimate and iPhone Duo players don't end up there
+      x.send({ t:'tb_queue', mode:'classic', bots:'hard' }); await wait(60); const rx = x.last('tb_room').id;
+      a.send({ t:'party_create' }); await wait(60); const code = a.last('party_update').code; b.send({ t:'party_join', code }); c.send({ t:'party_join', code }); await wait(100);
+      a.send({ t:'tb_queue', mode:'duo', bots:'easy' }); await wait(100);
+      let r = a.last('tb_room'); assert.notEqual(r.id, rx); assert.equal(r.settings.mode, 'duo'); assert.deepEqual(r.coming.map(q => q.name).sort(), ['Mate', 'Slow']);
+      for(const p of [b, c]){ const g = p.last('tb_party_go'); assert.equal(g.mode, 'duo'); assert.equal(g.bots, 'easy'); assert.equal(g.by, 'Lead'); assert.ok(g.startsIn >= 14000); }
+      // START NOW waits for who's coming; one arrives, the other isn't coming this time
+      a.send({ t:'tb_start' }); await wait(80); assert.ok(!a.last('tb_go')); b.send({ t:'tb_queue', mode:'duo', bots:'easy' }); await wait(80); assert.equal(b.last('tb_room').id, r.id); assert.ok(!a.last('tb_go'));
+      assert.equal(a.last('party_update').members.find(m => m.id === b.id).tb, 'queue');
+      c.send({ t:'tb_pass' }); await wait(120); assert.equal(a.last('tb_go').seed, b.last('tb_go').seed); assert.equal(a.last('tb_go').roster.length, 2); assert.ok(!c.last('tb_go'));
+      assert.equal(c.last('party_update').members.find(m => m.id === a.id).tb, 'match');
+      // still in the last match's results: called for the next one all the same
+      a.send({ t:'tb_leave' }); await wait(3100); b.inbox.length = 0; a.send({ t:'tb_queue', mode:'ult', bots:'normal' }); await wait(100); assert.equal(b.last('tb_party_go').mode, 'ult');
+      // joining the party while it's waiting: called in straight away
+      const d = await mk('Late'); d.send({ t:'party_join', code }); await wait(120); assert.equal(d.last('tb_party_go').mode, 'ult');
+      // the same mode, other bots: together, with the easier ones
+      const y = await mk('Rookie'); y.send({ t:'tb_queue', mode:'classic', bots:'easy' }); await wait(80); assert.equal(y.last('tb_room').id, rx); assert.equal(x.last('tb_room').settings.bots, 'easy');
+      [x, a, b, c, d, y].forEach(q => q.ws.close()); await wait(150);
+    });
     await check('saving is all or nothing: the old file or the new one, never half', async ()=>{
       const { writeJsonAtomic, readJson, sweepTemp } = require(path.join(TMP, 'store.js')), dir = path.join(TMP, 'store-test'), f = path.join(dir, 'deep', 'a.json');
       writeJsonAtomic(f, { n:1 }); assert.deepEqual(readJson(f, null), { n:1 });                 // (makes its folder)

@@ -133,7 +133,7 @@
     Grenade Launcher (grenades fly in an arc, bounce, and go off after 1.6 s or when they hit
     someone). Each comes in its own rarities, and the bots know which one suits the distance.
   - **Online** (in the lobby's mode card) — play with real people. Matchmaking
-    puts everyone who presses *Play Online* into the same match; it starts after 30 seconds, when
+    puts everyone who picked the same mode (Classic, Ultimate or iPhone Duo) into the same match; it starts after 30 seconds, when
     it's full (24), or when the host taps *Start now*. Pick **No bots** for real players only (the
     default online — it waits until at least two people are in), or fill the rest of the 24 with
     bots. Everyone sees each other move, shoot, build, open chests and get eliminated; the server
@@ -148,7 +148,8 @@
     ring and today's quests, a clock in the sky to the next quests), **SHOP** (Thunder+),
     **LOCKER** (your lobby emote — Wave, Dance, Cheer or Spin on **B** — and the Neoblox locker
     for your outfit), **PASSES** (Thunder+ and your Ultimate Royale passes), **QUESTS** and
-    **CAREER** (stats, World Update, controls). **Enter** plays, **P** opens the party, **Esc** goes
+    **CAREER** (stats, World Update, controls). 🎵 turns the lobby's music on and off (a slow stormy tune, wind and
+    far-off thunder, all made on the fly). **Enter** plays, **P** opens the party, **Esc** goes
     back.
   - **📱 THE iPHONE DUO EVENT** (a limited-time mode: the switch in the mode pop-up, or the news
     card). The iPhone Duo floats up in the lobby sky; press PLAY and you **blast off out of the
@@ -179,18 +180,31 @@
     island splitting; admins: `/ultimate start [seconds]`, `skip`, `reset` for everyone). Admins can
     play it whenever; other players can once the live event has happened. (`public/rbx/tb-event.js`; the server keeps it in
     `data/tb_event.json`.)
-  - **Parties** — the **+** pads next to you (or 👥, or **P**) open your Neoblox party: create
-    one and share its code, join with a code, or invite players nearby. Party members stand on
-    the pads beside you; when the party leader presses *Play Online*, everyone in the party who's
-    in the Thunder Battle lobby is taken into the same match (the server puts party members
-    together).
-  - **XP, levels and daily quests** — every match gives XP (for playing it, eliminations, damage
-    and how high you place; +300 for a win), 1,000 XP a level. Four daily quests (eliminations,
-    chests, builds, damage, top 10, an Ultimate or online match…) give 300–900 XP each, the same
-    four for everyone, new at midnight. Kept on your device (`public/rbx/tb-lobby.js`) — it's just
-    for show and never changes a match.
+  - **Parties** — there's one party system in Neoblox (`public/rbx/party.js` draws it, `server.js` keeps it), and
+    Thunder Battle's 👥 (or a **+** pad, or **P**) opens the same window as the 💬 panel: invite whoever's
+    online, share the code, see where everyone is. An **invite is a card on top of everything** — any
+    window, any game — that stays until they answer it. **JOIN** puts them in your party and, if you're in
+    Thunder Battle, brings them there. The others can press *READY UP*; when the 👑 leader presses **PLAY
+    TOGETHER** everyone is called into that match wherever they are (the home page, the lobby, last
+    match's results: a six-second card they can refuse), with seats kept for them, and *START NOW* waits
+    for whoever's on the way. A party always plays online. Refresh the page or lose your connection
+    and you're back in your place, as the leader if you were. Up to 8.
+  - **Finding each other** — real players have their name over them (white, up to 130 m, hidden by
+    walls); your party's names are green, with the distance, and show through walls, on both maps and in
+    the corner of the screen. Hold **Tab** (👥 on a phone, or the pause menu) for the player list: who's
+    real, who's in your party, who's still in, eliminations, and which mode this is.
   - **Bot intensity** — 😴 Easy, 🙂 Normal, 😤 Hard or 💀 Insane (how well bots aim, how fast they
     react, how far away they pick fights and how often they build), for Solo and Online.
+    Bots are fair to real players: nobody picks a fight with you for your first seconds on the ground (20 on
+    Easy, 12 on Normal, 4 on Hard) unless you start it, only so many go after you at once (1, 2, 3), and
+    their first shots are wild while they get their aim in. New players start on Easy, and Normal goes
+    easier still on your first five matches. Insane is as unfair as it sounds.
+  - **Building on hills** — walls sit on a 4.5 m grid; where that would leave a wall nearly all
+    underground, it goes one level up, so a wall always covers you.
+  - **Landing** — hold **W** or **Shift** to come down faster. A ring on the ground shows where you'll land:
+    green on land, red over the sea with an arrow to the nearest land — let go of the controls and the
+    glider heads there by itself. In deep water, **Space** (⤒) **rides a wave** that throws you back towards
+    the beach.
   - **Thunder+** — bought once in the Thunder Battle lobby for **100,000 tokens** (the server
     takes the tokens and keeps it on your account). Loot gets a new top rarity, **Mythic** (gold,
     shining, a bit stronger than Legendary). Without Thunder+, a weapon on the ground is Legendary
@@ -551,7 +565,7 @@ connects to automatically once you deploy it. It gives you:
 
 - **Real multiplayer** — everyone who opens your domain sees each other, in the lobby
   and inside any world, not just people viewing the same claude.ai tab.
-- **Party system** — create a party, share the 5-letter code (or invite from the
+- **Party system** (see *Parties* above) — create a party, share the 6-letter code (or invite from the
   player list), see who's in it.
 - **Chat that persists across the site** — a "Party & chat" bubble in the bottom-right
   corner, on every screen (name entry, lobby, a course, NeoStudio) — not just inside
@@ -798,7 +812,7 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
   (`ultimate-fx.js`) and the Storm event, boats, flights, directions and its UI
   (`ultimate.js/css`), the continent under it — the land itself (`lobby-avenue-gen.js`), the worker that
   builds it (`lobby-avenue-worker.js`), its graphics (`lobby-avenue-fx.js`), the city, airports, map and
-  travel (`lobby-avenue.js/css`), the planes (`lobby-planes.js`) and the cars (`lobby-cars.js`) — the Meteor Drop into games (`meteor.js/css`), NeoConnect chats and
+  travel (`lobby-avenue.js/css`), the planes (`lobby-planes.js`) and the cars (`lobby-cars.js`) — the Meteor Drop into games (`meteor.js/css`), the party window and invite cards (`party.js/css`), NeoConnect chats and
   calls (`connect.js/css`), NeoNitro — the game (`race.js/css`) and its circuit, city and
   picture effects (`race-world.js`) — Thunder Battle: the game (`tb.js/css`; online matches are
   run by `tbmatch.js` on the server), the island
