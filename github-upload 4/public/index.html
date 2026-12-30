@@ -1615,8 +1615,13 @@ function netHandleMessage(msg){
       // somebody published a game: the lobby's continent grows (rbx/lobby-avenue.js)
       if(window.NeoAvenue && NeoAvenue.onLand) NeoAvenue.onLand(msg);
       break;
+    case 'country_update':
+      // a country was claimed, changed or grew (rbx/lobby-countries.js)
+      if(window.NeoCountries) NeoCountries.onUpdate(msg);
+      break;
     case 'welcome':
       if(window.NeoAvenue && NeoAvenue.loadLands) NeoAvenue.loadLands();
+      if(window.NeoCountries) NeoCountries.load();
       if(msg.lobbyEvent && window.NeoUltimate) NeoUltimate.onEvent(msg.lobbyEvent);
       if(msg.royaleEvent){ Net.royale = Object.assign({ off: msg.royaleEvent.now - Date.now() }, msg.royaleEvent); netEmit('royale', Net.royale); }
       break;
@@ -7326,6 +7331,7 @@ document.addEventListener('DOMContentLoaded', async ()=>{
 <script src="rbx/lobby-avenue.js"></script>
 <script src="rbx/lobby-planes.js"></script>
 <script src="rbx/lobby-cars.js"></script>
+<script src="rbx/lobby-countries.js"></script>
 <script src="rbx/ultimate.js"></script>
 <script src="rbx/meteor.js"></script>
 <script src="rbx/vr.js"></script>

@@ -159,9 +159,35 @@
   function low(x, z, s){ let h = LL(x, z, s); if(z > -2600 && z < 900 && x > -8000 && x < 48000){ const d = cityD(x, z, s); if(d < 1600 && s > 34) h = lerp(TOP, h, sm(0, 1600, d)); } return h; }
   G.lowland = (x, z)=> low(x, z, G.coast(x, z));
   G.AIRFIELDS.forEach(f=>{ f.y = f.big ? TOP : Math.round(G.lowland(f.x, f.z) * 10) / 10; });
+  // ---- countries: the parcels a game's creator can claim (countries.js on the server, lobby-countries.js here)
+  // Fixed for good: [x and z in 1,024 m, which way the runway runs (64ths of a turn), kind of country]. Each is at least
+  // 880 km from the next, clear of Lobby Avenue, of the highways, of every airfield and of any land games may bring later.
+  // The middle of a parcel is kept flat for a capital, with its runway beside it, whether or not anyone's there yet.
+  const PT = [[90, -425, 11, 3], [-243, 372, 48, 3], [563, 689, 21, 3], [-763, -560, 58, 2], [793, -925, 31, 0], [-1361, 192, 4, 2], [-349, -1326, 41, 3], [-982, 967, 14, 2], [1703, 107, 51, 0], [-1619, -637, 24, 2], [1357, 1169, 61, 0], [1644, -753, 34, 0], [678, 1749, 7, 3], [285, -1914, 44, 1], [-702, 1877, 17, 3], [-1339, -1637, 54, 2], [-634, -2137, 27, 1], [-2194, 425, 0, 2], [2157, 841, 37, 0], [-1953, 1373, 10, 2], [1105, -2181, 47, 1], [1897, -1580, 20, 0], [2493, -233, 57, 0], [-1531, 2126, 30, 2], [-2697, -273, 3, 2], [-637, 2759, 40, 3], [513, 2812, 13, 3], [-2190, -1864, 50, 2], [1927, 2182, 23, 0], [2688, -1187, 60, 0], [-2759, 1074, 33, 2], [-58, -2966, 6, 1], [2973, 545, 43, 0], [807, -2991, 16, 1], [-933, -3028, 53, 1], [1857, -2614, 26, 1], [2725, 1808, 63, 0], [-2340, 2442, 36, 2], [-1823, -2848, 9, 2], [1621, 2996, 46, 0], [-3030, -1634, 19, 2], [3517, -307, 56, 0], [2947, -2012, 29, 1], [3418, 1282, 2, 0], [-1206, 3424, 39, 3], [-3528, -905, 12, 2], [966, 3553, 49, 0], [3557, -1166, 22, 3], [-3627, 1048, 59, 2], [-2876, -2484, 32, 2], [-504, -3777, 5, 2], [-2056, 3261, 42, 2], [2694, -2834, 15, 1], [1186, -3766, 52, 3], [-487, 3911, 25, 3], [-3200, 2430, 62, 2], [-4012, 269, 35, 2], [342, -4009, 8, 3], [4060, 702, 45, 0], [2415, 3325, 18, 0], [-2444, -3449, 55, 2], [-3886, -1711, 28, 2], [3811, -1993, 1, 0], [1761, 3941, 38, 0], [3835, 2035, 11, 0], [3421, 2806, 48, 0], [2213, -3824, 21, 3], [-4140, 1759, 58, 3], [3562, -2928, 31, 0], [-3289, -3242, 4, 2], [-2008, 4170, 41, 3], [-2785, 3725, 14, 2], [3049, -3619, 51, 0], [-4052, -2754, 24, 3], [-3734, 3382, 61, 3]];
+  G.CORE = 300000; G.TIERS = { 1: { r: 300000, len: 2400, cap: 150 }, 2: { r: 800000, len: 4000, cap: 360 }, 3: { r: 1500000, len: 4000, cap: 560, dual: true } };   // (metres: how far its border is, how long its runway, how far its capital's paving goes)
+  const CAPB = G.CAPB = 1260, sites = new Map(), SCELL = 131072;      // CAPB: how far the capital's middle is from the runway's
+  G.PARCELS = PT.map(([i, k, h, b], n)=>{
+    const p = { id: 'P' + String(n + 1).padStart(2, '0'), n, x: i * 1024, z: k * 1024, radiusKm: 300, biome: ['desert', 'alpine', 'emerald', 'golden'][b], hdg: Math.round(h / 64 * 2 * PI * 1000) / 1000, f: null }, ux = cos(p.hdg), uz = sin(p.hdg);
+    p.site = { x: p.x + uz * CAPB, z: p.z - ux * CAPB, ux, uz, vx: -uz, vz: ux, y: Math.round(G.lowland(p.x, p.z) * 10) / 10 }; for(let a = floor((p.x - 31000) / SCELL); a <= floor((p.x + 31000) / SCELL); a++) for(let c = floor((p.z - 31000) / SCELL); c <= floor((p.z + 31000) / SCELL); c++) sites.set(a * 1000003 + c, p.site); return p;
+  });
+  G.parcel = (id)=> G.PARCELS.find(p=> p.id === id) || null;
+  // somebody's country (tier 1 to 3): its runway joins the airfields. (called again when it's upgraded or renamed)
+  G.setCountry = function(id, tier, name){
+    const p = G.parcel(id), T = G.TIERS[tier]; if(!p || !T) return null; const f = p.f || (p.f = { key: 'c' + id, country: id, code: id }), first = f.i === undefined; Object.assign(f, { name: name || id, tier, x: p.site.x, z: p.site.z, hdg: p.hdg, len: T.len, dual: !!T.dual }); setField(f, 5000 + p.n); if(f.dual) f.b0 = -270; f.y = p.site.y; if(first) G.AIRFIELDS.push(f); return f;
+  };
+  // is a spot on country airfield f's town side: its capital, the road there or the interchange? (paved, at the airfield's height)
+  G.onCapital = function(f, x, z){ const dx = x - f.x, dz = z - f.z, a = abs(dx * f.ux + dz * f.uz), b = dx * f.vx + dz * f.vz, c = G.TIERS[f.tier].cap; return (a < c && abs(b - CAPB) < c) || (b > 428 && b < CAPB && a < 15) || (f.dual && b > 428 && b < 710 && a < 780); };
+  // whose country is a spot in? C: [{ id: parcel, tier }] — the 300 km round a capital are always its own; further out, the
+  // country that's nearest for its size. So borders never cross, whoever grows. (Lobby Avenue and 60 km round it are nobody's)
+  G.countryAt = function(C, x, z){
+    const ax = x < C0X ? C0X - x : x > C1X ? x - C1X : 0; if(ax * ax + z * z < 3.6e9) return null; let b = null, bk = 1; for(const c of C){ const p = c.p || (c.p = G.parcel(c.id || c.parcelId)); if(!p) continue; const dx = x - p.x, dz = z - p.z, d = sqrt(dx * dx + dz * dz); if(d < G.CORE) return c; const k = d / G.TIERS[c.tier].r; if(k < bk){ bk = k; b = c; } } return b;
+  }; const C0X = -5400, C1X = 45000;
   // metres outside the flat plate of the nearest airfield (Infinity: none near)
   const fq = { f: null, d: Infinity, a: 0, b: 0 };           // (a, b: how far past the runway's ends, and off its line)
-  function field(x, z){ fq.f = null; fq.d = Infinity; const L = LANDS.length ? landsAt(x, z) : NOLAND; for(let i = 1; i < 9 + L.length; i++){ const f = i < 9 ? G.AIRFIELDS[i] : L[i - 9].f; if(!f) continue; const dx = x - f.x, dz = z - f.z; if(abs(dx) > 28000 || abs(dz) > 28000) continue; const a = dx * f.ux + dz * f.uz, b = dx * f.vx + dz * f.vz, ea = max(f.a0 - a, 0, a - f.a1), eb = max(f.b0 - b, 0, b - f.b1); fq.f = f; fq.d = sqrt(ea * ea + eb * eb); fq.a = ea; fq.b = abs(b); break; } return fq; }
+  let sK = NaN, sV = null; const siteAt = (x, z)=>{ const k = floor(x / SCELL) * 1000003 + floor(z / SCELL); if(k !== sK){ sK = k; sV = sites.get(k) || null; } return sV; };
+  function field(x, z){ fq.f = null; fq.d = Infinity; const st = siteAt(x, z);
+    if(st){ const dx = x - st.x, dz = z - st.z; if(abs(dx) < 30000 && abs(dz) < 30000){ const a = abs(dx * st.ux + dz * st.uz), b = dx * st.vx + dz * st.vz, ea = max(0, a - 2260), eb = max(-270 - b, 0, b - 430), ca = max(0, a - 820), cb = max(430 - b, 0, b - CAPB - 820); fq.f = st; fq.d = sqrt(min(ea * ea + eb * eb, ca * ca + cb * cb)); fq.a = ea; fq.b = b > 0 && a < 4000 ? max(0, b - CAPB) : abs(b); return fq; } }
+    const L = LANDS.length ? landsAt(x, z) : NOLAND; for(let i = 1; i < 9 + L.length; i++){ const f = i < 9 ? G.AIRFIELDS[i] : L[i - 9].f; if(!f) continue; const dx = x - f.x, dz = z - f.z; if(abs(dx) > 28000 || abs(dz) > 28000) continue; const a = dx * f.ux + dz * f.uz, b = dx * f.vx + dz * f.vz, ea = max(f.a0 - a, 0, a - f.a1), eb = max(f.b0 - b, 0, b - f.b1); fq.f = f; fq.d = sqrt(ea * ea + eb * eb); fq.a = ea; fq.b = abs(b); break; } return fq; }
   G.field = field;
   // ridges on ridges, 0..1: mountains
   function ridges(x, z, wl, n, step, s, gain){ let amp = 0.52, w = 1, sum = 0, tot = 0; for(let i = 0; i < n; i++){ if(wl < step * 2.2) break; let r = 1 - abs(N(x, z, wl, s + i)); r *= r; r *= w; w = clamp(r * 1.7, 0, 1); sum += r * amp; tot += amp; amp *= gain || 0.47; wl *= 0.43; } return tot ? sum / 0.98 : 0; }
@@ -232,7 +258,7 @@
       const a = 0.9 + turn++ * 2.399963229728653, ux = cos(a), uz = sin(a), k = 1 / Math.pow(Math.pow(abs(ux), 5) + Math.pow(abs(uz), 5), 0.2); let d = G.EDGE * k + 200000; const end = 3650000 * k;
       while(d > end && G.coast(ux * d, uz * d, 9000) <= 0) d -= 16000; if(d <= end) continue; for(let q = 16000, i = 0; i < 6; i++){ q /= 2; d += G.coast(ux * d, uz * d, 9000) > 0 ? q : -q; } d += 0.42 * R; const lean = a + (r() < 0.5 ? 1.2 : 0.3) * (r() < 0.5 ? 1 : -1);
       const x = Math.round(ux * d / 1024) * 1024, z = Math.round(uz * d / 1024) * 1024; if(z > 0 && abs(x - MID) < gulfHalf(z) + R * e + 130000) continue;
-      if(G.AIRFIELDS.some(f=> Math.hypot(f.x - x, f.z - z) < (f.land === undefined ? far + 60000 : 300000))) continue;
+      if(G.AIRFIELDS.some(f=> Math.hypot(f.x - x, f.z - z) < (f.land === undefined ? f.country ? 0 : far + 60000 : 300000))) continue;
       const q = { n, x, z, r: R, e, ux: cos(lean), uz: sin(lean), far, kind: (n * 3 + 1) & 3, area: 0, f: null }, W = far - 60000, st = 30000, dry = []; for(let i = -W; i < W; i += st) for(let b = -W; b < W; b += st) if(G.coast(x + i, z + b, 9000) <= 0) dry.push(x + i, z + b);
       LANDS.push(q); cellsOf(q, true); for(let i = 0; i < dry.length; i += 2) if(G.coast(dry[i], dry[i + 1], 9000) > 0) q.area += st * st; if(q.area >= MIN_LAND) return q; LANDS.pop(); cellsOf(q, false); if(!best || q.area > best.area) best = q;
     }

@@ -93,6 +93,8 @@ app.get('/api/lands', (req, res) => {
 
 // (a world as everyone sees it: without its secret edit key)
 function pubWorld(w){ if(!w.editKeyHash) return w; const o = Object.assign({}, w); delete o.editKeyHash; return o; }
+// one of them (to go into a game from its country, however old it is)
+app.get('/api/worlds/:id', (req, res) => { const w = worlds.find(x => x.id === req.params.id); if(!w) return res.status(404).json({ error:'not found' }); res.json(pubWorld(w)); });
 app.get('/api/worlds', (req, res) => {
   let list = worlds;
   if(req.query.authorId) list = list.filter(w => w.authorId === String(req.query.authorId));
@@ -494,6 +496,14 @@ require('./market')(app, {
   accounts, requireAuth, optionalUser, DATA_DIR,
   worldById: (id) => worlds.find(w => w.id === id) || null,
   imageExists: (id) => isImageId(id) && imageById.has(id),
+});
+
+// ---- countries on the lobby's continent: a game's own nation, claimed with tokens — countries.js ----
+require('./countries')(app, {
+  accounts, sec, requireAuth, optionalUser, DATA_DIR, LAND: LANDS,
+  worldById: (id) => worlds.find(w => w.id === id) || null,
+  allWorlds: () => worlds,
+  broadcast: (msg) => broadcastWorld('lobby', msg),
 });
 
 // ---- UGC: avatar items players make and sell in the Avatar Shop — ugc.js ----

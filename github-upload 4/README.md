@@ -288,6 +288,23 @@
     saved with the game in `worlds.json`), and it stays one land without a single island, up to 400 games
     (`G.grow` in `lobby-avenue-gen.js`, `GET /api/lands` and `land_new` in `server.js`). The edge of the world
     moves out with it. Changing a game you've already published doesn't add more.
+  - **Countries** (`countries.js`, `public/rbx/lobby-countries.js`) — a creator spends tokens to claim one of 75 parcels
+    of land for a game, and the game becomes a nation there:
+    - **Three sizes**: 🏳️ Regional Territory (5,000 tokens, border 300 km out, a plaza and an airstrip), 🏛️ Sovereign Nation
+      (20,000, 800 km, a skyline and a 4 km runway) and 👑 Superpower Empire (50,000, 1,500 km, a mega-capital with a
+      signature tower, two runways and a beam of light you can see from the edge of space). An upgrade costs only
+      the difference. The 300 km round a capital are always its own; bigger borders go round other countries, never
+      over them, so an upgrade is never in anyone's way.
+    - **Yours**: name, capital, motto, a flag (six patterns, three colours) and the colour of the city lights. Changing them is
+      free once a day, otherwise 1,000 tokens. One country for each game; admins can place Neoblox's own games too.
+    - **Playable from inside**: **P** (or the bar at the bottom) plays the game from anywhere within its borders, on foot, driving or at
+      Mach 30; **E** at the World Gateway in the capital or at the airport; or *Play Directly* on the map. Afterwards you're back in
+      that capital. Crossing a border shows whose country it is; borders have markers, highways have archways.
+    - **Claim a Country**: 🏳️ in the lobby, in the map's header, at the sign on any free parcel, or on your own game's page.
+    - The server decides ownership, prices and what's free (`GET /api/countries`, `GET /api/countries/games`, `POST /api/countries/claim`,
+      `/:parcelId/update`, `/:parcelId/visit`; everyone in the lobby gets `country_update`). A payment leaves a
+      receipt with the account until the country is saved too, so a crash in between gives the tokens back. Kept in
+      `data/countries.json`.
   - **Five kinds of country** — Lobby Avenue Metropolis, the Sunspire Deserts (dunes, canyons), Frostcrest
     Alpine (peaks of about 5,000 m), the Emerald Highlands (redwoods) and the Golden Coastlines —
     joined by 19,000 km of real highways, with **Neoblox International** next to the plaza and eight
@@ -843,7 +860,7 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
   for people who are offline), read receipts, typing, blocking, and calls — ringing every tab
   the other person has open, relaying the WebRTC offer/answer/ICE only between the two people
   in the call, and logging calls into the chat.
-- `store.js` — saving JSON files all-or-nothing. `vehicles.js` — Lobby Avenue's planes and cars, as the
+- `countries.js` — countries on the continent. `store.js` — saving JSON files all-or-nothing. `vehicles.js` — Lobby Avenue's planes and cars, as the
   server checks them.
 - `test/` — `npm test`: the server (`api.test.js`), the continent (`avenue.test.js`: one land, dry
   and gentle roads, level runways) and the Battlegrounds war (`war.test.js`).

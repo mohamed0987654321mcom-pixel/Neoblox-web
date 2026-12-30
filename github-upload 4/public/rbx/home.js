@@ -401,6 +401,12 @@
     go('game');
   }
   NH.openGame = openGame;
+  // your own game (an admin: any of them) can have a country on the lobby's continent — rbx/lobby-countries.js
+  function placeBtn(g){
+    const u = Session.user, own = u && g.world && g.world.ownerUserId === u.id; if(!window.NeoCountries || !(own || (u && Admin.isAdmin && g.key !== 'lobby'))) return '';
+    const c = NeoCountries.ofGame(g.builtin ? 'builtin' : 'world', g.key === 'battle' ? 'tb' : g.key);
+    return `<button class="nh-place" id="nhPlace">🏳️ ${c ? 'Its country: ' + esc(c.countryName) : 'Place as Country on Continent'}</button>`;
+  }
   function renderGame(){
     const g = gameByKey(currentKey);
     const el = $('#nhGame');
@@ -421,6 +427,7 @@
             <div class="nh-votebar"><div class="f" style="width:${(s.up+s.down)?upPct:0}%"></div></div>
             <button class="nh-vote down${s.myVote<0?' on':''}" id="nhDown">👎 ${fmt(s.down)}</button>
           </div>
+          ${placeBtn(g)}
           <div class="nh-stats">
             <div class="nh-stat"><div class="k">Active</div><div class="v">${fmt(s.playing)}</div></div>
             <div class="nh-stat"><div class="k">Visits</div><div class="v">${fmt(s.visits)}</div></div>
@@ -436,6 +443,7 @@
       <div class="nh-grid" id="nhAlso"></div>`;
     $('#nhBack').addEventListener('click', ()=> go(lastListPage));
     $('#nhPlayBtn').addEventListener('click', ()=> playGame(g.key));
+    if($('#nhPlace')) $('#nhPlace').addEventListener('click', ()=> NeoCountries.open({ game: g.builtin ? { kind:'builtin', id: g.key==='battle' ? 'tb' : g.key } : { kind:'world', id: g.key } }));
     $('#nhUp').addEventListener('click', ()=> vote(g.key, s.myVote>0 ? 0 : 1));
     $('#nhDown').addEventListener('click', ()=> vote(g.key, s.myVote<0 ? 0 : -1));
     setTimeout(()=>{ const img = $('#nhHero'); if(img) setThumb(img, g, 768, 432); }, 0);

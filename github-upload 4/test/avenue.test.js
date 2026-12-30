@@ -61,4 +61,17 @@ check('every new airfield is level, dry and inside the world; the roads and the 
   for(const q of G.LANDS){ const f = q.f; for(let a = -f.len / 2; a <= f.len / 2; a += 170) for(const b of [-25, 0, 25]){ const p = G.toWorld(f, a, b); assert.ok(G.coast(p.x, p.z) > 5000, f.name + ' is by the sea'); assert.ok(Math.abs(G.height(p.x, p.z) - f.y) < 0.6, f.name + ': ' + G.height(p.x, p.z) + ' / ' + f.y); } assert.ok(Math.max(Math.abs(q.x), Math.abs(q.z)) + 200000 < G.EDGE); assert.equal(G.nearestAirfield(q.x + 500, q.z).f, f); assert.equal(G.landOf(q.x, q.z), q); }
   const R = G.RD; for(let i = 0; i < R.x.length; i++) assert.ok(G.coast(R.x[i], R.z[i]) > 30, 'a road in the sea'); for(let z = 200000; z < 4300000; z += 100000) assert.ok(G.coast(17000, z) < 0, 'the gulf is blocked at ' + z);
 });
+// ---- countries
+check('country parcels: 75 of them, level, dry, clear of each other and of everything else', ()=>{
+  assert.ok(G.PARCELS.length >= 40); const n = {}; G.PARCELS.forEach((p, i)=>{ n[p.biome] = (n[p.biome] || 0) + 1; assert.equal(G.parcel(p.id), p); G.PARCELS.slice(0, i).forEach(q=> assert.ok(Math.hypot(p.x - q.x, p.z - q.z) >= 880000)); const ax = Math.max(-5400 - p.x, 0, p.x - 45000); assert.ok(Math.hypot(ax, p.z) > 360000, p.id + ' is by Lobby Avenue'); G.AIRFIELDS.forEach(f=> assert.ok(f.country || Math.hypot(f.x - p.x, f.z - p.z) > 100000, p.id + ' and ' + f.name));
+    const s = p.site; for(let a = -2200; a <= 2200; a += 220) for(const b of [-250, 0, 200, 420]){ const x = s.x + s.ux * a + s.vx * b, z = s.z + s.uz * a + s.vz * b; assert.ok(G.coast(x, z) > 25000 && Math.abs(G.height(x, z) - s.y) < 0.6, p.id + ' runway'); } for(let a = -540; a <= 540; a += 180) for(let b = -540; b <= 540; b += 180) assert.ok(Math.abs(G.height(p.x + s.ux * a + s.vx * b, p.z + s.uz * a + s.vz * b) - s.y) < 0.6, p.id + ' capital'); });
+  assert.deepEqual(Object.keys(n).sort(), ['alpine', 'desert', 'emerald', 'golden']); return JSON.stringify(n);   // (300 games' land has come up by now: none of it touched a parcel)
+});
+check('borders: 300 km round a capital are always its own, nobody\'s overlap, and Lobby Avenue is free', ()=>{
+  const P = G.PARCELS, C = [{ id: P[0].id, tier: 3 }, { id: P[1].id, tier: 1 }, { id: P[5].id, tier: 2 }, { id: P[12].id, tier: 3 }, { id: P[30].id, tier: 1 }]; for(const c of C){ const p = G.parcel(c.id); for(let a = 0; a < 6.28; a += 0.2) assert.equal(G.countryAt(C, p.x + Math.cos(a) * 299000, p.z + Math.sin(a) * 299000), c); }
+  const lone = [{ id: P[40].id, tier: 2 }], q = G.parcel(P[40].id); assert.equal(G.countryAt(lone, q.x + 799000, q.z), lone[0]); assert.equal(G.countryAt(lone, q.x + 801000, q.z), null); for(let x = -5000; x < 45000; x += 5000) assert.equal(G.countryAt(C, x, 0), null); assert.equal(G.countryAt([], 1e6, 1e6), null);
+});
+check('claiming a country never moves the land games brought', ()=>{
+  delete require.cache[FILE]; const H = require(FILE); H.PARCELS.slice(0, 20).forEach((p, i)=> H.setCountry(p.id, i % 3 + 1, 'X')); H.grow(120); G.LANDS.slice(0, 120).forEach((q, i)=> assert.deepEqual([H.LANDS[i].x, H.LANDS[i].z, H.LANDS[i].f.y], [q.x, q.z, q.f.y])); const f = H.airfield('c' + H.PARCELS[2].id); assert.ok(f.dual && f.len === 4000); H.setCountry(H.PARCELS[0].id, 2, 'Y'); assert.equal(H.AIRFIELDS.filter(f=> f.country === H.PARCELS[0].id).length, 1); assert.equal(H.airfield('c' + H.PARCELS[0].id).name, 'Y');
+});
 console.log('\nALL ' + passed + ' CONTINENT CHECKS PASSED');

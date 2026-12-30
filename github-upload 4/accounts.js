@@ -37,12 +37,13 @@ users.forEach(u => {
   Object.keys(u).forEach(k => { if(isLegacyField(k)){ delete u[k]; dirty = true; } });
 });
 function markDirty(){ dirty = true; }
+// → is everything on the disk now?
 function saveNow(){
-  if(!dirty) return;
+  if(!dirty) return true;
   try{
     writeJsonAtomic(USERS_FILE, users);
-    dirty = false;
-  }catch(e){ console.error('failed to save users.json', e); }
+    dirty = false; return true;
+  }catch(e){ console.error('failed to save users.json', e); return false; }
 }
 // Presence updates arrive ~10x/sec per player and touch stats (distanceWalked) — flushing to
 // disk on every one of those would hammer the filesystem, so writes batch on a short interval
@@ -189,6 +190,25 @@ function payForGameItem(buyer, creatorId, price){
   markDirty(); saveNow();
   return { charged, earned };
 }
+// Paying for a country (countries.js): the tokens leave together with a receipt, in one save. settleCountry takes
+// the receipt away again once the country is saved too — or gives the tokens back, when it couldn't be.
+function payForCountry(u, price, receipt){
+  if(!u) return { error:'Log in first.' };
+  price = Math.max(0, Math.floor(Number(price) || 0));
+  const charged = hasUnlimitedTokens(u) ? 0 : price, have = u.tokens || 0;
+  if(have < charged) return { error:'Not enough tokens — you need ' + (charged - have).toLocaleString('en-US') + ' more.', short: charged - have };
+  if(charged) u.tokens = have - charged;
+  u.countryReceipts = (Array.isArray(u.countryReceipts) ? u.countryReceipts : []).concat([Object.assign({}, receipt, { charged })]);
+  markDirty(); if(saveNow()) return { charged };
+  settleCountry(u, receipt.id, true); return { error:'That couldn\'t be saved — nothing was charged. Try again in a moment.' };
+}
+function settleCountry(u, id, refund){
+  const all = Array.isArray(u && u.countryReceipts) ? u.countryReceipts : [], r = all.find(x => x.id === id); if(!r) return;
+  if(refund && r.charged) u.tokens = (u.tokens || 0) + r.charged;
+  u.countryReceipts = all.filter(x => x !== r); if(!u.countryReceipts.length) delete u.countryReceipts;
+  markDirty(); saveNow();
+}
+const countryReceipts = () => users.flatMap(user => (Array.isArray(user && user.countryReceipts) ? user.countryReceipts : []).map(receipt => ({ user, receipt })));
 // What a player may actually show on their avatar: only items their account owns. ugcKind(id)
 // says what a player-made (UGC) item is — 'hat' / 'face_acc' / 'back' / 'body' — or null once
 // it has been taken down, so taken-down items stop showing for everyone.
@@ -450,7 +470,7 @@ module.exports = {
   noteLogin, noteChat, noteWorldVisit, noteMove, notePartyJoin, noteGVoiceJoin, noteAvatarUpload, avatarUrlOf, ownsItem, addToInventory,
   claimQuest, saveNow, markDirty,
   SHOP_ITEMS, buyItem, ownedCosmetics, noteWorldPublish,
-  payForGameItem, hasUnlimitedTokens, isAdminAccount, CREATOR_SHARE,
+  payForGameItem, payForCountry, settleCountry, countryReceipts, hasUnlimitedTokens, isAdminAccount, CREATOR_SHARE,
   banOf, banPublic, banText, banUser, unbanUser, listBans, setPasswordRules,
   TB_PLUS_PRICE, TB_WIN_REWARD, hasThunderPlus, buyThunderPlus, startTbMatch, claimTbWin,
 };
