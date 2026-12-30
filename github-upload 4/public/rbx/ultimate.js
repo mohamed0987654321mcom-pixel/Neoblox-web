@@ -28,7 +28,11 @@
   const touch = ()=> typeof isTouchDevice === 'function' && isTouchDevice();
   // the lobby on the continent (rbx/lobby-avenue.js): districts along one avenue instead of islands
   const AV = ()=> window.NeoAvenue && NeoAvenue.on && NeoAvenue.on() ? NeoAvenue : null;
-  const far = (m)=> m < 5000 ? Math.round(m) + ' m' : Math.round(m / 1000).toLocaleString('en-US') + ' km';
+  // (two decimals: the districts are 230 m apart, so "156 km" for all of them would say nothing)
+  const far = (m)=> m < 2000 ? Math.round(m).toLocaleString('en-US') + ' m' : (m / 1000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' km';
+  // where everything in the list is, by its key: a district, the plaza, or the capital of a country ('c:' and its parcel)
+  const NC = ()=> window.NeoCountries && NeoCountries.list ? NeoCountries : null, placeOf = (k)=>{ if(k.slice(0, 2) === 'c:'){ const c = NC() && NC().get(k.slice(2)); return c ? { x: c.x, z: c.z } : null; } return W.islands.find(x=> x.key === k) || null; };
+  const landSig = ()=> NC() && window.NeoAvenue && NeoAvenue.on() ? NC().list().map(c=> c.parcelId + c.countryName + c.accentColor + JSON.stringify(c.flag) + c.game.title).join('|') : ''; let landWas = '';
   const hubName = ()=> AV() ? 'Avenue Plaza' : 'Avenue Island', placeWord = ()=> AV() ? ' District' : ' Island';
 
   // ------------------------------------------------------------------ the event's clock
@@ -434,21 +438,27 @@
     const st = document.querySelector('#namePlate .status'); if(st && /Ultimate/.test(st.textContent)) st.innerHTML = '<span class="dot-online"></span>Online — Lobby Avenue';
   }
   function playingOf(key){ try{ const g = window.NeoHome && NeoHome.vrGames ? NeoHome.vrGames().find(x=> x.key === key) : null; return g ? g.playing : 0; }catch(e){ return 0; } }
+  // under the districts: every country, and how far it is to its capital (where its game stands)
+  function countryCards(p){
+    if(!landSig()) return ''; const L = NC().list().slice().sort((a, b)=> Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
+    return '<div class="nu-sub">🏳️ COUNTRIES</div>' + L.map(c=> `<button class="nu-card" data-land="${esc(c.parcelId)}" style="--c:${esc(c.accentColor)}"><span class="pic" data-nuflag="${esc(c.parcelId)}"></span><span class="tx"><b>${esc(c.countryName)}</b><small>🎮 ${esc(c.game.title)} · in ${esc(c.capitalName)}</small><small class="m"><span class="d" data-dist="c:${esc(c.parcelId)}">${far(Math.hypot(c.x - p.x, c.z - p.z))}</span></small></span></button>`).join('');
+  }
   function renderIslands(){
     if(!ui || !App.lobbyUltimate) return;
     const p = App.player ? App.player.pos : { x: 0, z: 0 };
     const list = W.islands.slice(1).concat(W.islands[0] ? [W.islands[0]] : []);
     $('#nuIslList').innerHTML = list.map(is=>{
-      const d = Math.round(Math.hypot(is.x - p.x, is.z - p.z)), pl = is.kind === 'game' ? playingOf(is.key) : 0;
+      const pl = is.kind === 'game' ? playingOf(is.key) : 0;
       let pic = '';
       try{ pic = is.kind === 'game' && window.NeoHome && NeoHome.thumbUrl ? NeoHome.thumbUrl(is.key, 160, 100) : ''; }catch(e){}
       const sub = is.kind === 'hub' ? 'Home · Locker · NeoStudio' : (is.creator ? 'by ' + is.creator : 'Neoblox original');
       return `<button class="nu-card${target === is ? ' on' : ''}" data-key="${esc(is.key)}" style="--c:#${new THREE.Color(is.color || 0xc8ff4d).getHexString()}">
         <span class="pic">${pic ? `<img alt="" src="${pic}">` : '🏠'}</span>
-        <span class="tx"><b>${esc(is.kind === 'hub' ? hubName() : is.name)}</b><small>${esc(sub)}</small><small class="m"><span class="d" data-dist="${esc(is.key)}">${d} m</span>${pl ? ` · <span class="pl">● ${pl} playing</span>` : ''}</small></span>
+        <span class="tx"><b>${esc(is.kind === 'hub' ? hubName() : is.name)}</b><small>${esc(sub)}</small><small class="m"><span class="d" data-dist="${esc(is.key)}">${far(Math.hypot(is.x - p.x, is.z - p.z))}</span>${pl ? ` · <span class="pl">● ${pl} playing</span>` : ''}</small></span>
       </button>`;
-    }).join('');
-    ui.querySelectorAll('.nu-card').forEach(b=> b.addEventListener('click', ()=>{ const is = W.islands.find(x=> x.key === b.dataset.key); setTarget(target === is ? null : is); if(touch()) $('#nuIsl').classList.add('closed'); }));
+    }).join('') + countryCards(p); landWas = landSig(); if(NC()) ui.querySelectorAll('[data-nuflag]').forEach(e=>{ const c = NC().get(e.dataset.nuflag); if(c) e.replaceChildren(NC().flagEl(c.flag, 64)); });
+    ui.querySelectorAll('.nu-card[data-land]').forEach(b=> b.addEventListener('click', ()=>{ NC().gps(b.dataset.land); if(touch()) $('#nuIsl').classList.add('closed'); }));
+    ui.querySelectorAll('.nu-card[data-key]').forEach(b=> b.addEventListener('click', ()=>{ const is = W.islands.find(x=> x.key === b.dataset.key); setTarget(target === is ? null : is); if(touch()) $('#nuIsl').classList.add('closed'); }));
   }
 
   // ------------------------------------------------------------------ directions
@@ -937,7 +947,8 @@
       updateRoute(t);
       tickFoam(dt, t);
       if(performance.now() - mapAt > 180){ mapAt = performance.now(); updateMap(); updateCompass(); updatePrompt(); }
-      if(performance.now() - listAt > 2000){ listAt = performance.now(); const p = App.player && App.player.pos; if(p) ui.querySelectorAll('[data-dist]').forEach(el=>{ const is = W.islands.find(x=> x.key === el.dataset.dist); if(is) el.textContent = far(Math.hypot(is.x - p.x, is.z - p.z)); }); }
+      // how far to each of them, from where you really are (in a plane or a car too)
+      if(performance.now() - listAt > 150){ listAt = performance.now(); if(landSig() !== landWas) renderIslands(); const p = App.player && App.player.pos; if(p && !$('#nuIsl').classList.contains('closed')) ui.querySelectorAll('[data-dist]').forEach(el=>{ const q = placeOf(el.dataset.dist), t = q && far(Math.hypot(q.x - p.x, q.z - p.z)); if(t && el.textContent !== t) el.textContent = t; }); }
     }
     tickArrivals();
   };
@@ -966,7 +977,7 @@
     }
   }
   NU.feet = function(p){
-    const f = W.feet(p.pos.x, p.pos.z, App.clockT);
+    const f = W.feet(p.pos.x, p.pos.z, App.clockT, p.pos.y);
     p.swimming = f.swim;
     const fdt = Math.min(0.1, Math.max(0, App.clockT - (p._feetAt === undefined ? App.clockT : p._feetAt))); p._feetAt = App.clockT;
     // landing in the water from a jump or a fall: a big splash (bigger the harder you hit it)

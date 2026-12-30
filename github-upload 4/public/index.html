@@ -546,6 +546,7 @@
 <link rel="stylesheet" href="rbx/ugc.css">
 <link rel="stylesheet" href="rbx/ultimate.css">
 <link rel="stylesheet" href="rbx/lobby-avenue.css">
+<link rel="stylesheet" href="rbx/lobby-country-games.css">
 <link rel="stylesheet" href="rbx/meteor.css">
 <link rel="stylesheet" href="rbx/party.css">
 <link rel="stylesheet" href="rbx/connect.css">
@@ -3643,7 +3644,7 @@ function installInputOnce(){
       if(toolKeys[e.code]) setStudioTool(toolKeys[e.code]);
     } else if(App.mode==='lobby' || App.mode==='play'){
       const emoteMap = { Digit1:'wave', Digit2:'dance', Digit3:'cheer', Digit4:'spin' };
-      if(emoteMap[e.code]) triggerEmote(emoteMap[e.code]);
+      if(emoteMap[e.code] && !(window.NeoCountryGames && NeoCountryGames.fighting && NeoCountryGames.fighting())) triggerEmote(emoteMap[e.code]);
     } else if(App.mode==='battle'){
       battleKeydown(e.code);
     }
@@ -3989,13 +3990,13 @@ if(typeof window!=='undefined'){
 }
 
 function sendPresence(){
-  if(!App.player) return;
+  if(!App.player || inCountry()) return; // (in a country's game: sent afterwards, with your place in the world)
   const now = performance.now();
   if(now - App.lastPresenceSend < 90) return;
   App.lastPresenceSend = now;
   if(Net.connected){
     netSend({
-      t:'presence', x:App.player.pos.x, y:App.player.pos.y, z:App.player.pos.z, ry:(App.player.rig ? App.player.rig.group.rotation.y : App.yaw),
+      t:'presence', x:App.player.pos.x, y:App.player.pos.y, z:App.player.pos.z, ry:(App.player.rig ? App.player.rig.group.rotation.y + (window.NeoCountryGames ? NeoCountryGames.turn() : 0) : App.yaw),
       anim: (App.emote&&App.emote.type) || (window.NeoUltimate && NeoUltimate.netAnim && NeoUltimate.netAnim()) || 'idle', world: netWorldLabel(),
     });
   } else if(App.caps.room){
@@ -4069,7 +4070,7 @@ function updateDebris(dt){
     d.obj.rotation.x += d.spin.x*dt; d.obj.rotation.y += d.spin.y*dt; d.obj.rotation.z += d.spin.z*dt;
     // land on whatever is underneath (blocks or the baseplate) and slide to a stop
     const top = columnTopAt(d.obj.position.x, d.obj.position.z);
-    const floor = top !== null ? top : (worldHasBaseplate() && insideBuildArea(d.obj.position) ? 0 : -999);
+    const floor = top !== null ? top : floorBelow(d.obj.position);
     if(d.obj.position.y < floor + 0.15 && d.obj.position.y > floor - 0.6){
       d.obj.position.y = floor + 0.15;
       if(d.v.y < 0) d.v.y = -d.v.y*0.25;
@@ -4104,6 +4105,10 @@ function worldHasBaseplate(){
   return !!(App.currentWorldData && App.currentWorldData.baseplate);
 }
 function insideBuildArea(pos){ return Math.abs(pos.x) <= WORLD_BOUND+2 && Math.abs(pos.z) <= WORLD_BOUND+2; }
+// A game that's standing in its own country on the continent (rbx/lobby-country-games.js) is played by
+// everything in here too; there, a game ends at a plaza instead of in the void.
+function inCountry(){ return !!(window.NeoCountryGames && NeoCountryGames.inside()); }
+function floorBelow(pos){ return inCountry() ? NeoCountryGames.floor(pos.x, pos.z) : (humActive() && worldHasBaseplate() && insideBuildArea(pos)) ? 0 : -999; }
 
 // Checkpoint stage numbers: a part's own Stage (NeoStudio property) wins; otherwise they're
 // numbered in climbing order (lowest first, then nearest to spawn). Spawn itself is Stage 1.
@@ -4208,7 +4213,7 @@ function canEnterColumn(x,z,feetY){
   // wall/tower/cover piece, or a player build) still blocks movement normally above; absent one,
   // any column within the island's ground extent is walkable flat ground.
   if(top===null && App.mode==='battle') return Math.hypot(x,z) <= BATTLE_GROUND_R;
-  if(top===null) return true;
+  if(top===null) return !inCountry() || floorBelow({ x, z }) - feetY <= STEP;
   return (top - feetY) <= STEP;
 }
 
@@ -4285,7 +4290,7 @@ function updateAvatarController(dt){
   // y:1 (the same standing height a real gy:0 ground block would give) anywhere within the
   // island's ground extent; a real block (POI structure or a player build) still wins when present.
   const battleFallback = Math.hypot(p.pos.x,p.pos.z) <= BATTLE_GROUND_R ? 1 : -999;
-  const plateFallback = (humActive() && worldHasBaseplate() && insideBuildArea(p.pos)) ? 0 : -999;
+  const plateFallback = floorBelow(p.pos);
   const colTop = App.mode==='lobby' ? null : columnTopAt(p.pos.x,p.pos.z,p.pos.y);
   // the Ultimate lobby has islands, beaches, piers and the sea (you swim in deep water)
   const groundY = App.mode==='lobby' ? (App.lobbyUltimate ? NeoUltimate.feet(p) : 0) : (colTop ?? (App.mode==='battle' ? battleFallback : plateFallback));
@@ -4421,6 +4426,7 @@ function checkGoal(pos){
     SFX.goal();
     const elapsed = (App.clockT - App.playStart).toFixed(1);
     if(!Profile.bestTime || parseFloat(elapsed) < Profile.bestTime){ Profile.bestTime = parseFloat(elapsed); saveLocal('nb_profile', Profile); }
+    if(inCountry()){ NeoCountryGames.onGoal(elapsed); return; } // you stay right where you are
     const wname = (App.currentWorldData && App.currentWorldData.name) || 'the obby';
     showBanner('🏆 You beat '+wname+'!', elapsed+'s · best '+ (Profile.bestTime||elapsed) +'s');
     if(window.RbxHud) RbxHud.onWin(elapsed);
@@ -4808,7 +4814,7 @@ function animate(){
   if(App.mode==='lobby'){
     if(App.lobbyBus){ App.lobbyBus.position.y = 13 + Math.sin(App.clockT*0.6)*0.6; App.lobbyBus.rotation.y += dt*0.05; }
     if(!App.lobbyUltimate) App.portals.forEach(p=>{ p.rotation.y += dt*0.6; });
-    updateAvatarController(dt);
+    if(!(window.NeoCountryGames && NeoCountryGames.step(dt))) updateAvatarController(dt); // (playing the game of the country you're in)
     updateBots(dt);
     syncRemotePeers(dt);
     if(window.NeoUltimate) NeoUltimate.tick(dt); // the Storm event, the Ultimate lobby, arrivals through portals
@@ -7332,6 +7338,9 @@ document.addEventListener('DOMContentLoaded', async ()=>{
 <script src="rbx/lobby-planes.js"></script>
 <script src="rbx/lobby-cars.js"></script>
 <script src="rbx/lobby-countries.js"></script>
+<script src="rbx/lobby-country-games.js"></script>
+<script src="rbx/lobby-country-race.js"></script>
+<script src="rbx/lobby-country-war.js"></script>
 <script src="rbx/ultimate.js"></script>
 <script src="rbx/meteor.js"></script>
 <script src="rbx/vr.js"></script>

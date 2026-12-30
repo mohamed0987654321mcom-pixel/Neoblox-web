@@ -164,7 +164,7 @@
   // 880 km from the next, clear of Lobby Avenue, of the highways, of every airfield and of any land games may bring later.
   // The middle of a parcel is kept flat for a capital, with its runway beside it, whether or not anyone's there yet.
   const PT = [[90, -425, 11, 3], [-243, 372, 48, 3], [563, 689, 21, 3], [-763, -560, 58, 2], [793, -925, 31, 0], [-1361, 192, 4, 2], [-349, -1326, 41, 3], [-982, 967, 14, 2], [1703, 107, 51, 0], [-1619, -637, 24, 2], [1357, 1169, 61, 0], [1644, -753, 34, 0], [678, 1749, 7, 3], [285, -1914, 44, 1], [-702, 1877, 17, 3], [-1339, -1637, 54, 2], [-634, -2137, 27, 1], [-2194, 425, 0, 2], [2157, 841, 37, 0], [-1953, 1373, 10, 2], [1105, -2181, 47, 1], [1897, -1580, 20, 0], [2493, -233, 57, 0], [-1531, 2126, 30, 2], [-2697, -273, 3, 2], [-637, 2759, 40, 3], [513, 2812, 13, 3], [-2190, -1864, 50, 2], [1927, 2182, 23, 0], [2688, -1187, 60, 0], [-2759, 1074, 33, 2], [-58, -2966, 6, 1], [2973, 545, 43, 0], [807, -2991, 16, 1], [-933, -3028, 53, 1], [1857, -2614, 26, 1], [2725, 1808, 63, 0], [-2340, 2442, 36, 2], [-1823, -2848, 9, 2], [1621, 2996, 46, 0], [-3030, -1634, 19, 2], [3517, -307, 56, 0], [2947, -2012, 29, 1], [3418, 1282, 2, 0], [-1206, 3424, 39, 3], [-3528, -905, 12, 2], [966, 3553, 49, 0], [3557, -1166, 22, 3], [-3627, 1048, 59, 2], [-2876, -2484, 32, 2], [-504, -3777, 5, 2], [-2056, 3261, 42, 2], [2694, -2834, 15, 1], [1186, -3766, 52, 3], [-487, 3911, 25, 3], [-3200, 2430, 62, 2], [-4012, 269, 35, 2], [342, -4009, 8, 3], [4060, 702, 45, 0], [2415, 3325, 18, 0], [-2444, -3449, 55, 2], [-3886, -1711, 28, 2], [3811, -1993, 1, 0], [1761, 3941, 38, 0], [3835, 2035, 11, 0], [3421, 2806, 48, 0], [2213, -3824, 21, 3], [-4140, 1759, 58, 3], [3562, -2928, 31, 0], [-3289, -3242, 4, 2], [-2008, 4170, 41, 3], [-2785, 3725, 14, 2], [3049, -3619, 51, 0], [-4052, -2754, 24, 3], [-3734, 3382, 61, 3]];
-  G.CORE = 300000; G.TIERS = { 1: { r: 300000, len: 2400, cap: 150 }, 2: { r: 800000, len: 4000, cap: 360 }, 3: { r: 1500000, len: 4000, cap: 560, dual: true } };   // (metres: how far its border is, how long its runway, how far its capital's paving goes)
+  G.CORE = 300000; G.TIERS = { 1: { r: 300000, len: 2400, cap: 262 }, 2: { r: 800000, len: 4000, cap: 410 }, 3: { r: 1500000, len: 4000, cap: 560, dual: true } };   // (metres: how far its border is, how long its runway, how far its capital's paving goes)
   const CAPB = G.CAPB = 1260, sites = new Map(), SCELL = 131072;      // CAPB: how far the capital's middle is from the runway's
   G.PARCELS = PT.map(([i, k, h, b], n)=>{
     const p = { id: 'P' + String(n + 1).padStart(2, '0'), n, x: i * 1024, z: k * 1024, radiusKm: 300, biome: ['desert', 'alpine', 'emerald', 'golden'][b], hdg: Math.round(h / 64 * 2 * PI * 1000) / 1000, f: null }, ux = cos(p.hdg), uz = sin(p.hdg);
@@ -172,11 +172,11 @@
   });
   G.parcel = (id)=> G.PARCELS.find(p=> p.id === id) || null;
   // somebody's country (tier 1 to 3): its runway joins the airfields. (called again when it's upgraded or renamed)
-  G.setCountry = function(id, tier, name){
-    const p = G.parcel(id), T = G.TIERS[tier]; if(!p || !T) return null; const f = p.f || (p.f = { key: 'c' + id, country: id, code: id }), first = f.i === undefined; Object.assign(f, { name: name || id, tier, x: p.site.x, z: p.site.z, hdg: p.hdg, len: T.len, dual: !!T.dual }); setField(f, 5000 + p.n); if(f.dual) f.b0 = -270; f.y = p.site.y; if(first) G.AIRFIELDS.push(f); return f;
+  G.setCountry = function(id, tier, name, cap){
+    const p = G.parcel(id), T = G.TIERS[tier]; if(!p || !T) return null; const f = p.f || (p.f = { key: 'c' + id, country: id, code: id }), first = f.i === undefined; Object.assign(f, { name: name || id, tier, x: p.site.x, z: p.site.z, hdg: p.hdg, len: T.len, dual: !!T.dual, cap: cap || T.cap }); setField(f, 5000 + p.n); if(f.dual) f.b0 = -270; f.y = p.site.y; if(first) G.AIRFIELDS.push(f); return f;
   };
   // is a spot on country airfield f's town side: its capital, the road there or the interchange? (paved, at the airfield's height)
-  G.onCapital = function(f, x, z){ const dx = x - f.x, dz = z - f.z, a = abs(dx * f.ux + dz * f.uz), b = dx * f.vx + dz * f.vz, c = G.TIERS[f.tier].cap; return (a < c && abs(b - CAPB) < c) || (b > 428 && b < CAPB && a < 15) || (f.dual && b > 428 && b < 710 && a < 780); };
+  G.onCapital = function(f, x, z){ const dx = x - f.x, dz = z - f.z, a = abs(dx * f.ux + dz * f.uz), b = dx * f.vx + dz * f.vz, c = f.cap || G.TIERS[f.tier].cap; return (a < c && abs(b - CAPB) < c) || (b > 428 && b < CAPB && a < 30) || (f.dual && b > 428 && b < 710 && a < 780); };
   // whose country is a spot in? C: [{ id: parcel, tier }] — the 300 km round a capital are always its own; further out, the
   // country that's nearest for its size. So borders never cross, whoever grows. (Lobby Avenue and 60 km round it are nobody's)
   G.countryAt = function(C, x, z){
@@ -186,7 +186,7 @@
   const fq = { f: null, d: Infinity, a: 0, b: 0 };           // (a, b: how far past the runway's ends, and off its line)
   let sK = NaN, sV = null; const siteAt = (x, z)=>{ const k = floor(x / SCELL) * 1000003 + floor(z / SCELL); if(k !== sK){ sK = k; sV = sites.get(k) || null; } return sV; };
   function field(x, z){ fq.f = null; fq.d = Infinity; const st = siteAt(x, z);
-    if(st){ const dx = x - st.x, dz = z - st.z; if(abs(dx) < 30000 && abs(dz) < 30000){ const a = abs(dx * st.ux + dz * st.uz), b = dx * st.vx + dz * st.vz, ea = max(0, a - 2260), eb = max(-270 - b, 0, b - 430), ca = max(0, a - 820), cb = max(430 - b, 0, b - CAPB - 820); fq.f = st; fq.d = sqrt(min(ea * ea + eb * eb, ca * ca + cb * cb)); fq.a = ea; fq.b = b > 0 && a < 4000 ? max(0, b - CAPB) : abs(b); return fq; } }
+    if(st){ const dx = x - st.x, dz = z - st.z; if(abs(dx) < 30000 && abs(dz) < 30000){ const a = abs(dx * st.ux + dz * st.uz), b = dx * st.vx + dz * st.vz, ea = max(0, a - 2260), eb = max(-270 - b, 0, b - 430), ca = max(0, a - 820), cb = max(430 - b, 0, b - CAPB - 820); fq.f = st; fq.d = sqrt(min(ea * ea + eb * eb, ca * ca + cb * cb)); fq.a = ea; fq.b = b > 0 ? max(0, b - CAPB * sm(9000, 3000, a)) : -b; return fq; } }
     const L = LANDS.length ? landsAt(x, z) : NOLAND; for(let i = 1; i < 9 + L.length; i++){ const f = i < 9 ? G.AIRFIELDS[i] : L[i - 9].f; if(!f) continue; const dx = x - f.x, dz = z - f.z; if(abs(dx) > 28000 || abs(dz) > 28000) continue; const a = dx * f.ux + dz * f.uz, b = dx * f.vx + dz * f.vz, ea = max(f.a0 - a, 0, a - f.a1), eb = max(f.b0 - b, 0, b - f.b1); fq.f = f; fq.d = sqrt(ea * ea + eb * eb); fq.a = ea; fq.b = abs(b); break; } return fq; }
   G.field = field;
   // ridges on ridges, 0..1: mountains
@@ -196,7 +196,7 @@
     step = step || 2; const s = G.coast(x, z, step); let h = low(x, z, s); if(info) info[0] = s; if(s <= 0){ if(info) info[1] = 0; return h; }
     let big = sm(40, 1500, s), small = sm(30, 260, s), ry = null, rb = 0; const r = near(x, z).length ? G.road(x, z) : null, city = cityD(x, z, s), fd = field(x, z);
     if(r){ big *= sm(170, 7600, r[0]); small *= sm(22, 420, r[0]); if(r[0] < 46){ rb = 1 - sm(17, 46, r[0]); ry = low(r[1], r[2], G.coast(r[1], r[2])); } }
-    if(city < 9000){ big *= sm(260, 2600, city); small *= sm(0, 500, city); } if(fd.f){ big *= sm(700, 11000, fd.d); small *= sm(0, 900, fd.d); }
+    if(city < 9000){ big *= sm(260, 2600, city); small *= sm(0, 500, city); } if(fd.f){ big *= sm(900, 7800, fd.d); small *= sm(0, 900, fd.d); }
     if(big > 0.001 || small > 0.001){
       G.climate(x, z, s, cq); const des = cq[0], alp = cq[1], emr = cq[2], gold = cq[3]; let b = 0, q = 0;
       if(alp > 0.004){ const m = ridges(x + 2600 * N(x, z, 21000, 101), z, 46000, 9, step, 110, 0.53); const rg = 0.55 + 0.75 * sm(0.25, 0.95, 1 - abs(N(x, z, 170000, 103))); b += alp * (90 + 5600 * (1 - Math.exp(-1.15 * rg * m * m * (1.35 - 0.35 * m)))); q += alp * 14 * N(x, z, 210, 102); }
@@ -205,8 +205,13 @@
         const du = (1 - p) * sm(-0.1, 0.3, N(x, z, 60000, 127)); if(du > 0.01 && step < 160){ const v = N(x + 90 * N(x, z, 700, 128), z * 0.32, 330, 129); q += des * du * 30 * (1 - abs(v)) * (1 - abs(v)); } if(step < 40) q += des * 2.6 * N(x, z, 120, 130); }
       if(emr > 0.004){ const m = ridges(x, z, 19000, 7, step, 140); b += emr * (720 * m * m + 170 * (0.5 + 0.5 * N(x, z, 26000, 141)) * (0.6 + 0.4 * N(x, z, 5200, 142))); q += emr * (16 * N(x, z, 1100, 143) + (step < 100 ? 6.5 * N(x, z, 330, 144) : 0)); }
       if(gold > 0.004){ const v = N(x, z, 7600, 151); b += gold * (170 * max(0, v) * max(0, v) + 46 * (0.5 + 0.5 * N(x, z, 2900, 152)) * sm(0.0, 0.5, v + 0.3)); q += gold * (step < 100 ? 6 * N(x, z, 640, 153) + 2.4 * N(x, z, 230, 154) : 0); }
+      // ranges: wherever you are, there's one on the horizon — ridge on ridge up to 3 or 4 km, foothills in front of them, and
+      // round every capital a ring of them, 5 to 20 km out (its airport's own valley stays open)
+      { const nr = fd.f ? 0.62 * sm(3200, 9500, fd.d) * sm(29500, 17000, fd.d) : 0, mk = Math.max(nr, sm(0.06, 0.40, N(x, z, 88000, 175) + 0.42 * N(x, z, 34000, 176))) * (1 - 0.86 * alp) * sm(900, 9000, s); if(mk > 0.004){ const rd_ = ridges(x + 1700 * N(x, z, 12500, 177), z + 1700 * N(x, z, 12500, 178), 17500, 8, step, 180, 0.50), fo = 0.5 + 0.5 * N(x, z, 5200, 179), up = mk * (3300 * Math.pow(rd_, 1.55) + 210 * fo * fo), cut = des > 0.004 ? des * 0.5 : 0; b += cut ? lerp(up, floor(up / 88 + 0.5) * 88 + 88 * (sm(0.34, 0.66, up / 88 + 0.5 - floor(up / 88 + 0.5)) - 0.5), cut) : up; } }
+      // river valleys: long winding cuts right through the high ground, down to the plain
+      if(b > 12){ const rv = abs(N(x, z, 52000, 186) + 0.20 * N(x, z, 9000, 187)); if(rv < 0.11) b *= 1 - 0.88 * (1 - 0.6 * alp) * (1 - sm(0.010, 0.11, rv)); }
       // the mountains behind the city
-      if(z < 0 && z > -60000 && x > -60000 && x < 110000){ const k = sm(-1200, -7000, z) * sm(-60000, -30000, z) * sm(-60000, -20000, x) * sm(110000, 60000, x); if(k > 0) b += k * (60 + 1250 * Math.pow(ridges(x, z, 9200, 8, step, 160), 1.7)); }
+      if(z < 0 && z > -60000 && x > -60000 && x < 110000){ const k = sm(-1200, -7000, z) * sm(-60000, -30000, z) * sm(-60000, -20000, x) * sm(110000, 60000, x); if(k > 0) b += k * (90 + 2700 * Math.pow(ridges(x, z, 9200, 8, step, 160), 1.6)); }
       if(step < 24) q += 0.9 * N(x, z, 61, 161) + (step < 6 ? 0.22 * N(x, z, 17, 162) : 0); h += b * big + q * small;
     }
     // an airfield in the mountains lies in a valley, open at both ends of the runway: that's the way in and out
@@ -235,11 +240,11 @@
   G.KINDS = ['palm', 'spruce', 'redwood', 'broadleaf', 'cactus', 'rock', 'bush']; const DS = G.DECOR = 128, iq = [0, 0], c4 = new Float64Array(4);
   G.decor = function(i, k, dens){
     const x0 = i * DS, z0 = k * DS, s0 = G.coast(x0 + 64, z0 + 64), out = []; if(s0 < -90) return out; const r = G.rng(hash(i, k, 301)); G.climate(x0 + 64, z0 + 64, max(0, s0), c4); const [des, alp, emr, gold] = c4, wood = N(x0 + 64, z0 + 64, 1900, 302) + 0.45 * N(x0 + 64, z0 + 64, 520, 303), H0 = G.elev(x0 + 64, z0 + 64, 16);
-    const trees = (alp * 0.9 * sm(2500, 1500, H0) + emr * 1.9) * sm(-0.55, 0.20, wood) + gold * 0.50 * sm(-0.15, 0.55, wood) + des * 0.06, n = Math.round((trees * 130 + 9) * (dens || 1));
+    const trees = (alp * 0.9 * sm(2500, 1500, H0) + emr * 1.9) * sm(-0.55, 0.20, wood) + gold * 1.05 * sm(-0.35, 0.40, wood) + des * 0.13, n = Math.round((trees * 130 + 9) * (dens || 1));
     for(let q = 0; q < n; q++){
       const x = x0 + r() * DS, z = z0 + r() * DS, p = r(), sc = r(), rot = r() * 6.283; if(x > C.x0 - 30 && x < C.x1 + 30 && z > C.z0 - 24 && z < 900 && G.coast(x, z) > 0) continue; const h = G.elev(x, z, 4, iq); if(h < 1.6 || iq[1] > 0) continue; const f = field(x, z); if(f.f && f.d < 60) continue; const rd = near(x, z).length ? G.road(x, z) : null; if(rd && rd[0] < 26) continue;
       const e = 3, sl = Math.hypot(G.elev(x + e, z, 4) - h, G.elev(x, z + e, 4) - h) / e; let t = -1, s = 0.75 + sc * 0.6; if(q < 9 * (dens || 1)){ t = sl > 0.35 || p < 0.30 ? 5 : p < 0.62 && des < 0.6 && alp < 0.5 ? 6 : des > 0.5 && p < 0.75 ? 4 : 5; if(t === 5) s = 0.35 + sc * sc * 2.4; }
-      else if(sl > 0.85) continue; else { const u = p * (des + alp + emr + gold); t = u < des ? (p * 97 % 1 < 0.7 ? 4 : 6) : u < des + alp ? 1 : u < des + alp + emr ? (N(x, z, 6200, 304) > 0.05 ? 2 : p * 53 % 1 < 0.55 ? 1 : 3) : (iq[0] < 1500 && p * 31 % 1 < 0.75 ? 0 : p * 71 % 1 < 0.7 ? 3 : 6); if((t === 1 || t === 2) && h > 2350 + 200 * wood) continue; if(t === 0 && h > 60) t = 3; }
+      else if(sl > 0.85) continue; else { const u = p * (des + alp + emr + gold); t = u < des ? (p * 97 % 1 < 0.7 ? 4 : 6) : u < des + alp ? 1 : u < des + alp + emr ? (N(x, z, 6200, 304) > 0.05 ? 2 : p * 53 % 1 < 0.55 ? 1 : 3) : (iq[0] < 1500 && p * 31 % 1 < 0.75 ? 0 : p * 71 % 1 < 0.7 ? 3 : 6); if((t === 1 || t === 2) && h > 2350 + 200 * wood) continue; if(t === 0 && h > 60) t = 3; s *= t === 0 ? 1.28 : t === 1 ? 1.22 : t === 3 ? 1.55 : t === 4 ? 1.5 : 1; }   // (full-grown: 8 to 18 m, the redwoods twice that)
       out.push(x, h, z, s, rot, t);
     }
     return out;

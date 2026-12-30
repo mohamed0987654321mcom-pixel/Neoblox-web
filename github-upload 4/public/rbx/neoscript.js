@@ -558,6 +558,8 @@
     S.touching = now;
   };
   NS.guiClick = (id)=> queue({ t:'gui', id });
+  // (a game standing in its own country on the continent is played in its own numbers: rbx/lobby-country-games.js)
+  const inCountry = ()=> !!(window.NeoCountryGames && NeoCountryGames.live()), here = ()=> inCountry() && !NeoCountryGames.inside() ? NeoCountryGames.posIn(App.player.pos) : App.player.pos;
   // VR: a laser from a controller. Returns the clickable part it points at (and clicks it when
   // `click`), or null. Same reach rules as clicking with the mouse.
   const RAY = new THREE.Raycaster();
@@ -565,11 +567,11 @@
     if(!S || !S.ready || !App.blockGroup || !App.player) return null;
     let any = false; S.parts.forEach(r=>{ if(r.click && !r.removed) any = true; });
     if(!any) return null;
-    RAY.set(origin, dir); RAY.far = 60;
+    RAY.set(origin, dir); RAY.far = 60; if(window.NeoCountryGames) NeoCountryGames.rayIn(RAY.ray);
     const hit = RAY.intersectObjects(App.blockGroup.children.filter(m=> m.visible), false)[0];
     if(!hit) return null;
     const rec = S.parts.get(hit.object.userData.rid);
-    if(!rec || !rec.click || App.player.pos.distanceTo(hit.point) > rec.click + 1.5) return null;
+    if(!rec || !rec.click || here().distanceTo(hit.point) > rec.click + 1.5) return null;
     if(click) queue({ t:'click', id: rec.rid });
     return { point: hit.point, distance: hit.distance };
   };
@@ -799,7 +801,7 @@
         else { h.health = n; if(window.RbxHud) RbxHud.onHealth(); }
       }
     },
-    'pl.get'(d){ const av = App.remoteAvatars && App.remoteAvatars[d.id]; if(!av) return { pos:null }; const g = av.rig.group.position; return { pos:[g.x, g.y, g.z], health:100, max:100, ws:16, jp:50 }; },
+    'pl.get'(d){ const av = App.remoteAvatars && App.remoteAvatars[d.id]; if(!av) return { pos:null }; const g = inCountry() ? NeoCountryGames.posIn(av.rig.group.position) : av.rig.group.position; return { pos:[g.x, g.y, g.z], health:100, max:100, ws:16, jp:50 }; },
     'player.kick'(d){ if(!S.leaving) S.kick = String(d.msg||'').slice(0, 200); },
     'player.respawn'(){ if(App.hum) humRespawn(); },
     'player.spawnat'(d){
@@ -1013,6 +1015,7 @@
   function doKick(msg){
     NS.stop();
     const text = 'You were kicked from this experience' + (msg ? ': ' + msg : '');
+    if(inCountry()){ NeoCountryGames.kick(text); return; }
     if(App.mode==='studio' && App.studio.testing){ stopStudioPlaytest(); if(window.NeoStudioUI) NeoStudioUI.log(text, 'warn'); return; }
     backToMenu();
     showToast(text);
@@ -1036,12 +1039,12 @@
     if(!any) return null;
     const c = document.getElementById('gamecanvas'); const rect = c.getBoundingClientRect();
     const ndc = document.pointerLockElement ? { x:0, y:0 } : { x: ((e.clientX - rect.left)/rect.width)*2 - 1, y: -((e.clientY - rect.top)/rect.height)*2 + 1 };
-    RC.setFromCamera(ndc, App.camera);
+    RC.setFromCamera(ndc, App.camera); if(window.NeoCountryGames) NeoCountryGames.rayIn(RC.ray);
     const hit = RC.intersectObjects(App.blockGroup.children.filter(m=> m.visible), false)[0];
     if(!hit) return null;
     const rec = S.parts.get(hit.object.userData.rid);
     if(!rec || !rec.click || !App.player) return null;
-    if(App.player.pos.distanceTo(hit.point) > rec.click + 1.5) return null;
+    if(here().distanceTo(hit.point) > rec.click + 1.5) return null;
     return rec;
   }
   function install(){

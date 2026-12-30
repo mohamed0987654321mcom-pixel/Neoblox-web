@@ -119,6 +119,7 @@
     addLights(car);
     return car;
   }
+  R.kit = { loadCar, makeCarObject };                                // (for NeoNitro's country on the continent: lobby-country-race.js)
   function setPaint(car, hex){ car.paints.forEach(m=> m.color.set(hex).convertSRGBToLinear()); car.paintHex = hex; }
   // glowing head/tail lights and the exhaust flames (sprites/cones: no real lights needed)
   let glowTexW = null, glowTexR = null, flameTex = null;

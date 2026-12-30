@@ -177,7 +177,7 @@
     out.y = y; out.nx = nx; out.ny = ny; out.nz = nz; out.ramp = ramp; out.lip = lip; out.f = f;
     return out;
   }
-  W.locate = locate; W.frame = frame; W.surface = surface;
+  W.locate = locate; W.frame = frame; W.surface = surface; W.track = buildTrack; W.sweep = (...a)=> sweep(...a);   // (the last two: for NeoNitro's country on the continent, lobby-country-race.js)
 
   // ------------------------------------------------------------------ textures (drawn once)
   function canvas(w, h){ const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }

@@ -297,18 +297,35 @@
       over them, so an upgrade is never in anyone's way.
     - **Yours**: name, capital, motto, a flag (six patterns, three colours) and the colour of the city lights. Changing them is
       free once a day, otherwise 1,000 tokens. One country for each game; admins can place Neoblox's own games too.
-    - **Playable from inside**: **P** (or the bar at the bottom) plays the game from anywhere within its borders, on foot, driving or at
-      Mach 30; **E** at the World Gateway in the capital or at the airport; or *Play Directly* on the map. Afterwards you're back in
-      that capital. Crossing a border shows whose country it is; borders have markers, highways have archways.
+    - **The game is there** (`public/rbx/lobby-country-games.js`): it stands in the middle of its capital, and you're playing the
+      moment you walk in. No key, no portal, no loading, and everyone in the lobby sees you where you are. Walk out and the lobby is as it was.
+      - **Games made of blocks** (and Sky Rush) are the real thing: the same play engine takes one step with you moved into the game's
+        own numbers, so columns, kill bricks, jump pads, checkpoints, scripts, `world.ui` and the finish all work. A game you can fall out of
+        stands over a pool of night sky, with a stair up to its start if it needs one. Finishing shows your time and best; nobody's sent anywhere.
+      - **NeoNitro** (`lobby-country-race.js`): the whole 4.2 km circuit round its capital. Press **E** at a car on the grid (or pull
+        onto the grid in your own): two laps against five rivals, boost strips, gates, a podium. Leave the track or the car and it ends there.
+        The sun goes down as you arrive. Stands to watch from; a boulevard that goes under the raised track.
+      - **Thunder Battle** (`lobby-country-war.js`): a War Arena. Over the glowing line you have 100 health, 100 shield, five slots and
+        materials (weapons and loot are `tb-items.js`'s own); houses with stairs, forts, bridges, chests, racks, supply drops, Thunder Bots that
+        hunt, hide, build and fight each other. **Q X C V** build, **G** material, **R** reload, **1–5** slots. Out of health: a glider back in.
+      - Rivals and bots are worked out on each player's own device; people (and their cars) are on everyone's. In VR you can walk
+        round all of it, but the games, races and fights themselves need a screen for now.
+      - From the home page every game still opens on its own, as before.
+    - Every capital has streets with kerbs, crossings, lamps and trees, a skyline, a boulevard wide enough to taxi a jet all the way in, and
+      jet parking outside the game. Crossing a border shows whose country it is; borders have markers, highways have archways.
     - **Claim a Country**: 🏳️ in the lobby, in the map's header, at the sign on any free parcel, or on your own game's page.
     - The server decides ownership, prices and what's free (`GET /api/countries`, `GET /api/countries/games`, `POST /api/countries/claim`,
-      `/:parcelId/update`, `/:parcelId/visit`; everyone in the lobby gets `country_update`). A payment leaves a
+      `/:parcelId/update`, `/:parcelId/visit`, which also counts finishes; everyone in the lobby gets `country_update`). A payment leaves a
       receipt with the account until the country is saved too, so a crash in between gives the tokens back. Kept in
       `data/countries.json`.
   - **Five kinds of country** — Lobby Avenue Metropolis, the Sunspire Deserts (dunes, canyons), Frostcrest
     Alpine (peaks of about 5,000 m), the Emerald Highlands (redwoods) and the Golden Coastlines —
     joined by 19,000 km of real highways, with **Neoblox International** next to the plaza and eight
     outpost airfields.
+  - **One ground** — `NeoAvenue.getSurfaceHeight(x, z, y)` is how high the world is, for feet, wheels, roads, pads and the
+    camera (which stays 1.2 m or more above it on every frame, and above whatever coarser ground is still on screen). Floors, roofs,
+    bridges and stairs are `AV.kit.deck`, walls are `AV.kit.solid`, and `AV.ray` finds the first of either along a line.
+    Ranges of 800 to 4,000 m, foothills and river valleys stand on every horizon; trees are 8 to 18 m tall.
   - **The map** — **M** (🗺️ on a phone): the whole land, airfields, districts, everyone who's
     online and what they're flying; tap a spot for a waypoint, an airfield or a district to
     fast-travel, and **Fast Return to Lobby Avenue** from anywhere.

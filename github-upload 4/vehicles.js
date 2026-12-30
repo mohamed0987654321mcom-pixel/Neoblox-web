@@ -17,6 +17,8 @@ const VEHICLES = {
   gt:     { k: 'car', spd: 115 },         // VoltApex GT
   spyder: { k: 'car', spd: 75 },          // SolCoast Spyder
   suv:    { k: 'car', spd: 65 },          // TerraRidge 4x4
+  // NeoNitro's race cars, on its circuit on the continent
+  'nn-lexus': { k: 'car', spd: 105 }, 'nn-gt4': { k: 'car', spd: 118 }, 'nn-f40': { k: 'car', spd: 115 }, 'nn-svj': { k: 'car', spd: 124 }, 'nn-mclaren': { k: 'car', spd: 130 },
 };
 const clamp = (v, a, b)=> v < a ? a : v > b ? b : v;
 const round = (v, k)=> Math.round(v * k) / k;

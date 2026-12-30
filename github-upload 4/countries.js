@@ -38,7 +38,7 @@ module.exports = function installCountries(app, ctx){
   function view(c){
     const p = parcelOf.get(c.parcelId), g = gameOf(c.gameKind, c.gameId) || { kind: c.gameKind, id: c.gameId, key: null, title: 'A lost game', author: '', cover: null, sky: 'day', playable: false };
     return { parcelId: c.parcelId, x: p.x, z: p.z, biome: p.biome, defaultRunwayHeading: p.hdg, tier: c.tier, tierName: TIERS[c.tier].name, radiusKm: radiusKm(c.tier), countryName: c.countryName, capitalName: c.capitalName, motto: c.motto, flag: c.flag, accentColor: c.accentColor,
-      gameKind: c.gameKind, gameId: c.gameId, game: g, ownerUserId: c.ownerUserId, ownerName: c.ownerName, visits: c.visits || 0, claimedAt: c.claimedAt, updatedAt: c.updatedAt, editFreeAt: c.editedAt ? c.editedAt + EDIT_FREE_MS : 0 };
+      gameKind: c.gameKind, gameId: c.gameId, game: g, ownerUserId: c.ownerUserId, ownerName: c.ownerName, visits: c.visits || 0, finishes: c.finishes || 0, claimedAt: c.claimedAt, updatedAt: c.updatedAt, editFreeAt: c.editedAt ? c.editedAt + EDIT_FREE_MS : 0 };
   }
   const list = () => all().map(view);
   const parcelView = (p) => ({ parcelId: p.id, x: p.x, z: p.z, radiusKm: p.radiusKm, biome: p.biome, defaultRunwayHeading: p.hdg });
@@ -92,7 +92,9 @@ module.exports = function installCountries(app, ctx){
   }
 
   // somebody went into the game from inside its country. (the same person counts once a minute)
-  let dirty = false; function visit(parcelId, who){ const c = byParcel.get(String(parcelId)); if(!c) return no(404, 'There\'s no country there.'); if(!sec.limit('country_visit:' + c.parcelId + ':' + who, 1, 60000)){ c.visits = (c.visits || 0) + 1; dirty = true; } return { visits: c.visits || 0 }; }
+  let dirty = false; function visit(parcelId, who){ const c = byParcel.get(String(parcelId)); if(!c) return no(404, 'There\'s no country there.'); if(!sec.limit('country_visit:' + c.parcelId + ':' + who, 1, 60000)){ c.visits = (c.visits || 0) + 1; dirty = true; } return { visits: c.visits || 0, finishes: c.finishes || 0 }; }
+  // somebody got to the end of the game that stands there (one a minute for each person)
+  function finish(parcelId, who){ const c = byParcel.get(String(parcelId)); if(!c) return no(404, 'There\'s no country there.'); if(!sec.limit('country_finish:' + c.parcelId + ':' + who, 1, 60000)){ c.finishes = (c.finishes || 0) + 1; dirty = true; } return { visits: c.visits || 0, finishes: c.finishes || 0 }; }
   function flush(){ if(!dirty) return; try{ save(); dirty = false; }catch(e){ console.error('failed to save countries.json', e && e.message); } }
   setInterval(flush, 10000).unref(); process.on('exit', flush);
 
@@ -109,7 +111,7 @@ module.exports = function installCountries(app, ctx){
   });
   app.post('/api/countries/claim', sec.routeLimit('country_claim', 40, 10 * 60000), requireAuth, (req, res) => out(res, withUser(req, claim(req.authedUser, req.body))));
   app.post('/api/countries/:parcelId/update', sec.routeLimit('country_update', 60, 10 * 60000), requireAuth, (req, res) => out(res, withUser(req, update(req.authedUser, req.params.parcelId, req.body))));
-  app.post('/api/countries/:parcelId/visit', sec.routeLimit('country_visit', 60, 60000), (req, res) => { const u = optionalUser(req); out(res, visit(req.params.parcelId, u ? 'u' + u.id : 'ip' + sec.ipOf(req))); });
+  app.post('/api/countries/:parcelId/visit', sec.routeLimit('country_visit', 60, 60000), (req, res) => { const u = optionalUser(req), who = u ? 'u' + u.id : 'ip' + sec.ipOf(req); out(res, req.body && req.body.finished === true ? finish(req.params.parcelId, who) : visit(req.params.parcelId, who)); });
   return { list, flush };
 };
 module.exports.TIERS = TIERS;
