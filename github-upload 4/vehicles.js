@@ -3,7 +3,9 @@
 // vehicle goes through cleanVehicle before anyone else hears about it.
 'use strict';
 const MACH = 340.3;                       // metres a second at Mach 1 (sea level; the HUD uses the same)
-const HALF = 4600000, Y_LO = -50, Y_HI = 65000;
+const Y_LO = -50, Y_HI = 65000;
+let HALF = 4600000;                       // how far out the world goes (it grows with the continent: setEdge)
+function setEdge(m){ if(Number.isFinite(m)) HALF = Math.max(HALF, m); }
 const VEHICLES = {
   // planes: how many Mach
   p1:     { k: 'plane', mach: 0.35 },     // NeoCruiser P-1
@@ -34,4 +36,4 @@ function cleanVehicle(v){
     ab: round(clamp(typeof v.ab === 'boolean' ? +v.ab : n('ab'), 0, 1), 100), smk: v.smk ? 1 : 0, lt: v.lt ? 1 : 0,
   };
 }
-module.exports = { cleanVehicle, VEHICLES, MACH };
+module.exports = { cleanVehicle, setEdge, VEHICLES, MACH };

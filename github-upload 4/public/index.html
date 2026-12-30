@@ -1611,7 +1611,12 @@ function netHandleMessage(msg){
       delete Net.peers[msg.id];
       netEmit('peer_leave', msg.id);
       break;
+    case 'land_new':
+      // somebody published a game: the lobby's continent grows (rbx/lobby-avenue.js)
+      if(window.NeoAvenue && NeoAvenue.onLand) NeoAvenue.onLand(msg);
+      break;
     case 'welcome':
+      if(window.NeoAvenue && NeoAvenue.loadLands) NeoAvenue.loadLands();
       if(msg.lobbyEvent && window.NeoUltimate) NeoUltimate.onEvent(msg.lobbyEvent);
       if(msg.royaleEvent){ Net.royale = Object.assign({ off: msg.royaleEvent.now - Date.now() }, msg.royaleEvent); netEmit('royale', Net.royale); }
       break;
@@ -5859,12 +5864,12 @@ async function publishWorld(name){
     } else {
       payload.createdAt = Date.now();
       const ref = await col.add(payload);
-      App.studio.worldId = ref.id;
+      App.studio.worldId = ref.id; var firstTime = true;
       MyWorlds.push({ id:ref.id, name });
       saveLocal('nb_myworlds', MyWorlds);
     }
     SFX.publish();
-    showToast('Published "'+name+'" to Neoblox!');
+    showToast('Published "'+name+'" to Neoblox!' + (firstTime ? ' 🌍 It brought new land to the lobby\'s continent' : ''));
     if(window.NeoStudioUI) NeoStudioUI.log('Published "'+name+'" to Neoblox — it\'s on the home page now.', 'ok');
     refreshMyWorldsForStudio();
   }catch(e){ showToast('Publish failed — ' + (e.message && e.message!=='update failed' ? e.message : 'try again')); if(window.NeoStudioUI) NeoStudioUI.log('Publish failed: '+(e.message||'try again'), 'err'); }

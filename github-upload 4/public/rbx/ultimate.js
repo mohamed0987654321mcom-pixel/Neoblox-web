@@ -103,10 +103,11 @@
       key: String(w.id), name: String(w.name || 'Untitled').slice(0, 40), creator: w.authorName || 'a builder', ref: { kind: 'community', id: w.id, data: w }, color: COLORS[i % COLORS.length],
     })));
   }
+  NU.refreshPortals = function(){ if(W.ready()) App.portals = W.portalMarkers().map(m=>{ const o = new THREE.Object3D(); o.userData = { x: m.x, z: m.z, worldRef: m.worldRef }; return o; }); };
   function setGames(){
     if(!W.ready()) return;
     const changed = W.setGames(gamesList());
-    App.portals = W.portalMarkers().map(m=>{ const o = new THREE.Object3D(); o.userData = { x: m.x, z: m.z, worldRef: m.worldRef }; return o; });
+    NU.refreshPortals();
     if(target){ const again = W.islands.find(is=> is.key === target.key); setTarget(again || null, true); }
     if(changed !== false) renderIslands();
   }

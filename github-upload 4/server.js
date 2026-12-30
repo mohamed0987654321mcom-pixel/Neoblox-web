@@ -15,7 +15,7 @@ const multer = require('multer');
 const { WebSocketServer } = require('ws');
 const accounts = require('./accounts');
 const { writeJsonAtomic, readJson } = require('./store');
-const { cleanVehicle } = require('./vehicles');
+const { cleanVehicle, setEdge } = require('./vehicles');
 const { checkGlb } = require('./ugc');
 const crypto = require('crypto');
 
@@ -77,6 +77,19 @@ function saveWorlds(list){
 }
 let worlds = loadWorlds();
 let nextWorldId = worlds.reduce((m, w) => Math.max(m, parseInt(w.id, 10) || 0), 0) + 1;
+
+// ---- the more games there are, the bigger the continent is (public/rbx/lobby-avenue-gen.js) ----
+// Every published game has a piece of land of its own, numbered in the order they came. A game keeps its
+// number for good, so land never moves and the continent never shrinks.
+let LANDS = { EDGE: 4590000, MAX_LANDS: 400, grow(){} };
+try{ LANDS = require('./public/rbx/lobby-avenue-gen.js'); }catch(e){ console.error('The continent can\'t grow:', String(e.message).split('\n')[0]); }
+let nextLand = worlds.reduce((m, w) => Math.max(m, Number.isInteger(w.land) ? w.land + 1 : 0), 0);
+{ const old = worlds.filter(w => !Number.isInteger(w.land)); old.forEach(w => { w.land = nextLand++; }); if(old.length) saveWorlds(worlds); }
+function growLand(){ LANDS.grow(nextLand); setEdge(LANDS.EDGE + 10000); }
+growLand();
+app.get('/api/lands', (req, res) => {
+  res.json({ count: Math.min(nextLand, LANDS.MAX_LANDS), lands: worlds.filter(w => w.land < LANDS.MAX_LANDS).map(w => [w.land, w.id, w.name || 'Untitled', w.authorName || '']) });
+});
 
 // (a world as everyone sees it: without its secret edit key)
 function pubWorld(w){ if(!w.editKeyHash) return w; const o = Object.assign({}, w); delete o.editKeyHash; return o; }
@@ -142,9 +155,11 @@ app.post('/api/worlds', sec.routeLimit('publish', 20, 3600 * 1000, 'You\'ve publ
   const u = optionalUser(req);
   const id = String(nextWorldId++);
   const editKey = crypto.randomBytes(24).toString('hex');
-  const world = Object.assign(worldBody(req.body, u), { id, createdAt: Date.now(), updatedAt: Date.now(), ownerUserId: u ? u.id : null, editKeyHash: keyHash(editKey) });
+  const world = Object.assign(worldBody(req.body, u), { id, createdAt: Date.now(), updatedAt: Date.now(), ownerUserId: u ? u.id : null, editKeyHash: keyHash(editKey), land: nextLand++ });
   worlds.push(world);
   saveWorlds(worlds);
+  growLand();
+  broadcastAll({ t:'land_new', land: world.land, id, name: world.name || 'Untitled', by: world.authorName || '' });   // (every lobby grows, there and then)
   if(u) accounts.noteWorldPublish(u);
   res.json({ id, editKey });
 });
@@ -914,8 +929,8 @@ wss.on('connection', (ws, req) => {
       }
       case 'presence': {
         const num = (v, m) => { const x = +v; return Number.isFinite(x) ? Math.max(-m, Math.min(m, x)) : 0; };
-        // (the lobby is a 9,000 km continent: 4,600 km each way from Lobby Avenue)
-        const far = (msg.world || player.world) === 'lobby' ? 4.6e6 : 1e5;
+        // (the lobby is a continent: 4,600 km each way from Lobby Avenue, and more with every game)
+        const far = (msg.world || player.world) === 'lobby' ? LANDS.EDGE + 10000 : 1e5;
         player.x = num(msg.x, far); player.y = num(msg.y, 1e5); player.z = num(msg.z, far);
         player.ry = num(msg.ry, 1e3); player.anim = typeof msg.anim === 'string' && /^[a-z0-9_]{1,16}$/i.test(msg.anim) ? msg.anim : 'idle';
         if(msg.world !== undefined && !(typeof msg.world === 'string' && sec.WORLD_RE.test(msg.world))) msg.world = undefined;

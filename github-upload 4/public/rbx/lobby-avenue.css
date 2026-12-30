@@ -24,6 +24,14 @@
 .na-way b{ font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .na-way small{ font-size:12px; font-weight:800; color:#f3cdf0; font-variant-numeric:tabular-nums; }
 .na-way button{ border:none; border-radius:50%; width:28px; height:28px; background:rgba(255,255,255,0.16); color:#fff; font-weight:900; }
 
+/* ---- the continent grew ---- */
+.na-grow{ position:absolute; top:calc(132px + env(safe-area-inset-top,0px)); left:50%; transform:translateX(-50%); z-index:5; display:flex; align-items:center; gap:12px; box-sizing:border-box; width:max-content; max-width:min(94vw, 620px); padding:10px 12px 10px 16px; border-radius:20px; pointer-events:auto; color:#fff; background:rgba(8,14,26,0.9); border:2px solid #c8ff4d; box-shadow:0 14px 50px rgba(0,0,0,0.5), 0 0 34px rgba(200,255,77,0.25); }
+.na-grow[hidden]{ display:none; } .na-grow.in{ animation:naGrow 0.5s cubic-bezier(.2,1.3,.4,1); } @keyframes naGrow{ from{ transform:translate(-50%, -24px) scale(0.9); opacity:0; } }
+.na-grow i{ font-style:normal; font-size:30px; line-height:1; } .na-grow span{ display:flex; flex-direction:column; line-height:1.3; min-width:0; } .na-grow b{ font-size:16.5px; font-weight:900; color:#dcff8e; } .na-grow small{ font-size:13px; font-weight:700; color:#dbe6f5; overflow-wrap:anywhere; }
+.na-grow button{ flex:none; border:none; border-radius:999px; min-height:44px; padding:0 16px; font-weight:900; font-size:14px; background:#c8ff4d; color:#0b1020; } .na-grow button.x{ width:44px; padding:0; background:rgba(255,255,255,0.14); color:#fff; }
+@media (max-width:560px){ .na-grow{ width:94vw; gap:9px; padding:9px 9px 9px 12px; } .na-grow button{ padding:0 12px; } .na-grow i{ font-size:24px; } }
+@media (prefers-reduced-motion:reduce){ .na-grow.in{ animation:none; } }
+
 /* ---- choose a plane / a car ---- */
 .na-pick{ position:absolute; left:50%; bottom:calc(20px + env(safe-area-inset-bottom,0px)); transform:translateX(-50%); max-width:min(96vw, 940px); padding:12px 14px 14px; border-radius:22px; pointer-events:auto; z-index:4; }
 .na-pick .hd{ display:flex; justify-content:space-between; align-items:center; padding:0 2px 10px; } .na-pick .hd b{ font-size:17px; font-weight:900; letter-spacing:0.02em; }
@@ -44,6 +52,7 @@
 .na-map-box{ position:relative; width:min(96vw, 1240px); height:min(90vh, 800px); border-radius:24px; overflow:hidden; border:1px solid rgba(255,255,255,0.28); box-shadow:0 30px 90px rgba(0,0,0,0.55); background:#082648; }
 .na-map canvas{ position:absolute; inset:0; width:100%; height:100%; touch-action:none; cursor:grab; } .na-map canvas:active{ cursor:grabbing; }
 .na-map-top{ position:absolute; left:18px; top:14px; display:flex; flex-direction:column; pointer-events:none; text-shadow:0 2px 8px rgba(0,0,0,0.7); } .na-map-top b{ font-family:'Rajdhani',sans-serif; font-weight:700; letter-spacing:0.10em; font-size:22px; } .na-map-top small{ font-weight:800; font-size:12.5px; color:#dbe6f5; font-variant-numeric:tabular-nums; }
+.na-map .na-map-top{ left:12px; right:auto; top:10px; max-width:calc(100% - 78px); box-sizing:border-box; padding:7px 14px 9px; border-radius:16px; background:rgba(6,14,28,0.66); } .na-list button.more{ display:block; text-align:center; font-weight:900; font-size:12.5px; padding:9px; color:#c8ff4d; }
 .na-map-x{ position:absolute; right:14px; top:14px; z-index:2; width:38px; height:38px; border-radius:50%; border:none; background:rgba(8,14,26,0.8); color:#fff; font-weight:900; font-size:15px; }
 .na-map-zoom{ position:absolute; left:16px; bottom:16px; display:flex; flex-direction:column; gap:6px; } .na-map-zoom button{ width:40px; height:40px; border-radius:12px; border:1px solid rgba(255,255,255,0.22); background:rgba(8,14,26,0.78); color:#fff; font-size:17px; font-weight:900; }
 .na-map aside{ position:absolute; right:14px; top:62px; bottom:14px; width:272px; display:flex; flex-direction:column; gap:10px; padding:12px; box-sizing:border-box; border-radius:18px; background:rgba(8,14,26,0.78); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); border:1px solid rgba(255,255,255,0.18); }
@@ -55,7 +64,7 @@
 
 @media (max-width: 760px), (max-height: 640px){
   .na-tools{ top:calc(252px + env(safe-area-inset-top,0px)); width:128px; } .na-tools button span{ display:none; } .na-place{ display:none; }
-  .na-map-box{ width:100vw; height:100dvh; border-radius:0; border:none; } .na-map aside{ left:10px; right:10px; top:auto; bottom:calc(10px + env(safe-area-inset-bottom,0px)); width:auto; max-height:42%; } .na-map-zoom{ bottom:auto; top:74px; } .na-pick .row button{ flex-basis:142px; padding:10px; }
+  .na-map-box{ width:100vw; height:100dvh; border-radius:0; border:none; } .na-map aside{ left:10px; right:10px; top:auto; bottom:calc(10px + env(safe-area-inset-bottom,0px)); width:auto; max-height:42%; } .na-map-zoom{ bottom:auto; top:104px; } .na-pick .row button{ flex-basis:142px; padding:10px; }
 }
 @media (max-height: 640px) and (min-width: 761px){ .na-tools{ top:calc(206px + env(safe-area-inset-top,0px)); } .na-map aside{ left:auto; width:260px; max-height:none; top:62px; } }
 

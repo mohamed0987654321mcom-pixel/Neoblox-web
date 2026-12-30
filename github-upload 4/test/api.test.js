@@ -17,7 +17,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'neoblox-test-'));
 // (every server module: server.js requires them all)
 for(const f of fs.readdirSync(ROOT).filter(f=> f.endsWith('.js') || f === 'package.json')) fs.copyFileSync(path.join(ROOT, f), path.join(TMP, f));
 fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(TMP, 'node_modules'), 'dir');
-fs.mkdirSync(path.join(TMP, 'public'));
+fs.mkdirSync(path.join(TMP, 'public', 'rbx'), { recursive: true }); fs.copyFileSync(path.join(ROOT, 'public', 'rbx', 'lobby-avenue-gen.js'), path.join(TMP, 'public', 'rbx', 'lobby-avenue-gen.js'));   // (the server works out the continent's edge with it)
 
 let passed = 0;
 async function check(name, fn){ await fn(); passed++; console.log('  ✓', name); }
@@ -263,7 +263,7 @@ async function ugcUpload(token, fields, glb, png){
       for(const [id, top] of [['p1', 0.35], ['nb200', 0.95], ['x9', 2], ['m2', 2.6]]){ v = await drive(base({ id, mach:30, spd:10209 })); assert.equal(v.mach, top, id); assert.ok(Math.abs(v.spd - top * 340.3) < 0.02, id); }
       for(const [id, top] of [['gt', 115], ['spyder', 75], ['suv', 65]]){ v = await drive(base({ k:'car', id, y:7, mach:30, spd:10209 })); assert.equal(v.spd, top, id); assert.equal(v.mach, 0, id); }
       // the edge of the world, up and down
-      v = await drive(base({ x:9e9, y:9e9, z:-9e9, ry:100 })); assert.deepEqual([v.x, v.y, v.z], [4600000, 65000, -4600000]); assert.ok(Math.abs(v.ry) <= Math.PI + 1e-3);
+      v = await drive(base({ x:9e9, y:9e9, z:-9e9, ry:100 })); { const G = require('../public/rbx/lobby-avenue-gen.js'); G.grow((await api('GET', '/api/lands')).data.count); const e = Math.max(4600000, Math.round((G.EDGE + 10000) * 100) / 100); assert.deepEqual([v.x, v.y, v.z], [e, 65000, -e]); } assert.ok(Math.abs(v.ry) <= Math.PI + 1e-3);
       v = await drive(base({ y:-9e9 })); assert.equal(v.y, -50);
       // made-up vehicles are dropped without a word
       for(const bad of [base({ id:'ufo' }), base({ id:'constructor' }), base({ id:'gt' }), base({ k:'car' }), base({ k:'boat' }), base({ x:'12' }), base({ y:null }), base({ rx:'NaN' }), 'm30', 7, [], {}]) assert.equal(await drive(bad), undefined, JSON.stringify(bad));
@@ -859,6 +859,19 @@ async function ugcUpload(token, fields, glb, png){
       const err = console.error; console.error = ()=>{}; fs.writeFileSync(f, '{"n":'); try{ assert.deepEqual(readJson(f, { fresh:true }), { fresh:true }); }finally{ console.error = err; }
       const kept = fs.readdirSync(path.dirname(f)).find(x => x.startsWith('a.json.broken-')); assert.equal(fs.readFileSync(path.join(path.dirname(f), kept), 'utf8'), '{"n":');
       fs.writeFileSync(path.join(path.dirname(f), 'a.json.tmp.123.0a1b2c3d'), 'half'); sweepTemp(path.dirname(f)); assert.ok(!fs.readdirSync(path.dirname(f)).some(x => x.includes('.tmp.')));
+    });
+    await check('the more games, the bigger the continent: every game gets its own land, everyone is told, and it stays', async ()=>{
+      const a = await wsClient(), b = await wsClient(); a.send({ t:'hello', name:'Ann' }); b.send({ t:'hello', name:'Bob' }); await wait(250);
+      const l0 = (await api('GET', '/api/lands')).data; assert.equal(l0.count, (await api('GET', '/api/worlds')).data.length); assert.deepEqual(l0.lands.map(l => l[0]).sort((x, y) => x - y), l0.lands.map((l, i) => i));
+      const pub = await api('POST', '/api/worlds', { name:'Cat <b>Kingdom', authorName:'Lulu', blocks:[[0,0,0,'plastic']], land: 9999 }); assert.equal(pub.status, 200); await wait(200);
+      for(const c of [a, b]){ const m = c.inbox.filter(m => m.t === 'land_new'); assert.equal(m.length, 1); assert.equal(m[0].land, l0.count); assert.equal(m[0].id, pub.data.id); assert.ok(!/[<>]/.test(m[0].name) && /Kingdom/.test(m[0].name)); }
+      // changing the game brings no more land, and can't move it
+      const upd = await fetch(BASE + '/api/worlds/' + pub.data.id, { method:'PUT', headers:{ 'Content-Type':'application/json', 'X-Edit-Key': pub.data.editKey }, body: JSON.stringify({ name:'Cat Kingdom 2', land: 3 }) }); assert.equal(upd.status, 200); await wait(150);
+      const l1 = (await api('GET', '/api/lands')).data; assert.equal(l1.count, l0.count + 1); assert.deepEqual(l1.lands.find(l => l[1] === pub.data.id).slice(0, 3), [l0.count, pub.data.id, 'Cat Kingdom 2']); assert.equal(a.inbox.filter(m => m.t === 'land_new').length, 1);
+      // and you can stand on it, however far out it is — but not beyond the edge of the world
+      const G = require('../public/rbx/lobby-avenue-gen.js'); G.grow(l1.count); const edge = G.EDGE; a.send({ t:'presence', x: edge - 5000, y: 3, z: 0, ry: 0, world:'lobby' }); b.send({ t:'presence', x: 9e9, y: 3, z: 0, ry: 0, world:'lobby' }); await wait(300);
+      const c = await wsClient(); c.send({ t:'hello', name:'Cy' }); await wait(200); const who = (n) => c.inbox.filter(m => m.players).pop().players.find(q => q.name === n); assert.equal(who('Ann').x, edge - 5000); assert.ok(Math.abs(who('Bob').x - (edge + 10000)) < 1); c.ws.close();
+      a.ws.close(); b.ws.close();
     });
     await check('a restart (like a new deploy) keeps you logged in; logging out still ends it', async ()=>{
       const p = { username:'stayer1', password:'secret123' }, one = (await api('POST', '/api/auth/register', p)).data.token, two = (await api('POST', '/api/auth/login', p)).data.token;

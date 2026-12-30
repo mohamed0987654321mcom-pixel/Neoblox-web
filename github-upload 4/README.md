@@ -281,6 +281,13 @@
   - **The avenue grows by itself** — every game, ours and everything people publish, gets a
     district: a plaza with its gate, name, creator and picture, new towers, palms, benches and
     lamps. Publish a world and the street is one block longer. Walk into a gate to play.
+  - **And so does the land** — the more games there are, the bigger the continent. Every published game raises a
+    new piece of coast **bigger than the UAE** (84,000 km² or more), with a country of its own (desert, mountains, forest or
+    coast), an airfield, and that game's gate on the apron. It happens live: everyone in the lobby feels a rumble
+    and sees who brought it, with **See it** to find it on the map. A game keeps its land for good (its number is
+    saved with the game in `worlds.json`), and it stays one land without a single island, up to 400 games
+    (`G.grow` in `lobby-avenue-gen.js`, `GET /api/lands` and `land_new` in `server.js`). The edge of the world
+    moves out with it. Changing a game you've already published doesn't add more.
   - **Five kinds of country** — Lobby Avenue Metropolis, the Sunspire Deserts (dunes, canyons), Frostcrest
     Alpine (peaks of about 5,000 m), the Emerald Highlands (redwoods) and the Golden Coastlines —
     joined by 19,000 km of real highways, with **Neoblox International** next to the plaza and eight
@@ -300,7 +307,7 @@
     ApexDart M-2 (Mach 2.4) and **HyperNova M-30**, which climbs past 20 km and does **Mach 30** at the edge of
     space — watch the hull temperature. **W/S** throttle · **arrows or mouse** steer · **A/D** yaw · **Shift** burner ·
     **B** brake (the M-30's retro-airbrake: Mach 30 to landing speed in about four seconds) · **V** Auto-Vector (flies to
-    your waypoint and lands) · **C** camera · **G** smoke · **L** lights · **E** exit. Phones: stick, THR
+    your waypoint, lines up with the runway and lands — mountain airfields lie in valleys so it can get in) · **C** camera · **G** smoke · **L** lights · **E** exit. Phones: stick, THR
     slider and buttons. AI planes come and go at the airport (not on Low).
   - **Three cars** — the 🚗 button or a car pad: VoltApex GT, SolCoast Spyder and TerraRidge 4×4 (goes anywhere).
     **WASD** drive · **Space** handbrake drift · **Shift** nitro · **C** camera · **L** lights · **H** horn ·

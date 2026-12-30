@@ -36,7 +36,8 @@ function depth(x, z, step, w){ const h = new Uint16Array(w * w); let n = 0; for(
 function map(x, z, step, w, h){ const d = new Uint8ClampedArray(w * h * 4), o = [0, 0, 0]; let n = 0; for(let b = 0; b < h; b++) for(let a = 0; a < w; a++){ G.mapColor(x + (a + 0.5) * step, z + (b + 0.5) * step, step, o); d[n++] = o[0]; d[n++] = o[1]; d[n++] = o[2]; d[n++] = 255; } return { d }; }
 
 self.onmessage = (e)=>{
-  const m = e.data; let r; try{ r = m.k === 'node' ? node(m.l, m.i, m.j) : m.k === 'decor' ? decor(m.i, m.j, m.d) : m.k === 'depth' ? depth(m.x, m.z, m.s, m.w) : m.k === 'map' ? map(m.x, m.z, m.s, m.w, m.h) : {}; }catch(err){ r = { error: String(err && err.message) }; }
-  r.id = m.id; const t = []; for(const q in r) if(r[q] && r[q].buffer) t.push(r[q].buffer); self.postMessage(r, t);
+  const m = e.data; if(m.k === 'grow'){ G.grow(m.n); return; }   // (a game was published: more land)
+  let r; try{ r = m.k === 'node' ? node(m.l, m.i, m.j) : m.k === 'decor' ? decor(m.i, m.j, m.d) : m.k === 'depth' ? depth(m.x, m.z, m.s, m.w) : m.k === 'map' ? map(m.x, m.z, m.s, m.w, m.h) : {}; }catch(err){ r = { error: String(err && err.message) }; }
+  r.id = m.id; r.g = G.LANDS.length; const t = []; for(const q in r) if(r[q] && r[q].buffer) t.push(r[q].buffer); self.postMessage(r, t);
 };
 self.postMessage({ ready: true });

@@ -40,5 +40,25 @@ check('highways reach every airfield without getting wet or steep', ()=>{
 check('the ground has no holes or cliffs between its squares', ()=>{
   const r = G.rng(9); for(let i = 0; i < 400; i++){ const x = (r() - 0.5) * 7e6, z = (r() - 0.5) * 7e6, X = Math.floor(x / G.TILE) * G.TILE; if(G.coast(x, z) < 200) continue; const a = G.height(X - 0.001, z), b = G.height(X + 0.001, z); assert.ok(Math.abs(a - b) < 0.05, 'a step of ' + (a - b)); }
 });
-check('the edge of the world is inside what the server allows', ()=>{ assert.ok(G.HALF <= 4600000); assert.deepEqual(Object.keys(VEHICLES), ['p1', 'nb200', 'x9', 'm2', 'm30', 'gt', 'spyder', 'suv']); });
+check('the edge of the world is inside what the server allows', ()=>{ assert.ok(G.HALF <= 4600000 && G.EDGE <= 4600000); assert.deepEqual(Object.keys(VEHICLES), ['p1', 'nb200', 'x9', 'm2', 'm30', 'gt', 'spyder', 'suv']); });
+// ---- the more games there are, the bigger it gets
+check('every published game brings land bigger than the UAE, and what was there stays as it was', ()=>{
+  const spots = []; const r = G.rng(11); while(spots.length < 400){ const x = (r() - 0.5) * 6e6, z = (r() - 0.5) * 6e6; spots.push([x, z, G.elev(x, z, 30)]); } const city = [[0, 0], [5000, 20], [-2560, 430]].map(p=> G.height(p[0], p[1])), a0 = G.area();
+  const L = G.grow(1).concat(G.grow(6), G.grow(40)); assert.equal(L.length, 40); assert.equal(G.LANDS.length, 40); assert.equal(G.grow(12).length, 0, 'it never shrinks'); assert.equal(G.AIRFIELDS.length, 49);
+  L.forEach((q, i)=>{ assert.equal(q.n, i); assert.ok(q.area > 83600e6, 'game ' + (i + 1) + ' only brought ' + q.area / 1e6 + ' km²'); }); assert.ok(G.area() > a0 + 40 * 83600e6);
+  const same = spots.filter(p=> G.elev(p[0], p[1], 30) === p[2]).length; assert.ok(same > 396, 'inland, only ' + same + ' of 400 spots are as they were'); assert.deepEqual([[0, 0], [5000, 20], [-2560, 430]].map(p=> G.height(p[0], p[1])), city);
+  return (a0 / 1e12).toFixed(1) + ' → ' + (G.area() / 1e12).toFixed(1) + ' million km² with 40 games';
+});
+check('it\'s the same new land on every computer, whenever they joined', ()=>{
+  delete require.cache[FILE]; const H = require(FILE); H.grow(40); const s = (g)=> g.LANDS.map(q=> [q.x, q.z, q.r, q.kind, q.area, q.f.y, q.f.hdg]); assert.deepEqual(s(H), s(G)); assert.equal(H.EDGE, G.EDGE); for(const q of G.LANDS) assert.equal(H.elev(q.x + 90000, q.z - 30000, 8), G.elev(q.x + 90000, q.z - 30000, 8));
+});
+check('still one land, however many games: 40, 120 and 300', ()=>{
+  const said = []; for(const n of [40, 120, 300]){ G.grow(n); const st = 12000, w = Math.ceil(G.EDGE * 2 / st) + 4, L = new Uint8Array(w * w); let land = 0; for(let j = 0; j < w; j++) for(let i = 0; i < w; i++) if(G.coast((i - w / 2 + 0.5) * st, (j - w / 2 + 0.5) * st) > 0){ L[j * w + i] = 1; land++; }
+    for(let i = 0; i < w; i++) assert.ok(!L[i] && !L[(w - 1) * w + i] && !L[i * w] && !L[i * w + w - 1], 'sea all round'); const q = [Math.floor(-9000 / st + w / 2) * w + Math.floor(5000 / st + w / 2)]; assert.equal(L[q[0]], 1); L[q[0]] = 2; let got = 0; while(q.length){ const p = q.pop(); got++; for(const d of [1, -1, w, -w]) if(L[p + d] === 1){ L[p + d] = 2; q.push(p + d); } }
+    assert.ok(land - got <= 2, n + ' games: ' + (land - got) + ' squares of islands'); said.push(n + ' games: ' + (land * st * st / 1e12).toFixed(0)); } return said.join(', ') + ' million km²';
+});
+check('every new airfield is level, dry and inside the world; the roads and the gulf are as they were', ()=>{
+  for(const q of G.LANDS){ const f = q.f; for(let a = -f.len / 2; a <= f.len / 2; a += 170) for(const b of [-25, 0, 25]){ const p = G.toWorld(f, a, b); assert.ok(G.coast(p.x, p.z) > 5000, f.name + ' is by the sea'); assert.ok(Math.abs(G.height(p.x, p.z) - f.y) < 0.6, f.name + ': ' + G.height(p.x, p.z) + ' / ' + f.y); } assert.ok(Math.max(Math.abs(q.x), Math.abs(q.z)) + 200000 < G.EDGE); assert.equal(G.nearestAirfield(q.x + 500, q.z).f, f); assert.equal(G.landOf(q.x, q.z), q); }
+  const R = G.RD; for(let i = 0; i < R.x.length; i++) assert.ok(G.coast(R.x[i], R.z[i]) > 30, 'a road in the sea'); for(let z = 200000; z < 4300000; z += 100000) assert.ok(G.coast(17000, z) < 0, 'the gulf is blocked at ' + z);
+});
 console.log('\nALL ' + passed + ' CONTINENT CHECKS PASSED');

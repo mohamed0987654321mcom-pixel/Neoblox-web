@@ -1,4 +1,5 @@
-// rbx/lobby-avenue-gen.js — the Neoblox continent (NeoAvenueGen): 9,000 × 9,000 km of one unbroken land,
+// rbx/lobby-avenue-gen.js — the Neoblox continent (NeoAvenueGen): 9,000 × 9,000 km of one unbroken land
+// (and a new piece bigger than the UAE for every game people publish: G.grow),
 // every metre of it worked out from its coordinates. Nothing is stored: ask for any spot and the same
 // coast, mountain, highway, airfield and tree come back — on the page, in the background worker
 // (lobby-avenue-worker.js) and in the tests. So this file knows nothing about three.js or the page.
@@ -44,6 +45,13 @@
   // bays that cut in from the open sea: where they end, which way they open, how long and how wide
   const BAYS = [[-2900000, -300000, PI, 1500000, 420000], [-1500000, -3250000, -1.9, 1200000, 330000], [3050000, -900000, -0.25, 1500000, 380000], [2050000, 3350000, 1.3, 1200000, 360000], [-3000000, 3150000, 2.5, 1500000, 300000]].map(b=> [b[0], b[1], cos(b[2]), sin(b[2]), b[3], b[4]]);
   function bays(X, Z){ let d = 1e9; for(const b of BAYS){ const x = X - b[0], z = Z - b[1], t = x * b[2] + z * b[3], l = abs(-x * b[3] + z * b[2]), h = sqrt(b[4] * b[4] + b[5] * b[5]), c = b[4] / h, n = b[5] / h, e = (t * c + l * n < 0 ? sqrt(t * t + l * l) : l * c - t * n) - 14000; if(e < d) d = e; } return d; }
+  // ---- the more games there are, the more land there is: one new piece of coast for every game people publish.
+  // A piece is a rough, stretched blob that hangs on to the coast that was there before it, so it's always one land. Where
+  // they go is worked out further down (G.grow); here is how far inside piece q a spot is (metres; below 0: outside).
+  const LANDS = G.LANDS = [], LCELL = 524288, lcells = new Map(), NOLAND = []; let lK = NaN, lL = NOLAND; G.EDGE = 4590000;   // EDGE: how far out you can go
+  const landsAt = (x, z)=>{ const k = floor(x / LCELL) * 1000003 + floor(z / LCELL); if(k !== lK){ lK = k; lL = lcells.get(k) || NOLAND; } return lL; };
+  function inLand(q, x, z){ const dx = x - q.x, dz = z - q.z, d = dx * dx + dz * dz; if(d > q.far * q.far) return -1e9; const a = (dx * q.ux + dz * q.uz) / q.e, b = (dz * q.ux - dx * q.uz) * q.e; return q.r - sqrt(a * a + b * b) + 58000 * N(x, z, 360000, 181) + 18000 * N(x, z, 125000, 182) + 4500 * N(x, z, 47000, 183); }
+  function joined(x, z, s){ const L = landsAt(x, z); for(let n = 0; n < L.length; n++){ const v = inLand(L[n], x, z); if(v < -1e8) continue; const h = max(0, 1 - abs(s - v) / 90000); s = max(s, v) + h * h * 22500; } return s; }
   const WL = [2600000, 900000, 300000, 100000, 31000, 9400, 2700, 700];
   // how far inland a spot is, in metres (about; below 0 it's the sea)
   G.coast = function(x, z, step){
@@ -52,7 +60,7 @@
     const ax = abs(X) / 4330000, az = abs(Z) / 4330000, a2 = ax * ax, b2 = az * az, out = 4330000 * (1 - Math.pow(a2 * a2 * ax + b2 * b2 * az, 0.2)); 
     const e = 4, sh = shoreZ(X), g0 = gulfZ(X), kn = (shoreZ(X + e) - sh) / e, kf = (gulfZ(X + e) - g0) / e, k = lerp(kn, kf, sm(500, 2500, abs(sh - Z))); let g = (sh - Z) / sqrt(1 + k * k);
     if(Z < 0 && g0 > 0){ const u = abs(X - MID) - HW; g = lerp(g, sqrt(u * u + Z * Z), sm(0, 60000, -Z)); }
-    let s = min(out, g, bays(X, Z)); if(dc > 0) for(let i = 0; i < 8; i++){ const w = WL[i]; if(step && w < step * 2) break; if(abs(s) > w * 6 && i > 3) break; s += 0.047 * w * sm(0, w * 0.8, dc) * N(X, Z, w, 41 + i); }
+    let s = min(out, g, bays(X, Z)); if(dc > 0) for(let i = 0; i < 8; i++){ const w = WL[i]; if(i === 3 && LANDS.length) s = joined(x, z, s); if(step && w < step * 2){ if(i < 3 && LANDS.length) s = joined(x, z, s); break; } if(abs(s) > w * 6 && i > 3) break; s += 0.047 * w * sm(0, w * 0.8, dc) * N(X, Z, w, 41 + i); }
     return s;
   };
 
@@ -69,7 +77,7 @@
     { key: 'golden', name: 'Golden Bay', x: -980000, z: 2350000, hdg: 1.2, len: 3600, code: 'GLD' },
     { key: 'aurora', name: 'Cape Aurora', x: 3500000, z: 3150000, hdg: -2.2, len: 3600, code: 'AUR' },
   ];
-  G.AIRFIELDS.forEach((f, i)=>{ f.i = i; f.ux = cos(f.hdg); f.uz = sin(f.hdg); f.vx = -f.uz; f.vz = f.ux; f.a0 = -f.len / 2 - 260; f.a1 = f.len / 2 + 260; f.b0 = f.big ? -100 : -110; f.b1 = f.big ? 440 : 430; });
+  const setField = (f, i)=>{ f.i = i; f.ux = cos(f.hdg); f.uz = sin(f.hdg); f.vx = -f.uz; f.vz = f.ux; f.a0 = -f.len / 2 - 260; f.a1 = f.len / 2 + 260; f.b0 = f.big ? -100 : -110; f.b1 = f.big ? 440 : 430; }; G.AIRFIELDS.forEach(setField);
   G.toWorld = (f, a, b)=> ({ x: f.x + f.ux * a + f.vx * b, z: f.z + f.uz * a + f.vz * b });
   G.toLocal = (f, x, z)=>{ const dx = x - f.x, dz = z - f.z; return { a: dx * f.ux + dz * f.uz, b: dx * f.vx + dz * f.vz }; };
   G.airfield = (k)=> G.AIRFIELDS.find(f=> f.key === k) || null;
@@ -135,7 +143,8 @@
     const n1 = N(x, z, 820000, 81), n2 = N(x, z, 240000, 82), n3 = N(x, z, 52000, 83) * 0.35 + N(x, z, 11000, 84) * 0.12, w = n1 * 0.6 + n2 * 0.28 + n3 * 0.25;
     const belt = 1 - abs(z + 2420000 + 420000 * N(x, 0, 2300000, 85)) / 1050000 + w * 0.42, alp = sm(0.16, 0.52, belt) * sm(-2300000, -900000, x + n1 * 300000) * (1 - sm(3000000, 3900000, x)) * sm(60000, 330000, s);
     const des = sm(-0.10, 0.20, (x - 620000) / 3200000 + w * 0.30 - sm(-900000, -2200000, z) * 0.5) * (1 - alp) * sm(50000, 300000, s), emr = sm(-0.12, 0.16, -(x + 260000) / 2600000 + w * 0.30 - sm(400000, 2400000, z) * 0.45) * (1 - alp) * (1 - des) * sm(60000, 320000, s);
-    out[0] = des; out[1] = alp; out[2] = emr; out[3] = max(0, 1 - des - alp - emr); return out;
+    out[0] = des; out[1] = alp; out[2] = emr; out[3] = max(0, 1 - des - alp - emr);
+    if(LANDS.length){ const L = landsAt(x, z); for(let n = 0; n < L.length; n++){ const v = min(inLand(L[n], x, z), s), k = v < 0 ? 0 : sm(4000, 105000, v + 26000 * N(x, z, 61000, 184) + 9000 * N(x, z, 17000, 185)); if(k > 0) for(let c = 0; c < 4; c++) out[c] = lerp(out[c], c === L[n].kind ? 1 : 0, k); } } return out;
   };
   const cq = new Float64Array(4);
   G.metro = (x, z)=> sm(16000, 7000, max(0, abs(x - 12000) - 14000) + max(0, abs(z) - 1500));
@@ -151,8 +160,8 @@
   G.lowland = (x, z)=> low(x, z, G.coast(x, z));
   G.AIRFIELDS.forEach(f=>{ f.y = f.big ? TOP : Math.round(G.lowland(f.x, f.z) * 10) / 10; });
   // metres outside the flat plate of the nearest airfield (Infinity: none near)
-  const fq = { f: null, d: Infinity };
-  function field(x, z){ fq.f = null; fq.d = Infinity; for(let i = 1; i < 9; i++){ const f = G.AIRFIELDS[i], dx = x - f.x, dz = z - f.z; if(abs(dx) > 16000 || abs(dz) > 16000) continue; const a = dx * f.ux + dz * f.uz, b = dx * f.vx + dz * f.vz, ea = max(f.a0 - a, 0, a - f.a1), eb = max(f.b0 - b, 0, b - f.b1); fq.f = f; fq.d = sqrt(ea * ea + eb * eb); break; } return fq; }
+  const fq = { f: null, d: Infinity, a: 0, b: 0 };           // (a, b: how far past the runway's ends, and off its line)
+  function field(x, z){ fq.f = null; fq.d = Infinity; const L = LANDS.length ? landsAt(x, z) : NOLAND; for(let i = 1; i < 9 + L.length; i++){ const f = i < 9 ? G.AIRFIELDS[i] : L[i - 9].f; if(!f) continue; const dx = x - f.x, dz = z - f.z; if(abs(dx) > 28000 || abs(dz) > 28000) continue; const a = dx * f.ux + dz * f.uz, b = dx * f.vx + dz * f.vz, ea = max(f.a0 - a, 0, a - f.a1), eb = max(f.b0 - b, 0, b - f.b1); fq.f = f; fq.d = sqrt(ea * ea + eb * eb); fq.a = ea; fq.b = abs(b); break; } return fq; }
   G.field = field;
   // ridges on ridges, 0..1: mountains
   function ridges(x, z, wl, n, step, s, gain){ let amp = 0.52, w = 1, sum = 0, tot = 0; for(let i = 0; i < n; i++){ if(wl < step * 2.2) break; let r = 1 - abs(N(x, z, wl, s + i)); r *= r; r *= w; w = clamp(r * 1.7, 0, 1); sum += r * amp; tot += amp; amp *= gain || 0.47; wl *= 0.43; } return tot ? sum / 0.98 : 0; }
@@ -174,6 +183,8 @@
       if(z < 0 && z > -60000 && x > -60000 && x < 110000){ const k = sm(-1200, -7000, z) * sm(-60000, -30000, z) * sm(-60000, -20000, x) * sm(110000, 60000, x); if(k > 0) b += k * (60 + 1250 * Math.pow(ridges(x, z, 9200, 8, step, 160), 1.7)); }
       if(step < 24) q += 0.9 * N(x, z, 61, 161) + (step < 6 ? 0.22 * N(x, z, 17, 162) : 0); h += b * big + q * small;
     }
+    // an airfield in the mountains lies in a valley, open at both ends of the runway: that's the way in and out
+    if(fd.f){ const k = sm(9500, 2900, fd.b) * sm(26000, 17500, fd.a); if(k > 0){ const cap = fd.f.y + 45 + fd.a * 0.012 + max(0, fd.b - 1500) * 0.02; if(h > cap) h = lerp(h, cap + (h - cap) * 0.05, k); } }
     h = max(h, s < 34 ? s * TOP / 34 : TOP * 0.8); if(ry !== null) h = lerp(h, ry - 0.3, rb); if(fd.f && fd.d < 900) h = lerp(fd.f.y - 0.3, h, sm(0, 900, fd.d)); if(city === 0 && s > 34) h = TOP - 0.3; if(info) info[1] = rb;
     return h;
   };
@@ -207,6 +218,39 @@
     }
     return out;
   };
+
+  // ================================================================== growing: G.grow(n) makes sure there are n pieces of new land
+  // Each one hangs on the outermost coast in the next direction round (the golden angle, so they spread out evenly),
+  // clear of the gulf, the bays and the airfields, and adds at least MIN_LAND of dry land. The n-th piece is the same on
+  // every computer, whatever came after it; pieces are never moved or taken away.
+  const MIN_LAND = G.MIN_LAND = 84000e6; let turn = 0;          // (square metres: a little more than the UAE)
+  const gulfHalf = (z)=> HW + GULF * Math.pow(max(0, z) / 4400000, 1 / 1.55);
+  function cellsOf(q, add){ const R = q.far; for(let a = floor((q.x - R) / LCELL); a <= floor((q.x + R) / LCELL); a++) for(let b = floor((q.z - R) / LCELL); b <= floor((q.z + R) / LCELL); b++){ const k = a * 1000003 + b, L = (lcells.get(k) || []).filter(o=> o !== q); if(add) L.push(q); if(L.length) lcells.set(k, L); else lcells.delete(k); } lK = NaN; }
+  function newLand(n){
+    const r = G.rng(hash(n, 77, 501)), R = 205000 + r() * 75000, e = 1 + r() * 0.42, far = R * e + 190000; let best = null;
+    for(let t = 0; t < 400; t++){
+      const a = 0.9 + turn++ * 2.399963229728653, ux = cos(a), uz = sin(a), k = 1 / Math.pow(Math.pow(abs(ux), 5) + Math.pow(abs(uz), 5), 0.2); let d = G.EDGE * k + 200000; const end = 3650000 * k;
+      while(d > end && G.coast(ux * d, uz * d, 9000) <= 0) d -= 16000; if(d <= end) continue; for(let q = 16000, i = 0; i < 6; i++){ q /= 2; d += G.coast(ux * d, uz * d, 9000) > 0 ? q : -q; } d += 0.42 * R; const lean = a + (r() < 0.5 ? 1.2 : 0.3) * (r() < 0.5 ? 1 : -1);
+      const x = Math.round(ux * d / 1024) * 1024, z = Math.round(uz * d / 1024) * 1024; if(z > 0 && abs(x - MID) < gulfHalf(z) + R * e + 130000) continue;
+      if(G.AIRFIELDS.some(f=> Math.hypot(f.x - x, f.z - z) < (f.land === undefined ? far + 60000 : 300000))) continue;
+      const q = { n, x, z, r: R, e, ux: cos(lean), uz: sin(lean), far, kind: (n * 3 + 1) & 3, area: 0, f: null }, W = far - 60000, st = 30000, dry = []; for(let i = -W; i < W; i += st) for(let b = -W; b < W; b += st) if(G.coast(x + i, z + b, 9000) <= 0) dry.push(x + i, z + b);
+      LANDS.push(q); cellsOf(q, true); for(let i = 0; i < dry.length; i += 2) if(G.coast(dry[i], dry[i + 1], 9000) > 0) q.area += st * st; if(q.area >= MIN_LAND) return q; LANDS.pop(); cellsOf(q, false); if(!best || q.area > best.area) best = q;
+    }
+    LANDS.push(best); cellsOf(best, true); return best;
+  }
+  G.grow = function(n){
+    const out = []; n = min(n | 0, G.MAX_LANDS); while(LANDS.length < n){
+      const i = LANDS.length, q = newLand(i), f = q.f = { key: 'land' + i, name: 'New Land ' + (i + 1), x: q.x, z: q.z, hdg: Math.round(G.rand(i, 78, 502) * 628) / 100, len: 3400, code: 'N' + String(i + 1).padStart(2, '0'), land: i };
+      setField(f, G.AIRFIELDS.length); f.y = Math.round(G.lowland(f.x, f.z) * 10) / 10; G.AIRFIELDS.push(f); G.EDGE = max(G.EDGE, max(abs(q.x), abs(q.z)) + q.far + 20000); out.push(q);
+      const T = q.far + 5000; for(const k of tiles.keys()){ const a = Math.round(k / 1000003), b = k - a * 1000003; if(abs((a + 0.5) * TILE - q.x) < T && abs((b + 0.5) * TILE - q.z) < T) tiles.delete(k); }
+    } return out;
+  };
+  G.MAX_LANDS = 400; G.BASE_AREA = 67.4e12;                    // (square metres, before any game was published)
+  G.area = ()=> LANDS.reduce((a, q)=> a + q.area, G.BASE_AREA);
+  // the new piece a spot is on, or null
+  G.landOf = function(x, z){ let b = null, bv = 0; if(LANDS.length) for(const q of landsAt(x, z)){ const v = inLand(q, x, z); if(v > bv){ bv = v; b = q; } } return b && G.coast(x, z) > 0 ? b : null; };
+  // is a square (corner x, z; side w) near enough to piece q to have changed when it rose?
+  G.touches = (q, x, z, w)=>{ const T = q.far + 5000; return x < q.x + T && x + w > q.x - T && z < q.z + T && z + w > q.z - T; };
 
   // ================================================================== the map
   const PAL = { desert: [206, 160, 104], alpine: [128, 134, 126], emerald: [62, 104, 58], golden: [138, 154, 88], sand: [226, 206, 156], snow: [240, 246, 250], deep: [8, 38, 72], shelf: [36, 132, 150] };
