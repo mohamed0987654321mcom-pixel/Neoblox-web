@@ -1,12 +1,13 @@
 // rbx/lobby-avenue-gen.js — the Neoblox continent (NeoAvenueGen): 9,000 × 9,000 km of one unbroken land
-// (and a new piece bigger than the UAE for every game people publish: G.grow),
+// (and a new piece bigger than the UAE for every game people publish: G.grow; and whole continents across the sea,
+// for the few who buy one: G.raise),
 // every metre of it worked out from its coordinates. Nothing is stored: ask for any spot and the same
 // coast, mountain, highway, airfield and tree come back — on the page, in the background worker
 // (lobby-avenue-worker.js) and in the tests. So this file knows nothing about three.js or the page.
 //
 //  - Coordinates are metres, x east, z south, in 64-bit numbers. (0, 0) is the plaza on Lobby Avenue, at
 //    the head of a gulf that reaches up from the south coast. The sea is at height 0.
-//  - One land, no islands: the coast is the edge of one simple shape, bent and roughened by noise that is
+//  - One land, no islands (a continent somebody bought is one land too, on its own): the coast is the edge of one simple shape, bent and roughened by noise that is
 //    never steep enough to tear a piece off (test/avenue.test.js floods the map to check).
 //  - Every height is "lowland" (gentle, 8 km and wider) + "relief" (hills, canyons, peaks). Relief fades to
 //    nothing next to highways and airfields, so roads run through valleys and runways are flat.
@@ -53,8 +54,20 @@
   function inLand(q, x, z){ const dx = x - q.x, dz = z - q.z, d = dx * dx + dz * dz; if(d > q.far * q.far) return -1e9; const a = (dx * q.ux + dz * q.uz) / q.e, b = (dz * q.ux - dx * q.uz) * q.e; return q.r - sqrt(a * a + b * b) + 58000 * N(x, z, 360000, 181) + 18000 * N(x, z, 125000, 182) + 4500 * N(x, z, 47000, 183); }
   function joined(x, z, s){ const L = landsAt(x, z); for(let n = 0; n < L.length; n++){ const v = inLand(L[n], x, z); if(v < -1e8) continue; const h = max(0, 1 - abs(s - v) / 90000); s = max(s, v) + h * h * 22500; } return s; }
   const WL = [2600000, 900000, 300000, 100000, 31000, 9400, 2700, 700];
+  // ---- continents: across the sea, twelve places where one can rise (G.raise, further down). Each lies in a circle of its
+  // own that nothing else ever reaches, so a spot is either in one of those circles or it isn't: here is which one.
+  const CONTS = G.CONTS = [], CFAR = G.CFAR = 2050000; let cL = null;
+  const contAt = G.contAt = (x, z)=>{ if(!CONTS.length || (abs(x) < 5500000 && abs(z) < 5500000)) return null; if(cL){ const dx = x - cL.x, dz = z - cL.z; if(dx * dx + dz * dz < CFAR * CFAR) return cL; } for(const q of CONTS){ const dx = x - q.x, dz = z - q.z; if(dx * dx + dz * dz < CFAR * CFAR) return cL = q; } return null; };
+  // its outline: how far the coast is from the middle in direction a, then bent, and roughened like every other coast
+  const contR = (q, a)=> q.r * (1 + 0.17 * sin(2 * a + q.p[0]) + 0.12 * sin(3 * a + q.p[1]) + 0.07 * sin(5 * a + q.p[2]));
+  function contCoast(q, x, z, step){
+    const X = x - q.x + 150000 * N(x, z, 1100000, 191), Z = z - q.z + 150000 * N(x, z, 1100000, 192), d = sqrt(X * X + Z * Z); let s = contR(q, Math.atan2(Z, X)) - d; s = min(s + 60000 * N(x, z, 520000, 193) + 21000 * N(x, z, 210000, 194), CFAR - 70000 - hypot_(x - q.x, z - q.z));
+    for(let i = 3; i < 8; i++){ const w = WL[i]; if(step && w < step * 2) break; if(abs(s) > w * 6 && i > 3) break; s += 0.047 * w * N(x, z, w, 41 + i); } return s;
+  }
+  const hypot_ = (a, b)=> sqrt(a * a + b * b);
   // how far inland a spot is, in metres (about; below 0 it's the sea)
-  G.coast = function(x, z, step){
+  G.coast = function(x, z, step){ const q = contAt(x, z); return q ? contCoast(q, x, z, step) : main(x, z, step); };
+  const main = function(x, z, step){                              // (the land Lobby Avenue is on)
     const cx = max(0, abs(x - MID) - HW + 4000), cz = max(0, abs(z) - 3000), dc = sqrt(cx * cx + cz * cz); let X = x, Z = z;
     if(dc > 0){ for(let i = 0; i < 3; i++){ const w = i ? i === 1 ? 800000 : 260000 : 2400000, k = 0.10 * w * sm(0, w * 0.8, dc); if(k > 1){ X += k * N(x, z, w, 21 + i); Z += k * N(x, z, w, 31 + i); } } }
     const ax = abs(X) / 4330000, az = abs(Z) / 4330000, a2 = ax * ax, b2 = az * az, out = 4330000 * (1 - Math.pow(a2 * a2 * ax + b2 * b2 * az, 0.2)); 
@@ -138,8 +151,12 @@
     { key: 'metro', name: 'Lobby Avenue Metropolis', icon: '🏙️' }, { key: 'desert', name: 'Sunspire Deserts', icon: '🏜️' }, { key: 'alpine', name: 'Frostcrest Alpine', icon: '🏔️' },
     { key: 'emerald', name: 'Emerald Highlands', icon: '🌲' }, { key: 'golden', name: 'Golden Coastlines', icon: '🏖️' }, { key: 'sea', name: 'Open Ocean', icon: '🌊' },
   ];
+  // on a continent: mostly what its owner picked, with stretches of the two kinds that go with it, and a sunny coast all round
+  const WITH = [[3, 2], [2, 3], [1, 3], [2, 0]];
+  function contClimate(q, x, z, s, out){ const v = 0.72 * N(x, z, 640000, 195) + 0.36 * N(x, z, 210000, 196) + 0.10 * N(x, z, 47000, 197), a = sm(0.26, 0.46, v), b = sm(0.26, 0.46, -v), c = sm(135000, 15000, s + 42000 * N(x, z, 90000, 198)) * (q.kind === 3 ? 0 : 1); out[0] = out[1] = out[2] = out[3] = 0; out[q.kind] = 1 - a - b; out[WITH[q.kind][0]] += a; out[WITH[q.kind][1]] += b; if(c > 0){ for(let i = 0; i < 4; i++) out[i] *= 1 - c; out[3] += c; } return out; }
   // out: [desert, alpine, emerald, golden] adding up to 1 (s: how far inland)
   G.climate = function(x, z, s, out){
+    const cn = contAt(x, z); if(cn) return contClimate(cn, x, z, s, out);
     const n1 = N(x, z, 820000, 81), n2 = N(x, z, 240000, 82), n3 = N(x, z, 52000, 83) * 0.35 + N(x, z, 11000, 84) * 0.12, w = n1 * 0.6 + n2 * 0.28 + n3 * 0.25;
     const belt = 1 - abs(z + 2420000 + 420000 * N(x, 0, 2300000, 85)) / 1050000 + w * 0.42, alp = sm(0.16, 0.52, belt) * sm(-2300000, -900000, x + n1 * 300000) * (1 - sm(3000000, 3900000, x)) * sm(60000, 330000, s);
     const des = sm(-0.10, 0.20, (x - 620000) / 3200000 + w * 0.30 - sm(-900000, -2200000, z) * 0.5) * (1 - alp) * sm(50000, 300000, s), emr = sm(-0.12, 0.16, -(x + 260000) / 2600000 + w * 0.30 - sm(400000, 2400000, z) * 0.45) * (1 - alp) * (1 - des) * sm(60000, 320000, s);
@@ -164,23 +181,28 @@
   // 880 km from the next, clear of Lobby Avenue, of the highways, of every airfield and of any land games may bring later.
   // The middle of a parcel is kept flat for a capital, with its runway beside it, whether or not anyone's there yet.
   const PT = [[90, -425, 11, 3], [-243, 372, 48, 3], [563, 689, 21, 3], [-763, -560, 58, 2], [793, -925, 31, 0], [-1361, 192, 4, 2], [-349, -1326, 41, 3], [-982, 967, 14, 2], [1703, 107, 51, 0], [-1619, -637, 24, 2], [1357, 1169, 61, 0], [1644, -753, 34, 0], [678, 1749, 7, 3], [285, -1914, 44, 1], [-702, 1877, 17, 3], [-1339, -1637, 54, 2], [-634, -2137, 27, 1], [-2194, 425, 0, 2], [2157, 841, 37, 0], [-1953, 1373, 10, 2], [1105, -2181, 47, 1], [1897, -1580, 20, 0], [2493, -233, 57, 0], [-1531, 2126, 30, 2], [-2697, -273, 3, 2], [-637, 2759, 40, 3], [513, 2812, 13, 3], [-2190, -1864, 50, 2], [1927, 2182, 23, 0], [2688, -1187, 60, 0], [-2759, 1074, 33, 2], [-58, -2966, 6, 1], [2973, 545, 43, 0], [807, -2991, 16, 1], [-933, -3028, 53, 1], [1857, -2614, 26, 1], [2725, 1808, 63, 0], [-2340, 2442, 36, 2], [-1823, -2848, 9, 2], [1621, 2996, 46, 0], [-3030, -1634, 19, 2], [3517, -307, 56, 0], [2947, -2012, 29, 1], [3418, 1282, 2, 0], [-1206, 3424, 39, 3], [-3528, -905, 12, 2], [966, 3553, 49, 0], [3557, -1166, 22, 3], [-3627, 1048, 59, 2], [-2876, -2484, 32, 2], [-504, -3777, 5, 2], [-2056, 3261, 42, 2], [2694, -2834, 15, 1], [1186, -3766, 52, 3], [-487, 3911, 25, 3], [-3200, 2430, 62, 2], [-4012, 269, 35, 2], [342, -4009, 8, 3], [4060, 702, 45, 0], [2415, 3325, 18, 0], [-2444, -3449, 55, 2], [-3886, -1711, 28, 2], [3811, -1993, 1, 0], [1761, 3941, 38, 0], [3835, 2035, 11, 0], [3421, 2806, 48, 0], [2213, -3824, 21, 3], [-4140, 1759, 58, 3], [3562, -2928, 31, 0], [-3289, -3242, 4, 2], [-2008, 4170, 41, 3], [-2785, 3725, 14, 2], [3049, -3619, 51, 0], [-4052, -2754, 24, 3], [-3734, 3382, 61, 3]];
-  G.CORE = 300000; G.TIERS = { 1: { r: 300000, len: 2400, cap: 262 }, 2: { r: 800000, len: 4000, cap: 410 }, 3: { r: 1500000, len: 4000, cap: 560, dual: true } };   // (metres: how far its border is, how long its runway, how far its capital's paving goes)
+  G.CORE = 300000; G.TIERS = { 1: { r: 300000, len: 2400, cap: 262 }, 2: { r: 800000, len: 4000, cap: 410 }, 3: { r: 1500000, len: 4000, cap: 560, dual: true }, 4: { r: 2200000, len: 4000, cap: 560, dual: true } };   // (metres: how far its border is, how long its runway, how far its capital's paving goes)
   const CAPB = G.CAPB = 1260, sites = new Map(), SCELL = 131072;      // CAPB: how far the capital's middle is from the runway's
-  G.PARCELS = PT.map(([i, k, h, b], n)=>{
-    const p = { id: 'P' + String(n + 1).padStart(2, '0'), n, x: i * 1024, z: k * 1024, radiusKm: 300, biome: ['desert', 'alpine', 'emerald', 'golden'][b], hdg: Math.round(h / 64 * 2 * PI * 1000) / 1000, f: null }, ux = cos(p.hdg), uz = sin(p.hdg);
+  const KEYS = G.LAND_KINDS = ['desert', 'alpine', 'emerald', 'golden'];
+  function parcel(id, n, i, k, h, b, more){
+    const p = Object.assign({ id, n, x: i * 1024, z: k * 1024, radiusKm: 300, biome: KEYS[b], hdg: Math.round(h / 64 * 2 * PI * 1000) / 1000, f: null }, more), ux = cos(p.hdg), uz = sin(p.hdg);
     p.site = { x: p.x + uz * CAPB, z: p.z - ux * CAPB, ux, uz, vx: -uz, vz: ux, y: Math.round(G.lowland(p.x, p.z) * 10) / 10 }; for(let a = floor((p.x - 31000) / SCELL); a <= floor((p.x + 31000) / SCELL); a++) for(let c = floor((p.z - 31000) / SCELL); c <= floor((p.z + 31000) / SCELL); c++) sites.set(a * 1000003 + c, p.site); return p;
-  });
+  }
+  G.PARCELS = PT.map(([i, k, h, b], n)=> parcel('P' + String(n + 1).padStart(2, '0'), n, i, k, h, b));
   G.parcel = (id)=> G.PARCELS.find(p=> p.id === id) || null;
   // somebody's country (tier 1 to 3): its runway joins the airfields. (called again when it's upgraded or renamed)
   G.setCountry = function(id, tier, name, cap){
     const p = G.parcel(id), T = G.TIERS[tier]; if(!p || !T) return null; const f = p.f || (p.f = { key: 'c' + id, country: id, code: id }), first = f.i === undefined; Object.assign(f, { name: name || id, tier, x: p.site.x, z: p.site.z, hdg: p.hdg, len: T.len, dual: !!T.dual, cap: cap || T.cap }); setField(f, 5000 + p.n); if(f.dual) f.b0 = -270; f.y = p.site.y; if(first) G.AIRFIELDS.push(f); return f;
   };
+  // it moved away (its owner bought a continent): the parcel is free again
+  G.dropCountry = function(id){ const p = G.parcel(id), f = p && p.f; if(!f) return null; p.f = null; const i = G.AIRFIELDS.indexOf(f); if(i >= 0) G.AIRFIELDS.splice(i, 1); return f; };
   // is a spot on country airfield f's town side: its capital, the road there or the interchange? (paved, at the airfield's height)
   G.onCapital = function(f, x, z){ const dx = x - f.x, dz = z - f.z, a = abs(dx * f.ux + dz * f.uz), b = dx * f.vx + dz * f.vz, c = f.cap || G.TIERS[f.tier].cap; return (a < c && abs(b - CAPB) < c) || (b > 428 && b < CAPB && a < 30) || (f.dual && b > 428 && b < 710 && a < 780); };
   // whose country is a spot in? C: [{ id: parcel, tier }] — the 300 km round a capital are always its own; further out, the
-  // country that's nearest for its size. So borders never cross, whoever grows. (Lobby Avenue and 60 km round it are nobody's)
+  // country that's nearest for its size. So borders never cross, whoever grows. Nobody's border goes over the sea to another
+  // continent; and on a continent, what's nobody else's is its owner's. (Lobby Avenue and 60 km round it are nobody's)
   G.countryAt = function(C, x, z){
-    const ax = x < C0X ? C0X - x : x > C1X ? x - C1X : 0; if(ax * ax + z * z < 3.6e9) return null; let b = null, bk = 1; for(const c of C){ const p = c.p || (c.p = G.parcel(c.id || c.parcelId)); if(!p) continue; const dx = x - p.x, dz = z - p.z, d = sqrt(dx * dx + dz * dz); if(d < G.CORE) return c; const k = d / G.TIERS[c.tier].r; if(k < bk){ bk = k; b = c; } } return b;
+    const ax = x < C0X ? C0X - x : x > C1X ? x - C1X : 0; if(ax * ax + z * z < 3.6e9) return null; const on = contAt(x, z), of = on ? on.id : undefined; let b = null, bk = 1; for(const c of C){ const p = c.p || (c.p = G.parcel(c.id || c.parcelId)); if(!p || p.cont !== of) continue; const dx = x - p.x, dz = z - p.z, d = sqrt(dx * dx + dz * dz); if(d < G.CORE) return c; const k = d / G.TIERS[c.tier].r; if(k < bk){ bk = k; b = c; } } return b;
   }; const C0X = -5400, C1X = 45000;
   // metres outside the flat plate of the nearest airfield (Infinity: none near)
   const fq = { f: null, d: Infinity, a: 0, b: 0 };           // (a, b: how far past the runway's ends, and off its line)
@@ -255,32 +277,55 @@
   // clear of the gulf, the bays and the airfields, and adds at least MIN_LAND of dry land. The n-th piece is the same on
   // every computer, whatever came after it; pieces are never moved or taken away.
   const MIN_LAND = G.MIN_LAND = 84000e6; let turn = 0;          // (square metres: a little more than the UAE)
+  let ledge = 4590000;                                         // (how far out the main land goes)
+  const RISEN = G.RISEN = [];                                  // every piece and every continent, in the order they came up here
+  function rose(q){ RISEN.push(q); const T = q.far + 5000; for(const k of tiles.keys()){ const a = Math.round(k / 1000003), b = k - a * 1000003; if(abs((a + 0.5) * TILE - q.x) < T && abs((b + 0.5) * TILE - q.z) < T) tiles.delete(k); } }
   const gulfHalf = (z)=> HW + GULF * Math.pow(max(0, z) / 4400000, 1 / 1.55);
   function cellsOf(q, add){ const R = q.far; for(let a = floor((q.x - R) / LCELL); a <= floor((q.x + R) / LCELL); a++) for(let b = floor((q.z - R) / LCELL); b <= floor((q.z + R) / LCELL); b++){ const k = a * 1000003 + b, L = (lcells.get(k) || []).filter(o=> o !== q); if(add) L.push(q); if(L.length) lcells.set(k, L); else lcells.delete(k); } lK = NaN; }
   function newLand(n){
     const r = G.rng(hash(n, 77, 501)), R = 205000 + r() * 75000, e = 1 + r() * 0.42, far = R * e + 190000; let best = null;
     for(let t = 0; t < 400; t++){
-      const a = 0.9 + turn++ * 2.399963229728653, ux = cos(a), uz = sin(a), k = 1 / Math.pow(Math.pow(abs(ux), 5) + Math.pow(abs(uz), 5), 0.2); let d = G.EDGE * k + 200000; const end = 3650000 * k;
-      while(d > end && G.coast(ux * d, uz * d, 9000) <= 0) d -= 16000; if(d <= end) continue; for(let q = 16000, i = 0; i < 6; i++){ q /= 2; d += G.coast(ux * d, uz * d, 9000) > 0 ? q : -q; } d += 0.42 * R; const lean = a + (r() < 0.5 ? 1.2 : 0.3) * (r() < 0.5 ? 1 : -1);
+      const a = 0.9 + turn++ * 2.399963229728653, ux = cos(a), uz = sin(a), k = 1 / Math.pow(Math.pow(abs(ux), 5) + Math.pow(abs(uz), 5), 0.2); let d = ledge * k + 200000; const end = 3650000 * k;
+      while(d > end && main(ux * d, uz * d, 9000) <= 0) d -= 16000; if(d <= end) continue; for(let q = 16000, i = 0; i < 6; i++){ q /= 2; d += main(ux * d, uz * d, 9000) > 0 ? q : -q; } d += 0.42 * R; const lean = a + (r() < 0.5 ? 1.2 : 0.3) * (r() < 0.5 ? 1 : -1);
       const x = Math.round(ux * d / 1024) * 1024, z = Math.round(uz * d / 1024) * 1024; if(z > 0 && abs(x - MID) < gulfHalf(z) + R * e + 130000) continue;
+      if(G.SLOTS.some(q=> hypot_(q.x - x, q.z - z) < CFAR + 150000 + far)) continue;   // (the sea round a continent, risen or not, stays sea)
       if(G.AIRFIELDS.some(f=> Math.hypot(f.x - x, f.z - z) < (f.land === undefined ? f.country ? 0 : far + 60000 : 300000))) continue;
-      const q = { n, x, z, r: R, e, ux: cos(lean), uz: sin(lean), far, kind: (n * 3 + 1) & 3, area: 0, f: null }, W = far - 60000, st = 30000, dry = []; for(let i = -W; i < W; i += st) for(let b = -W; b < W; b += st) if(G.coast(x + i, z + b, 9000) <= 0) dry.push(x + i, z + b);
-      LANDS.push(q); cellsOf(q, true); for(let i = 0; i < dry.length; i += 2) if(G.coast(dry[i], dry[i + 1], 9000) > 0) q.area += st * st; if(q.area >= MIN_LAND) return q; LANDS.pop(); cellsOf(q, false); if(!best || q.area > best.area) best = q;
+      const q = { n, x, z, r: R, e, ux: cos(lean), uz: sin(lean), far, kind: (n * 3 + 1) & 3, area: 0, f: null }, W = far - 60000, st = 30000, dry = []; for(let i = -W; i < W; i += st) for(let b = -W; b < W; b += st) if(main(x + i, z + b, 9000) <= 0) dry.push(x + i, z + b);
+      LANDS.push(q); cellsOf(q, true); for(let i = 0; i < dry.length; i += 2) if(main(dry[i], dry[i + 1], 9000) > 0) q.area += st * st; if(q.area >= MIN_LAND) return q; LANDS.pop(); cellsOf(q, false); if(!best || q.area > best.area) best = q;
     }
     LANDS.push(best); cellsOf(best, true); return best;
   }
   G.grow = function(n){
     const out = []; n = min(n | 0, G.MAX_LANDS); while(LANDS.length < n){
       const i = LANDS.length, q = newLand(i), f = q.f = { key: 'land' + i, name: 'New Land ' + (i + 1), x: q.x, z: q.z, hdg: Math.round(G.rand(i, 78, 502) * 628) / 100, len: 3400, code: 'N' + String(i + 1).padStart(2, '0'), land: i };
-      setField(f, G.AIRFIELDS.length); f.y = Math.round(G.lowland(f.x, f.z) * 10) / 10; G.AIRFIELDS.push(f); G.EDGE = max(G.EDGE, max(abs(q.x), abs(q.z)) + q.far + 20000); out.push(q);
-      const T = q.far + 5000; for(const k of tiles.keys()){ const a = Math.round(k / 1000003), b = k - a * 1000003; if(abs((a + 0.5) * TILE - q.x) < T && abs((b + 0.5) * TILE - q.z) < T) tiles.delete(k); }
+      setField(f, G.AIRFIELDS.length); f.y = Math.round(G.lowland(f.x, f.z) * 10) / 10; G.AIRFIELDS.push(f); ledge = max(ledge, max(abs(q.x), abs(q.z)) + q.far + 20000); G.EDGE = max(G.EDGE, ledge); out.push(q); rose(q);
     } return out;
   };
   G.MAX_LANDS = 400; G.BASE_AREA = 67.4e12;                    // (square metres, before any game was published)
-  G.area = ()=> LANDS.reduce((a, q)=> a + q.area, G.BASE_AREA);
+  G.area = ()=> LANDS.reduce((a, q)=> a + q.area, G.BASE_AREA) + CONTS.reduce((a, q)=> a + q.area, 0);
+
+  // ================================================================== continents: G.raise(slot, kind) brings a whole new one up out of the sea
+  // Somebody bought it (countries.js). Which of the twelve places, and what kind of land (0 to 3, or its name), is all there is to know:
+  // the rest is the same on every computer. In its middle is the owner's capital; round it, six parcels like the ones on the
+  // main land, for other people's countries. A continent never sinks, and never changes.
+  G.SLOTS = [['North', 0, -8500], ['North-east', 4700, -8500], ['East, upper', 8500, -4700], ['East', 8500, 0], ['East, lower', 8500, 4700], ['South-east', 4700, 8500], ['South', 0, 8500], ['South-west', -4700, 8500], ['West, lower', -8500, 4700], ['West', -8500, 0], ['West, upper', -8500, -4700], ['North-west', -4700, -8500]].map(([name, x, z], slot)=>({ id: 'W' + String(slot + 1).padStart(2, '0'), slot, name, x: Math.round(x * 1000 / 1024) * 1024, z: Math.round(z * 1000 / 1024) * 1024 }));
+  G.slot = (id)=> G.SLOTS.find(q=> q.id === id) || null;
+  G.raise = function(slot, kind){
+    const S = G.SLOTS[typeof slot === 'string' ? G.SLOTS.findIndex(q=> q.id === slot) : slot], b = typeof kind === 'string' ? KEYS.indexOf(kind) : kind; if(!S || !(b >= 0 && b < 4)) return null; const old = CONTS.find(q=> q.slot === S.slot); if(old) return old;
+    const r = G.rng(hash(S.slot, 79, 503)), q = { cont: true, id: S.id, slot: S.slot, name: S.name, x: S.x, z: S.z, far: CFAR, r: 1470000 + r() * 40000, p: [r() * 6.283, r() * 6.283, r() * 6.283], kind: b, area: 0, parcels: [] }; CONTS.push(q); cL = null; sK = NaN;
+    const st = 25000; for(let i = -CFAR; i < CFAR; i += st) for(let k = -CFAR; k < CFAR; k += st) if(contAt(q.x + i, q.z + k) === q && contCoast(q, q.x + i, q.z + k, 9000) > 0) q.area += st * st;
+    const turn_ = r() * 6.283, put = (id, n, x, z)=> q.parcels.push(parcel(id, 100 + S.slot * 8 + n, Math.round(x / 1024), Math.round(z / 1024), floor(r() * 64), b, { cont: S.id })); put(S.id, 0, q.x, q.z);
+    for(let n = 0; n < 6; n++){ const a = turn_ + n * PI / 3, ux = cos(a), uz = sin(a); let d = 400000; while(d < CFAR && contCoast(q, q.x + ux * d, q.z + uz * d, 9000) > 0) d += 10000; d = clamp(d * 0.63, 660000, d - 210000); put(S.id + '-' + (n + 1), n + 1, q.x + ux * d, q.z + uz * d); }
+    for(const p of q.parcels){ G.climate(p.x, p.z, G.coast(p.x, p.z), cq); let m = 0; for(let i = 1; i < 4; i++) if(cq[i] > cq[m]) m = i; p.biome = KEYS[m]; G.PARCELS.push(p); } sK = NaN;
+    G.EDGE = max(G.EDGE, max(abs(q.x), abs(q.z)) + CFAR + 20000); rose(q); return q;
+  };
+  // the continent a spot is on, or null (its owner's, a parcel's, or wild: any dry spot)
+  G.contOf = (x, z)=>{ const q = contAt(x, z); return q && G.coast(x, z) > 0 ? q : null; };
+  // the box round all the land there is: [x0, z0, x1, z1]
+  G.bounds = ()=> CONTS.reduce((b, q)=> [min(b[0], q.x - CFAR), min(b[1], q.z - CFAR), max(b[2], q.x + CFAR), max(b[3], q.z + CFAR)], [-ledge, -ledge, ledge, ledge]);
   // the new piece a spot is on, or null
   G.landOf = function(x, z){ let b = null, bv = 0; if(LANDS.length) for(const q of landsAt(x, z)){ const v = inLand(q, x, z); if(v > bv){ bv = v; b = q; } } return b && G.coast(x, z) > 0 ? b : null; };
-  // is a square (corner x, z; side w) near enough to piece q to have changed when it rose?
+  // is a square (corner x, z; side w) near enough to piece (or continent) q to have changed when it rose?
   G.touches = (q, x, z, w)=>{ const T = q.far + 5000; return x < q.x + T && x + w > q.x - T && z < q.z + T && z + w > q.z - T; };
 
   // ================================================================== the map

@@ -79,7 +79,7 @@
     spot: ()=>({ x: 0, z: 64, yaw: Math.PI, pitch: -0.07 }), tower: { x: 0, z: -172, y: 470 },
     // what stands round the game in the middle of the capital (lobby-countries.js builds the town round this, and calls it with its tools)
     site(X){
-      const { T, PV, L, M, quad, lane, bar, solid, flag, tree, lamp, sign, screen, c, dry, r } = X, mh = [0, 26, 34, 46][T];
+      const { T, PV, L, M, quad, lane, bar, solid, flag, tree, lamp, sign, screen, c, dry, r } = X, mh = [0, 26, 34, 46, 58][T];
       quad(PV.plaza, 0, -3, 74, 57, 0.03); quad(PV.promenade, 0, -4, 38, 38, 0.045); for(const s of [-1, 1]){ quad(PV.lawn, s * 92, -28, 17, 80, 0, dry); quad(PV.walk, 0, s < 0 ? -86 : 0, 74, s < 0 ? 25 : 0.01, 0.0); }
       // two monoliths in the flag's colours and the game's name between them: you walk through, and you're playing
       for(const s of [-1, 1]){ bar(s < 0 ? L.pri : L.sec, s * 17, 0, 51, 4.4, mh, 4.4, s * 0.10); bar(L.acc, s * 17, 0.4, 53.3, 0.5, mh - 1.4, 0.4, s * 0.10); bar(L.acc, s * 17, mh, 51, 4.9, 0.5, 4.9, s * 0.10); solid(s * 17, 51, 2.3, 2.3, mh); } bar(L.dark, 0, mh - 9.6, 51, 31, 7.4, 1.3); bar(L.acc, 0, mh - 10, 51, 31, 0.35, 1.6); bar(L.acc, 0, mh - 2.3, 51, 31, 0.35, 1.6);

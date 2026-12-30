@@ -500,7 +500,7 @@ require('./market')(app, {
 
 // ---- countries on the lobby's continent: a game's own nation, claimed with tokens — countries.js ----
 require('./countries')(app, {
-  accounts, sec, requireAuth, optionalUser, DATA_DIR, LAND: LANDS,
+  accounts, sec, requireAuth, optionalUser, DATA_DIR, LAND: LANDS, onLand: () => setEdge(LANDS.EDGE + 10000),
   worldById: (id) => worlds.find(w => w.id === id) || null,
   allWorlds: () => worlds,
   broadcast: (msg) => broadcastWorld('lobby', msg),
@@ -939,7 +939,7 @@ wss.on('connection', (ws, req) => {
       }
       case 'presence': {
         const num = (v, m) => { const x = +v; return Number.isFinite(x) ? Math.max(-m, Math.min(m, x)) : 0; };
-        // (the lobby is a continent: 4,600 km each way from Lobby Avenue, and more with every game)
+        // (the lobby is a continent: 4,600 km each way from Lobby Avenue, and more with every game and every continent)
         const far = (msg.world || player.world) === 'lobby' ? LANDS.EDGE + 10000 : 1e5;
         player.x = num(msg.x, far); player.y = num(msg.y, 1e5); player.z = num(msg.z, far);
         player.ry = num(msg.ry, 1e3); player.anim = typeof msg.anim === 'string' && /^[a-z0-9_]{1,16}$/i.test(msg.anim) ? msg.anim : 'idle';

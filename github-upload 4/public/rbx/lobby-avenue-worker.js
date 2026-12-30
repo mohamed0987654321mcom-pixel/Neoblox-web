@@ -37,7 +37,8 @@ function map(x, z, step, w, h){ const d = new Uint8ClampedArray(w * h * 4), o = 
 
 self.onmessage = (e)=>{
   const m = e.data; if(m.k === 'grow'){ G.grow(m.n); return; }   // (a game was published: more land)
+  if(m.k === 'raise'){ G.raise(m.s, m.b); return; }              // (somebody bought a continent)
   let r; try{ r = m.k === 'node' ? node(m.l, m.i, m.j) : m.k === 'decor' ? decor(m.i, m.j, m.d) : m.k === 'depth' ? depth(m.x, m.z, m.s, m.w) : m.k === 'map' ? map(m.x, m.z, m.s, m.w, m.h) : {}; }catch(err){ r = { error: String(err && err.message) }; }
-  r.id = m.id; r.g = G.LANDS.length; const t = []; for(const q in r) if(r[q] && r[q].buffer) t.push(r[q].buffer); self.postMessage(r, t);
+  r.id = m.id; r.g = G.RISEN.length; const t = []; for(const q in r) if(r[q] && r[q].buffer) t.push(r[q].buffer); self.postMessage(r, t);
 };
 self.postMessage({ ready: true });

@@ -289,12 +289,19 @@
     (`G.grow` in `lobby-avenue-gen.js`, `GET /api/lands` and `land_new` in `server.js`). The edge of the world
     moves out with it. Changing a game you've already published doesn't add more.
   - **Countries** (`countries.js`, `public/rbx/lobby-countries.js`) — a creator spends tokens to claim one of 75 parcels
-    of land for a game, and the game becomes a nation there:
+    of land (or a continent) for a game, and the game becomes a nation there:
     - **Three sizes**: 🏳️ Regional Territory (5,000 tokens, border 300 km out, a plaza and an airstrip), 🏛️ Sovereign Nation
       (20,000, 800 km, a skyline and a 4 km runway) and 👑 Superpower Empire (50,000, 1,500 km, a mega-capital with a
       signature tower, two runways and a beam of light you can see from the edge of space). An upgrade costs only
       the difference. The 300 km round a capital are always its own; bigger borders go round other countries, never
       over them, so an upgrade is never in anyone's way.
+    - **And a fourth: 🌍 a Continent** (1,000,000 tokens, one for each player). It isn't on the map until somebody buys it. You pick one
+      of twelve places in the sea and a kind of land (coast, alps, desert or highlands), and a whole new continent about
+      the size of Australia (6.6 to 7.4 million km²) rises there, live, for everyone. Your capital, with your game and the tallest tower
+      there is, stands in the middle; six more spots on it are free for other players' countries, and what's nobody
+      else's is yours. A country you already have can move to one (My Countries): you pay the difference, its name, flag and visits come along, and
+      its old parcel is free again. A continent never sinks or changes, and the main land doesn't move a metre. The land:
+      `G.raise(slot, kind)` in `lobby-avenue-gen.js`; the rules: `countries.js`.
     - **Yours**: name, capital, motto, a flag (six patterns, three colours) and the colour of the city lights. Changing them is
       free once a day, otherwise 1,000 tokens. One country for each game; admins can place Neoblox's own games too.
     - **The game is there** (`public/rbx/lobby-country-games.js`): it stands in the middle of its capital, and you're playing the
