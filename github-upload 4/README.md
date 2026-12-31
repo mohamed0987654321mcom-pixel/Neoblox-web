@@ -744,6 +744,24 @@ across providers:
 Cost note: most of these have a free or few-dollars-a-month tier, which is plenty for
 a game like this with a handful of concurrent players.
 
+## Option C — Neoblox Pocket (no server at all, for one player)
+
+`pocket/` packs the whole game into plain files that run on the phone itself: the real
+`server.js` runs inside the page (in a Web Worker), so there's no hosting, no computer
+and no bill. It's for playing on your own.
+
+```bash
+cd pocket && npm install && node build.js     # makes pocket/dist
+```
+
+`pocket/dist` is a normal static site (open it over `https://` or `http://localhost`, not
+as a file). Whoever opens it picks a name and gets their own private world: they're the
+admin with unlimited tokens, and everything they make is saved in that browser. When the
+page is a claude.ai artifact with the `db` capability, a copy also follows their account.
+
+What's missing on purpose: other players, voice chat, the camera and VR. The game files
+themselves aren't changed, so after editing the game just run `node build.js` again.
+
 ## Custom domain, either way
 
 Once the server is reachable at your domain over HTTPS, that domain *is* the game —

@@ -55,6 +55,74 @@
       s.onerror = rej; document.head.appendChild(s);
     });
   }
+  // ---- the backup car: if a model file can't be loaded, a plain coupe is built right here with the same
+  // length, width and wheels, so everyone can still race (it drives exactly the same)
+  //            length width height front/rear axle   wheel sizes   half track  rear-engine  colour
+  const SIZES = {
+    lexus:   [4.85, 2.18, 1.30, 1.38, -1.42, 0.36, 0.365, 0.82, 0, '#eeeeea'],
+    gt4:     [4.92, 2.09, 1.38, 1.56, -1.47, 0.36, 0.372, 0.83, 0, '#9a0c0c'],
+    f40:     [4.40, 2.02, 1.16, 1.08, -1.29, 0.318, 0.318, 0.82, 1, '#ffb000'],
+    svj:     [5.00, 2.27, 1.12, 1.26, -1.48, 0.352, 0.372, 0.86, 1, '#6a35d9'],
+    mclaren: [4.80, 2.24, 1.13, 1.29, -1.54, 0.368, 0.407, 0.92, 1, '#a9e7ee'],
+  };
+  function backupCar(def){
+    const [L, W, H, zF, zR, rF, rR, tr, mid, colour] = SIZES[def.id] || SIZES.lexus;
+    const std = (hex, rough, metal, glow)=>{ const m = new THREE.MeshStandardMaterial({ roughness: rough, metalness: metal, side: THREE.DoubleSide }); m.color.set(hex).convertSRGBToLinear(); if(glow){ m.emissive.copy(m.color); m.emissiveIntensity = glow; } return m; };
+    const paint = new THREE.MeshPhysicalMaterial({ metalness: 0.55, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.25, side: THREE.DoubleSide }); paint.color.set(colour).convertSRGBToLinear(); paint.userData.paint = true;
+    const glass = std('#0b1016', 0.06, 0.3), dark = std('#0c0d10', 0.7, 0.1), tyre = std('#0a0a0b', 0.9, 0), rim = std('#b9bec8', 0.28, 0.9), white = std('#eaf4ff', 0.3, 0, 1.2), red = std('#ff1c2a', 0.3, 0, 1.1);
+    glass.envMapIntensity = 2;
+    // a curve through [place, value] pairs, eased between them
+    const curve = (k)=> (t)=>{ let i = 1; while(i < k.length - 1 && t > k[i][0]) i++; const a = k[i-1], b = k[i], u = clamp((t - a[0]) / (b[0] - a[0]), 0, 1); return lerp(a[1], b[1], u * u * (3 - 2 * u)); };
+    // skin stretched over rows of points
+    const skin = (rows)=>{ const pos = [], idx = [], n = rows[0].length; rows.forEach(r=> r.forEach(q=> pos.push(q[0], q[1], q[2]))); for(let i = 0; i + 1 < rows.length; i++) for(let j = 0; j + 1 < n; j++){ const a = i * n + j, b = a + n; idx.push(a, b, a + 1, b, b + 1, a + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g; };
+    const root = new THREE.Group(), car = new THREE.Group(); car.name = def.id; root.add(car);
+    const put = (g, m, to)=>{ const o = new THREE.Mesh(g, m); o.castShadow = true; (to || car).add(o); return o; };
+    const box = (w, h, d, x, y, z, m)=>{ const o = put(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); return o; };
+    // body: the shoulder line and the plan shape run from the tail (-1) to the nose (+1), with real wheel arches
+    const top = curve(mid ? [[-1, H * 0.74], [-0.55, H * 0.78], [0.1, H * 0.66], [0.6, H * 0.57], [1, H * 0.36]] : [[-1, H * 0.66], [-0.5, H * 0.69], [0.2, H * 0.66], [0.7, H * 0.58], [1, H * 0.42]]);
+    const wide = curve([[-1, 0.86], [-0.6, 1], [0, 0.93], [0.55, 0.98], [0.85, 0.9], [1, 0.72]]);
+    const under = (z)=>{ let y = 0.17; for(const [c, r] of [[zF, rF], [zR, rR]]){ const R1 = r + 0.075, d = z - c; if(Math.abs(d) < R1) y = Math.max(y, r + Math.sqrt(R1 * R1 - d * d)); } return y; };
+    const body = [], floor = [], N = 90;
+    for(let i = 0; i <= N; i++){
+      const t = -1 + 2 * i / N, z = t * L / 2, y1 = top(t), y0 = Math.min(under(z), y1 - 0.06), w = wide(t) * W / 2, h = y1 - y0;
+      const half = [[w * 0.95, y0], [w, y0 + h * 0.35], [w * 0.985, y0 + h * 0.7], [w * 0.9, y1 - 0.03], [w * 0.76, y1], [w * 0.4, y1 + 0.025], [0, y1 + 0.035]];
+      body.push(half.concat(half.slice(0, -1).reverse().map(q=> [-q[0], q[1]])).map(q=> [q[0], q[1], z]));
+      floor.push([[-w * 0.95, y0, z], [w * 0.95, y0, z]]);
+    }
+    put(skin(body), paint); put(skin(floor), dark);
+    for(const e of [0, N]){ const r = body[e], y = r[0][1]; put(skin([r, r.map(q=> [q[0], y, q[2]])]), e ? paint : dark); }
+    // cabin: dark glass all round with a painted roof
+    const c0 = mid ? -0.62 : -0.82, c1 = mid ? 0.42 : 0.3, up = curve(mid ? [[0, 0], [0.42, 0.93], [0.62, 1], [1, 0]] : [[0, 0], [0.36, 0.94], [0.62, 1], [1, 0]]), cab = [], roof = [];
+    for(let i = 0; i <= 28; i++){
+      const u = i / 28, t = lerp(c0, c1, u), z = t * L / 2, y0 = top(t) - 0.03, y1 = lerp(y0 + 0.02, H, up(u)), w = W / 2 * lerp(0.74, 0.7, u), wt = lerp(w, W * 0.29, up(u));
+      const half = [[w, y0], [lerp(w, wt, 0.55), lerp(y0, y1, 0.6)], [wt, y1 - 0.035], [wt * 0.8, y1], [0, y1 + 0.015]];
+      cab.push(half.concat(half.slice(0, -1).reverse().map(q=> [-q[0], q[1]])).map(q=> [q[0], q[1], z]));
+      if(u > 0.36 && u < 0.68) roof.push([[wt + 0.01, y1 - 0.05], [wt * 0.8, y1 + 0.012], [0, y1 + 0.028], [-wt * 0.8, y1 + 0.012], [-wt - 0.01, y1 - 0.05]].map(q=> [q[0], q[1], z]));
+    }
+    put(skin(cab), glass); put(skin(roof), paint);
+    // trim: splitter, skirts, diffuser, lamps, exhausts, mirrors and (on the fast ones) a wing
+    box(W * 0.8, 0.05, 0.3, 0, 0.15, L / 2 - 0.12, dark); box(W * 0.8, 0.2, 0.2, 0, 0.26, -L / 2 + 0.08, dark); box(W * 0.6, 0.12, 0.04, 0, 0.27, L / 2 + 0.005, dark);
+    for(const x of [-1, 1]){
+      box(0.07, 0.1, (zF - rF) - (zR + rR) - 0.2, x * W * 0.465, 0.17, (zF - rF + zR + rR) / 2, dark);
+      const lamp = box(W * 0.17, 0.05, 0.16, x * W * 0.3, top(0.93) + 0.012, L / 2 * 0.93, white); lamp.rotation.x = 0.4; lamp.rotation.y = x * 0.35;
+      box(W * 0.24, 0.06, 0.04, x * W * 0.27, top(-1) - 0.09, -L / 2 - 0.01, red);
+      const t = mid ? 0.24 : 0.16; box(0.2, 0.11, 0.12, x * (W * 0.45), top(t) + 0.1, L / 2 * t, paint);
+    }
+    (def.ex || []).forEach(([x, y])=> (x ? [x, -x] : [0]).forEach(xx=>{ const o = put(new THREE.CylinderGeometry(0.05, 0.05, 0.12, 14), rim); o.rotation.x = Math.PI / 2; o.position.set(xx, y, -L / 2 - 0.03); }));
+    if(mid){ box(W * 0.84, 0.035, 0.32, 0, H * 0.97, -L / 2 + 0.2, paint); for(const x of [-1, 1]) box(0.05, H * 0.24, 0.16, x * W * 0.3, H * 0.86, -L / 2 + 0.24, dark); }
+    // wheels
+    const info = { L, W, H, wb: zF - zR, wheels: {} };
+    [['FL', 1, zF, rF, 0.25], ['FR', -1, zF, rF, 0.25], ['RL', 1, zR, rR, 0.31], ['RR', -1, zR, rR, 0.31]].forEach(([k, x, z, r, wd])=>{
+      const w = new THREE.Group(), sp = new THREE.Group(); w.name = 'Wheel' + k; sp.name = 'Spin'; w.userData.radius = r; w.position.set(x * tr, r, z); w.add(sp); car.add(w);
+      const turn = (g, m)=>{ const o = put(g, m, sp); o.rotation.z = Math.PI / 2; return o; };
+      turn(new THREE.CylinderGeometry(r, r, wd, 32), tyre);
+      turn(new THREE.CylinderGeometry(r * 0.72, r * 0.72, wd + 0.012, 28), dark);
+      const ring = put(new THREE.TorusGeometry(r * 0.71, 0.018, 8, 32), rim, sp); ring.rotation.y = Math.PI / 2; ring.position.x = x * (wd / 2 + 0.004);
+      for(let i = 0; i < 5; i++){ const o = put(new THREE.BoxGeometry(0.03, r * 1.38, r * 0.13), rim, sp); o.position.x = x * (wd / 2 + 0.004); o.rotation.x = i * Math.PI / 5; }
+      info.wheels[k] = { y: r, r, x: x * tr, z };
+    });
+    return { scene: root, info, backup: true };
+  }
   const models = {};      // id -> { scene, info } (shared between garage and race)
   const loading = {};
   function loadCar(def, onProgress){
@@ -90,7 +158,7 @@
         models[def.id] = { scene: g.scene, info };
         res(models[def.id]);
       }, (e)=>{ if(onProgress && e.total) onProgress(e.loaded / e.total); }, rej);
-    }));
+    })).catch((e)=>{ console.warn('NeoNitro: using a backup car for ' + def.id, e && e.message || e); return models[def.id] = backupCar(def); });
     return loading[def.id];
   }
   // a drivable instance: root (place/yaw) > air (rolls in the air) > tilt (body sway) > model,
@@ -119,7 +187,7 @@
     addLights(car);
     return car;
   }
-  R.kit = { loadCar, makeCarObject };                                // (for NeoNitro's country on the continent: lobby-country-race.js)
+  R.kit = { loadCar, makeCarObject, backupCar };                                // (for NeoNitro's country on the continent: lobby-country-race.js)
   function setPaint(car, hex){ car.paints.forEach(m=> m.color.set(hex).convertSRGBToLinear()); car.paintHex = hex; }
   // glowing head/tail lights and the exhaust flames (sprites/cones: no real lights needed)
   let glowTexW = null, glowTexR = null, flameTex = null;
@@ -357,6 +425,7 @@
     loadCar(def).then(()=>{
       if(!S || S.carIdx !== i || S.mode !== 'garage') return;
       const car = makeCarObject(def, def.paints ? (S.paint[def.id] || def.paints[0]) : null);
+      if(models[def.id].backup) $('#nrTag', el).textContent = def.tag + ' · backup car';
       car.heads.concat(car.tails).forEach(s=> s.visible = false); // lights off in the showroom
       g.car = car; g.holder.add(car.root);
       g.shadow.scale.set(car.info.W * 1.9, car.info.L * 1.35, 1);

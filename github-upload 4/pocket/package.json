@@ -1,0 +1,8 @@
+{
+  "name": "neoblox-pocket",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Builds Neoblox Pocket: the whole game with its server inside the page, so it runs on a phone with no server anywhere.",
+  "scripts": { "build": "node build.js" },
+  "dependencies": { "@noble/hashes": "1.8.0", "buffer": "6.0.3", "esbuild": "0.25.12", "path-browserify": "1.0.1" }
+}
