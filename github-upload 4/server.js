@@ -13,6 +13,8 @@ const http = require('http');
 const express = require('express');
 const multer = require('multer');
 const { WebSocketServer } = require('ws');
+const snapshot = require('./snapshot');
+snapshot.applyPending(path.join(__dirname, 'data'));   // (a backup that's waiting to be put in goes in before anything else looks at the files)
 const accounts = require('./accounts');
 const { writeJsonAtomic, readJson } = require('./store');
 const { cleanVehicle, setEdge } = require('./vehicles');
@@ -65,6 +67,8 @@ app.use((req, res, next) => {
 // every address: up to 900 API calls a minute (a normal player makes a few dozen)
 app.use('/api/', sec.routeLimit('api', 900, 60 * 1000));
 // a game can be big (its blocks and scripts); everything else is small
+const STARTED_AT = Date.now();
+snapshot.install(app, { DATA_DIR, sec, express, adminPassOk, optionalUser, checkGlb, sniffImage: (b) => sniffImage(b), startedAt: STARTED_AT, land: () => LANDS, saveAll, restart, stats: () => ({ users: accounts.countUsers(), worlds: worlds.length, countries: countries.count() }) });
 app.use('/api/worlds', express.json({ limit: '3mb' }));
 app.use(express.json({ limit: '256kb' }));
 app.use(express.static(PUBLIC_DIR, { extensions: ['html'], dotfiles: 'ignore' }));
@@ -76,7 +80,7 @@ function saveWorlds(list){
   try{ writeJsonAtomic(WORLDS_FILE, list); }catch(e){ console.error('failed to save worlds.json', e); }
 }
 let worlds = loadWorlds();
-let nextWorldId = worlds.reduce((m, w) => Math.max(m, parseInt(w.id, 10) || 0), 0) + 1;
+let nextWorldId = require('./edition').nextId(worlds.map(w => w.id));
 
 // ---- the more games there are, the bigger the continent is (public/rbx/lobby-avenue-gen.js) ----
 // Every published game has a piece of land of its own, numbered in the order they came. A game keeps its
@@ -241,7 +245,9 @@ function requireAuth(req, res, next){
 }
 
 app.post('/api/auth/register', sec.routeLimit('register', 20, 3600 * 1000, 'Too many new accounts from here — try again later.'), (req, res) => {
-  const { username, password } = req.body || {};
+  const { username, password, ownerPassword } = req.body || {};
+  // (the Backup Edition starts empty: an admin's name isn't there for whoever comes first)
+  if(require('./edition').BACKUP && accounts.isAdminName(username) && !accounts.findUser(username) && !adminPassOk(ownerPassword, req)) return res.status(403).json({ error:'That name is kept for the owner of Neoblox.' + (ownerPassword ? ' That admin password isn\'t right.' : ''), owner: true });
   const result = accounts.register(username, password);
   if(result.error) return res.status(400).json({ error: result.error });
   accounts.noteLogin(result.user);
@@ -499,7 +505,7 @@ require('./market')(app, {
 });
 
 // ---- countries on the lobby's continent: a game's own nation, claimed with tokens — countries.js ----
-require('./countries')(app, {
+const countries = require('./countries')(app, {
   accounts, sec, requireAuth, optionalUser, DATA_DIR, LAND: LANDS, onLand: () => setEdge(LANDS.EDGE + 10000),
   worldById: (id) => worlds.find(w => w.id === id) || null,
   allWorlds: () => worlds,
@@ -548,7 +554,7 @@ app.get('/api/ice', (req, res) => {
   res.json({ iceServers: ice });
 });
 
-app.get('/healthz', (req, res) => res.json({ ok: true, players: players.size, parties: parties.size }));
+app.get('/healthz', (req, res) => res.json({ ok: true, edition: require('./edition').isBackup(String(req.headers.host || '').split(':')[0]) ? 'backup' : 'main', players: players.size, parties: parties.size }));
 // how the endless war is doing (tbground.js)
 app.get('/api/tb/ground', sec.routeLimit('tbground', 60, 60000), (req, res) => { const i = bg.info(); res.json({ players: i.players, regions: (i.regions || []).length, fronts: i.fronts || 0, threads: i.threads || 0, handoffs: i.handoffs || 0, tickMs: i.tickMs || 0 }); });
 // anything else under /api is a 404 (as JSON), and no error ever shows a stack trace
@@ -1344,6 +1350,19 @@ wss.on('connection', (ws, req) => {
   });
   ws.on('error', () => {});
 });
+
+// everything that's waiting to be saved, now. → did it work?
+function saveAll(){ saveGameStats(); nc.save(); countries.flush(); bg.save && bg.save(); accounts.saveSessions(); return accounts.saveNow(); }
+// start again from what's on the disk (a backup was put in: snapshot.js). Everybody's page finds its way back by itself in a few seconds
+function restart(){
+  if(typeof globalThis.NEOBLOX_RESTART === 'function') return globalThis.NEOBLOX_RESTART();   // (on Cloudflare: worker/index.js)
+  setTimeout(() => {
+    for(const p of players.values()) try{ p.ws.close(1012, 'restarting'); }catch(e){} try{ server.closeAllConnections && server.closeAllConnections(); }catch(e){}
+    const gone = process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_ENVIRONMENT_NAME; if(gone){ console.log('Starting again with the backup that was put in…'); process.exit(1); }   // (Railway starts a server that stopped like this again)
+    // anywhere else: this process makes way for a new one, and only passes on what it's told
+    process.removeAllListeners('SIGTERM'); process.removeAllListeners('SIGINT'); process.removeAllListeners('exit'); wss.close(); server.close(() => { const c = require('child_process').spawn(process.execPath, process.argv.slice(1), { stdio: 'inherit' }); for(const s of ['SIGTERM', 'SIGINT']) process.on(s, () => c.kill(s)); c.on('exit', (code) => process.exit(code === null ? 1 : code)); });
+  }, 250);
+}
 
 server.listen(PORT, () => {
   console.log(`Neoblox server listening on :${PORT}`);

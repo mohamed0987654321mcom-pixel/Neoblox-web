@@ -388,6 +388,7 @@
         <button class="rbx-big-btn" id="rbxLeaveBtn"><kbd>L</kbd>Leave</button>
         <button class="rbx-big-btn primary" id="rbxResumeBtn"><kbd>Esc</kbd>Resume</button>
       </div></div>`;
+    if(window.NeoEdition) NeoEdition.menu(menuEl.querySelector('.rbx-menu-card'));
     menuEl.querySelectorAll('.rbx-menu-tab').forEach(b=> b.addEventListener('click', ()=>{ S.menuTab = b.dataset.tab; renderMenu(); }));
     menuEl.querySelector('#rbxResetBtn').addEventListener('click', doReset);
     menuEl.querySelector('#rbxLeaveBtn').addEventListener('click', ()=>{ S.confirmLeave = true; renderMenu(); });

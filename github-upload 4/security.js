@@ -5,6 +5,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 
+const headers = require('./headers');
 module.exports = function({ DATA_DIR }){
   const S = {};
 
@@ -66,31 +67,7 @@ module.exports = function({ DATA_DIR }){
   // ------------------------------------------------------------------ headers on everything
   S.headers = function(req, res, next){
     res.removeHeader('X-Powered-By');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
-    // the mic (voice chat), the camera (calls) and VR are for this site only; nothing else
-    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), xr-spatial-tracking=(self), fullscreen=(self), geolocation=(), payment=(), usb=()');
-    const https = req.secure || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
-    if(https) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-    // the page itself: scripts only from this site, connections only back to this site
-    const host = String(req.headers.host || '').replace(/[^a-zA-Z0-9.:-]/g, '');
-    res.setHeader('Content-Security-Policy', [
-      "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'",
-      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-      "font-src 'self' https://fonts.gstatic.com data:",
-      "img-src 'self' data: blob:",
-      "media-src 'self' data: blob:",
-      "connect-src 'self' blob: data:" + (host ? ' wss://' + host + ' ws://' + host : ''),
-      "worker-src 'self' blob:",
-      "manifest-src 'self'",
-      "object-src 'none'",
-      "base-uri 'self'",
-      "form-action 'self'",
-      "frame-ancestors 'self' https://*.mparadiseplatrforms.com",
-    ].join('; '));
+    const https = req.secure || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https', h = headers(req.headers.host, https); for(const k in h) res.setHeader(k, h[k]);
     next();
   };
   // no stack traces or file paths to the outside, ever

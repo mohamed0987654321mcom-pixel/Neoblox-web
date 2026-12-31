@@ -61,10 +61,11 @@
     if(S.tab === 'bans') send({ t: 'admin_bans' });
     else if(S.tab === 'open' || S.tab === 'done') send({ t: 'admin_reports', which: S.tab });
     else if(S.tab === 'security') send({ t: 'admin_security' });
+    else if(S.tab === 'backup' && !B.busy) edition();
   }
   function render(){
     if(!S.el) return;
-    const tabs = [['open', `📣 Reports${S.open ? ` <i>${S.open}</i>` : ''}`], ['done', '✅ Done'], ['bans', '🔨 Bans'], ['security', '🛡️ Security'], ['powers', '✈️ Powers']];
+    const tabs = [['open', `📣 Reports${S.open ? ` <i>${S.open}</i>` : ''}`], ['done', '✅ Done'], ['bans', '🔨 Bans'], ['security', '🛡️ Security'], ['powers', '✈️ Powers']].concat(window.PocketCloud ? [] : [['backup', '💾 Backup & Sync']]);
     let body = '';
     if(S.tab === 'open' || S.tab === 'done'){
       const list = S.reports[S.tab];
@@ -79,7 +80,8 @@
     } else if(S.tab === 'bans'){
       body = `<form class="banform"><b>Ban an account</b><input name="u" placeholder="username" maxlength="24" autocomplete="off"><select name="d">${dayOpts(7)}</select><input name="r" placeholder="why (they'll see this)" maxlength="200"><button>🔨 Ban</button></form>` +
         (S.bans.length ? S.bans.map(b=> `<div class="ban"><div><b>${esc(b.username)}</b> <span class="sm">${b.until ? 'until ' + esc(when(b.until)) : 'for good'}</span><div class="sm">${esc(b.reason || 'no reason given')} · by ${esc(b.by)} · ${esc(ago(b.at))}</div></div><button data-unban="${esc(b.username)}">Unban</button></div>`).join('') : '<div class="empty">Nobody is banned.</div>');
-    } else {
+    } else if(S.tab === 'backup') body = backupTab();
+    else {
       body = `<div class="power"><div><b>✈️ Fly</b><div class="sm">Fly anywhere in Neoblox games and the lobby (through walls too). ${touch() ? 'Hold ▲ to go up, ▼ to go down' : 'Space up · Shift down'} · or type /fly</div></div><button class="sw${A.fly ? ' on' : ''}" data-fly="1"><i></i></button></div>
         <div class="power"><div><b>🛑 Kick · 🔨 Ban from the player list</b><div class="sm">In a game, ${touch() ? 'tap the menu button' : 'press Esc'} → Players: every player has Kick and Ban buttons for you.</div></div></div>
         <div class="power"><div><b>⌨️ Chat commands</b><div class="sm">/kick name · /ban name [days] [why] · /unban name · /bans · /reports · /fly · /ultimate (start [seconds] · skip · reset)</div></div></div>`;
@@ -100,7 +102,30 @@
     q('[data-unban]').forEach(b=> b.onclick = ()=> send({ t: 'admin_unban', username: b.dataset.unban }));
     q('.banform').forEach(f=> f.onsubmit = (e)=>{ e.preventDefault(); const u = f.u.value.trim(); if(!u) return; send({ t: 'admin_ban', username: u, days: +f.d.value, reason: f.r.value }); });
     q('[data-act]').forEach(b=> b.onclick = ()=> act(b.dataset.act, +b.dataset.id));
-    q('[data-refresh]').forEach(b=> b.onclick = refresh);
+    q('[data-refresh]').forEach(b=> b.onclick = refresh); if(S.tab === 'backup') wireBackup();
+  }
+  // ------------------------------------------------------------------ everything in one file, and back in (the server's side: snapshot.js)
+  const B = { info: null, busy: false, text: '', bad: false, done: 0, file: null, pass: '', need: false }, num = (n)=> Number(n || 0).toLocaleString('en'), some = (n, one, many)=> num(n) + ' ' + (n === 1 ? one : many || one + 's'), nap = (ms)=> new Promise(r=> setTimeout(r, ms)), tell = (t, bad)=>{ B.text = t; B.bad = !!bad; if(S.el && S.tab === 'backup') render(); };
+  const ask = (p, o)=> apiFetch('/api/admin/snapshot' + p, Object.assign({ cache: 'no-store' }, o, { headers: B.pass || (Admin.pass || '') ? { 'X-Admin-Password': B.pass || Admin.pass } : {} })), edition = async ()=>{ try{ B.info = await apiFetch('/api/edition', { cache: 'no-store' }); }catch(e){} if(S.el && S.tab === 'backup') render(); return B.info; };
+  function backupTab(){
+    const i = B.info, f = B.file; return `<div class="power"><div><b>💾 ${i ? esc(i.label) : 'This server'}</b><div class="sm">${i ? `${some(i.stats.users, 'account')} · ${some(i.stats.worlds, 'game')} · ${some(i.stats.countries, 'country', 'countries')}<br>Last sync: ${i.lastSyncAt ? esc(when(i.lastSyncAt)) + ' (' + esc(ago(i.lastSyncAt)) + ')' : 'none yet'}` : 'Looking…'}</div></div></div>
+      ${B.need ? `<div class="power"><div><b>🔑 Admin password</b><div class="sm">You aren't logged in to an admin account, so the server needs its admin password.</div></div><input type="password" data-bk="pass" autocomplete="off" aria-label="Admin password" value="${esc(B.pass)}"></div>` : ''}
+      <div class="power"><div><b>Download Full Backup (.json)</b><div class="sm">Every account, game, country, save, shop item, chat and picture, in one file on your device. Everybody's accounts are in it, so keep it to yourself.</div></div><button class="bk" data-bk="out" ${B.busy ? 'disabled' : ''}>⬇️ Download</button></div>
+      <div class="power"><div><b>Import Backup Snapshot</b><div class="sm">Puts such a file into this server. What's in the file replaces the same accounts and countries here; games and saves keep the newest; what's only here stays.</div></div><button class="bk" data-bk="pick" ${B.busy ? 'disabled' : ''}>📂 Choose file</button><input type="file" accept=".json,application/json" data-bk="file" hidden></div>
+      ${f ? `<div class="power warn"><div><b>${esc(f.name)}</b><div class="sm">From ${esc(f.s.from && f.s.from.edition === 'backup' ? 'the Backup Edition' : 'the main Neoblox')}, ${esc(when(f.s.createdAt))} (${esc(ago(f.s.createdAt))}): ${some((f.s.data.users || []).length, 'account')}, ${some((f.s.data.worlds || []).length, 'game')}, ${some((f.s.data.countries || []).length, 'country', 'countries')}. Tokens go back to what they were then. Everybody here is reconnected once.</div></div><button class="bk go" data-bk="in" ${B.busy ? 'disabled' : ''}>Import it</button></div>` : ''}
+      ${B.text ? `<div class="msg ${B.bad ? 'bad' : 'ok'}" role="status">${esc(B.text)}</div>` : ''}`;
+  }
+  function wireBackup(){ const on = (k, ev, f)=>{ const b = S.el.querySelector(`[data-bk=${k}]`); if(b) b['on' + ev] = f; }; on('out', 'click', takeOut); on('pick', 'click', ()=> S.el.querySelector('[data-bk=file]').click()); on('file', 'change', (e)=> choose(e.target.files[0])); on('in', 'click', putIn); on('pass', 'input', (e)=>{ B.pass = e.target.value; }); }
+  const failed = (e)=>{ B.busy = false; if(e.status === 401 || e.status === 403) B.need = true; tell('⚠️ ' + ((e && e.message) || 'That didn\'t work.'), true); };
+  async function takeOut(){
+    if(B.busy) return; B.busy = true; tell('Collecting everything…'); try{ const s = await ask(''), parts = [JSON.stringify(s).slice(0, -1) + ',"blobs":[']; let n = 0; for(let at = 0; at !== null;){ const p = await ask('/files?from=' + at); for(const f of p.files) parts.push((n++ ? ',' : '') + JSON.stringify(f)); at = p.next; tell(`Collecting pictures and models… ${n} of ${s.files.length}`); } parts.push(']}');
+      const b = new Blob(parts, { type: 'application/json' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'neoblox-backup-' + new Date(s.createdAt).toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=> URL.revokeObjectURL(a.href), 60000); B.busy = false; B.need = false; tell(`✅ Saved ${a.download} (${(b.size / 1048576).toFixed(1)} MB)`); }catch(e){ failed(e); }
+  }
+  async function choose(f){ if(!f) return; B.file = null; tell('Reading it…'); try{ const s = JSON.parse(await f.text()); if(!s || s.format !== 'neoblox-backup' || !s.data) throw 0; B.file = { name: f.name, s }; tell(''); }catch(e){ tell('⚠️ That isn\'t a Neoblox backup file.', true); } }
+  async function putIn(){
+    if(B.busy || !B.file) return; B.busy = true; const s = B.file.s, L = s.blobs || [], old = B.info || await edition(); tell('Putting it in…'); try{ const r = await ask('/import', { method: 'POST', body: JSON.stringify(Object.assign({}, s, { blobs: undefined })) }); tell('The server starts again with it…'); let now = null; for(let i = 0; i < 90 && !now; i++){ await nap(500); const e = await apiFetch('/api/edition', { cache: 'no-store' }).catch(()=> null); if(e && e.startedAt !== (old && old.startedAt)) now = e; } if(!now) throw new Error('The server is taking long to come back. Look again in a minute.'); B.info = now;
+      let n = 0, skip = 0; for(let i = 0; i < L.length;){ const q = []; let size = 0; while(i < L.length && (!q.length || size + L[i].b64.length < 4e6)){ size += L[i].b64.length; q.push(L[i++]); } const a = await ask('/files', { method: 'POST', body: JSON.stringify({ files: q }) }); n += a.saved; skip += a.skipped; tell(`Pictures and models… ${n} of ${L.length}`); }
+      const q = r.report, more = [q.renamed.length ? 'renamed: ' + q.renamed.map(x=> x[0] + ' → ' + x[1]).join(', ') : '', q.countries.moved.length ? 'moved to free land: ' + q.countries.moved.join(', ') : '', q.countries.left.length ? 'no room for: ' + q.countries.left.join(', ') : '', skip ? skip + ' files left out' : ''].filter(Boolean); B.busy = false; B.file = null; B.need = false; tell(`✅ In. ${some(now.stats.users, 'account')}, ${some(now.stats.worlds, 'game')} and ${some(now.stats.countries, 'country', 'countries')} are on this server now.${more.length ? ' ' + more.join('; ') + '.' : ''}`); }catch(e){ failed(e); }
   }
   function dayOpts(sel){ return [[1, '1 day'], [3, '3 days'], [7, '7 days'], [30, '30 days'], [0, 'For good']].map(([v, t])=> `<option value="${v}"${v === sel ? ' selected' : ''}>${t}</option>`).join(''); }
   function reportCard(r){

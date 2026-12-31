@@ -94,3 +94,6 @@
   .nb-apanel .acts button{ flex:1 1 auto; }
   .nb-apanel .secsum{ flex-wrap:wrap; } .nb-apanel .secsum > div{ padding:8px 4px; } .nb-apanel .secsum button{ flex:1 1 100%; }
 }
+/* Backup & Sync */
+.nb-apanel .bk{ flex:none; min-height:44px; padding:0 16px; border:none; border-radius:11px; background:rgba(255,255,255,.14); color:#fff; font:inherit; font-weight:900; cursor:pointer; } .nb-apanel .bk.go{ background:#ffb52e; color:#17120a; } .nb-apanel .bk:disabled{ opacity:.45; cursor:default; } .nb-apanel .power.warn{ border:1px solid rgba(255,181,46,.6); background:rgba(255,181,46,.10); } .nb-apanel .power input[type=password]{ min-height:44px; width:170px; box-sizing:border-box; padding:0 12px; border-radius:11px; border:1px solid rgba(255,255,255,.25); background:rgba(0,0,0,.3); color:#fff; font:inherit; } .nb-apanel .power + .power, .nb-apanel .power + .msg{ margin-top:10px; } .nb-apanel .power + .msg{ margin-left:0; margin-right:0; }
+@media (max-width:560px){ .nb-apanel .power:has(.bk){ flex-direction:column; align-items:stretch; } }

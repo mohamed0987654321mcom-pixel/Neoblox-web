@@ -161,6 +161,6 @@ module.exports = function installCountries(app, ctx){
   app.post('/api/countries/claim', sec.routeLimit('country_claim', 40, 10 * 60000), requireAuth, (req, res) => out(res, withUser(req, claim(req.authedUser, req.body))));
   app.post('/api/countries/:parcelId/update', sec.routeLimit('country_update', 60, 10 * 60000), requireAuth, (req, res) => out(res, withUser(req, update(req.authedUser, req.params.parcelId, req.body))));
   app.post('/api/countries/:parcelId/visit', sec.routeLimit('country_visit', 60, 60000), (req, res) => { const u = optionalUser(req), who = u ? 'u' + u.id : 'ip' + sec.ipOf(req); out(res, req.body && req.body.finished === true ? finish(req.params.parcelId, who) : visit(req.params.parcelId, who)); });
-  return { list, flush };
+  return { list, flush, count: () => byParcel.size };
 };
 module.exports.TIERS = TIERS;

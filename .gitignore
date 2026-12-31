@@ -1,3 +1,6 @@
 node_modules/
 data/
 **/pocket/dist/
+**/worker/dist/
+**/.wrangler/
+.dev.vars

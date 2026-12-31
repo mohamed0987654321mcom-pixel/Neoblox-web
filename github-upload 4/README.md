@@ -762,6 +762,47 @@ page is a claude.ai artifact with the `db` capability, a copy also follows their
 What's missing on purpose: other players, voice chat, the camera and VR. The game files
 themselves aren't changed, so after editing the game just run `node build.js` again.
 
+## The Backup Edition (Cloudflare)
+
+A second Neoblox at **https://nblx.backup.mparadiseplatrforms.com**, on Cloudflare instead of Railway, for when the main
+one is away. It's the same page and the *same server* (`server.js`, packed by `worker/build.js`), so it can do all the main one can:
+
+| | |
+| --- | --- |
+| the page and its files | Cloudflare's static assets, close to the player |
+| `/api`, `/img`, `/ws`, `/healthz` | `LobbyHubDO`: one Durable Object with everybody in it — the lobby, parties, Thunder Battle's matches, Battlegrounds. Its files are in its own SQLite (`worker/disk.js`) |
+| D1 (`DB`) | a second copy of all that (`kv_state`, and `blobs` for pictures and models), written a minute after a change at most, and read back if the object ever starts with nothing |
+
+One object, not one for each match: on Cloudflare's free plan you get 13,000 GB-s a day, and one object that's awake all day
+uses 11,059 of them, so a second one could stop the game in the evening. The other free limit is 100,000 requests a day
+(20 live messages count as one): about 50 hours of play a day, everybody together. The $5 plan lifts both.
+
+The first time, on a computer with Node 20 or newer (in this folder):
+
+```bash
+npm install && npm run backup:setup
+alias wr=worker/node_modules/.bin/wrangler
+wr login                          # opens Cloudflare in your browser
+wr secret put ADMIN_PASSWORD      # 10 characters or more. "Create a new Worker?" → yes
+wr secret put ADMIN_USERS         # your username(s), the same as on Railway
+npm run backup:deploy             # makes the database, the DNS record and the certificate too
+npm run backup:sync -- --from-url https://neoblox.mparadiseplatrforms.com
+```
+
+(The secrets go first, so that nobody can sign up with your name while it's still empty. If it asks for a workers.dev
+name, any name will do. The certificate can take a few minutes.) After that, `npm run backup:deploy` puts a new version live
+and `npm run backup:sync -- …` brings the data up to date; `--source ./data` takes it from a data folder and `--file` from a saved backup.
+
+**Backup & Sync** (Admin panel, on both): *Download Full Backup* saves everything in one file on your device, *Import Backup
+Snapshot* puts such a file in. Accounts and countries in the file replace the same ones there; games and saved games keep
+whichever is newest; whatever is only there stays. The server keeps what it had before in `data/before-import.json`. The Backup Edition numbers
+new accounts and games from a billion up, so what people make on both sides can always be put together again: when the main server is back,
+download from the backup and import on the main one. Two *different* accounts with the same name: the older keeps it. The file has everybody's
+(scrambled) passwords in it, so keep it to yourself. People log in with the same name and password on both.
+
+The orange-and-blue **BACKUP EDITION** badge (`public/rbx/edition.js`) shows only there: on the start screen, in the top bar and in the pause menu.
+`NEOBLOX_EDITION=backup` is what makes a server the backup; without it nothing of this shows.
+
 ## Custom domain, either way
 
 Once the server is reachable at your domain over HTTPS, that domain *is* the game —
@@ -909,8 +950,11 @@ on a persistent volume (a Railway Volume) or it resets on every redeploy.
   in the call, and logging calls into the chat.
 - `countries.js` — countries on the continent. `store.js` — saving JSON files all-or-nothing. `vehicles.js` — Lobby Avenue's planes and cars, as the
   server checks them.
+- `edition.js`, `snapshot.js` — which Neoblox this is, and everything in one file, out and in. `headers.js` — the security headers.
+- `worker/`, `wrangler.jsonc`, `tools/migrate-to-cloudflare.js` — the Backup Edition on Cloudflare.
 - `test/` — `npm test`: the server (`api.test.js`), the continent (`avenue.test.js`: one land, dry
-  and gentle roads, level runways) and the Battlegrounds war (`war.test.js`).
+  and gentle roads, level runways), the Battlegrounds war (`war.test.js`) and the Backup Edition (`cloudflare.test.js`: in Cloudflare's
+  own runtime on your computer, after `npm run backup:setup`).
 
 ## Credits
 

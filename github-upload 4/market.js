@@ -19,8 +19,8 @@ module.exports = function installMarket(app, ctx){
   const LIMITS = { perKind: 50, nameLen: 40, descLen: 200, minPrice: 1, maxPrice: 10000, pendingPerGame: 5, buysPerMinute: 20, receiptsKept: 20000 };
 
   let db = (()=>{ try{ return JSON.parse(fs.readFileSync(FILE, 'utf8')); }catch(e){ return null; } })() || {};
-  db.nextId = db.nextId || 1;
   db.items = Array.isArray(db.items) ? db.items : [];
+  db.nextId = require('./edition').nextId(db.items.map(i => i.id).concat((db.nextId || 1) - 1));
   db.owned = db.owned && typeof db.owned === 'object' ? db.owned : {};      // userId -> [pass ids]
   db.receipts = Array.isArray(db.receipts) ? db.receipts : [];              // developer product purchases
   const byId = new Map(db.items.map(i => [i.id, i]));

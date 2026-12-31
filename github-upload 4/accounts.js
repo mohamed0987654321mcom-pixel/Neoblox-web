@@ -58,7 +58,7 @@ const byUsernameLower = new Map();
 function indexUser(u){ byId.set(u.id, u); byUsernameLower.set(u.username.toLowerCase(), u); }
 users.forEach(indexUser);
 
-let nextUserId = users.reduce((m,u)=>Math.max(m, parseInt(u.id,10)||0), 0) + 1;
+let nextUserId = require('./edition').nextId(users.map(u => u.id));
 
 function hashPassword(password){
   const salt = crypto.randomBytes(16).toString('hex');
@@ -155,6 +155,7 @@ function hasUnlimitedTokens(u){ return !!(u && u.username && UNLIMITED.has(Strin
 // to one of them makes you admin straight away (no /admin password needed). Left unset, the game
 // owner's UNLIMITED_TOKENS accounts are the admins. Only whoever runs the server can set either.
 const ADMIN_USERS = new Set(String(process.env.ADMIN_USERS || process.env.UNLIMITED_TOKENS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
+const isAdminName = (n) => ADMIN_USERS.has(String(n || '').trim().toLowerCase());
 function isAdminAccount(u){ return !!(u && u.username && ADMIN_USERS.has(String(u.username).toLowerCase())); }
 
 function buyItem(u, itemId){
@@ -470,7 +471,8 @@ module.exports = {
   noteLogin, noteChat, noteWorldVisit, noteMove, notePartyJoin, noteGVoiceJoin, noteAvatarUpload, avatarUrlOf, ownsItem, addToInventory,
   claimQuest, saveNow, markDirty,
   SHOP_ITEMS, buyItem, ownedCosmetics, noteWorldPublish,
-  payForGameItem, payForCountry, settleCountry, countryReceipts, hasUnlimitedTokens, isAdminAccount, CREATOR_SHARE,
+  payForGameItem, payForCountry, settleCountry, countryReceipts, hasUnlimitedTokens, isAdminAccount, isAdminName, CREATOR_SHARE,
+  countUsers: () => users.length, saveSessions,
   banOf, banPublic, banText, banUser, unbanUser, listBans, setPasswordRules,
   TB_PLUS_PRICE, TB_WIN_REWARD, hasThunderPlus, buyThunderPlus, startTbMatch, claimTbWin,
 };

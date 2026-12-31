@@ -6,7 +6,7 @@ const swap = (file, pairs)=>{ const p = path.join(OUT, file); let s = fs.readFil
 (async()=>{
   fs.rmSync(OUT, { recursive: true, force: true }); copy(PUB, OUT); fs.rmSync(path.join(OUT, 'vendor', 'xr-controllers'), { recursive: true, force: true });   // (no headset in a page like this)
   await esbuild.build({ entryPoints: [path.join(__dirname, 'server-entry.js')], outfile: path.join(OUT, 'server.js'), bundle: true, format: 'iife', platform: 'browser', target: 'safari15', charset: 'utf8', legalComments: 'inline', nodePaths: [path.join(__dirname, 'node_modules')], inject: [shim('globals')], define: { __dirname: '"/app"', __filename: '"/app/server.js"', global: 'self' }, logLevel: 'error',
-    alias: Object.fromEntries(['express', 'multer', 'ws', 'http', 'fs', 'crypto', 'os', 'vm', 'worker_threads'].map(n=> [n, shim(n)]).concat([['path', 'path-browserify']])),
+    alias: Object.fromEntries(['express', 'multer', 'ws', 'http', 'fs', 'crypto', 'os', 'vm', 'worker_threads', 'child_process'].map(n=> [n, shim(n)]).concat([['path', 'path-browserify']])),
     plugins: [{ name: 'tb-items', setup(b){ b.onResolve({ filter: /^pocket:tb-items$/ }, ()=> ({ path: 'tb-items', namespace: 'pocket' })); b.onLoad({ filter: /.*/, namespace: 'pocket' }, ()=> ({ contents: 'module.exports = function(window, Math){\n' + fs.readFileSync(path.join(PUB, 'rbx', 'tb-items.js'), 'utf8') + '\n};' })); } }] });
   for(const f of ['client.js', 'cloud.js']) fs.copyFileSync(path.join(__dirname, f), path.join(OUT, f));
   // (a .gltf is JSON: under that name every host knows what it is)

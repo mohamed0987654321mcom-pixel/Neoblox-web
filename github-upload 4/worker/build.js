@@ -1,0 +1,11 @@
+// node worker/build.js → worker/dist/index.js: the Backup Edition's Worker. (wrangler runs this by itself: see "build" in wrangler.jsonc)
+'use strict';
+const fs = require('fs'), path = require('path'), esbuild = require('esbuild'), ROOT = path.join(__dirname, '..'), OUT = path.join(__dirname, 'dist'), shim = (n)=> path.join(ROOT, 'pocket', 'shims', n + '.js');
+(async()=>{
+  const r = await esbuild.build({ entryPoints: [path.join(__dirname, 'entry.js')], bundle: true, write: false, format: 'cjs', platform: 'node', target: 'es2022', charset: 'utf8', legalComments: 'inline', define: { __dirname: '"/app"', __filename: '"/app/server.js"', global: 'globalThis' }, external: ['fs', 'crypto', 'path', 'buffer', 'child_process'], logLevel: 'error',
+    alias: Object.fromEntries(['express', 'multer', 'ws', 'http', 'os', 'vm', 'worker_threads'].map(n=> [n, shim(n)])),
+    plugins: [{ name: 'tb-items', setup(b){ b.onResolve({ filter: /^pocket:tb-items$/ }, ()=> ({ path: 'tb-items', namespace: 'pocket' })); b.onLoad({ filter: /.*/, namespace: 'pocket' }, ()=> ({ contents: 'module.exports = function(window, Math){\n' + fs.readFileSync(path.join(ROOT, 'public', 'rbx', 'tb-items.js'), 'utf8') + '\n};' })); } }] });
+  fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, 'server.mjs'), '// made by worker/build.js: don\'t edit\nexport default function(HERE, require, process, setTimeout, setInterval, clearTimeout, clearInterval, setImmediate){ const module = { exports: {} }; let exports = module.exports;\n' + r.outputFiles[0].text + '\nreturn module.exports; }\n');
+  await esbuild.build({ entryPoints: [path.join(__dirname, 'index.js')], outfile: path.join(OUT, 'index.js'), bundle: true, format: 'esm', platform: 'neutral', target: 'es2022', charset: 'utf8', external: ['node:*', 'cloudflare:*'], mainFields: ['main'], logLevel: 'error', banner: { js: '// made by worker/build.js: don\'t edit' }, plugins: [{ name: 'node', setup(b){ b.onResolve({ filter: /^(buffer|crypto|path)$/ }, (a)=> ({ path: 'node:' + a.path, external: true })); } }] });
+  console.log('worker: ' + (fs.statSync(path.join(OUT, 'index.js')).size / 1024).toFixed(0) + ' KB');
+})().catch(e=>{ console.error(e); process.exit(1); });
