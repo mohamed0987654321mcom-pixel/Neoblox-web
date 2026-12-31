@@ -5,9 +5,13 @@
 //    browsers use). One country on each, one for each game.
 //  - Three sizes. The 300 km round a capital are always its own; the bigger borders of a Nation or an Empire go
 //    round other people's countries, never over them (G.countryAt), so an upgrade is never in anyone's way.
-//  - And a fourth: a Continent. It isn't on the map until somebody buys it: a whole new land, about the size of Australia, comes up
-//    out of the sea at one of twelve places (G.SLOTS, G.raise), of the kind its owner picks, with six parcels on it for
-//    other people's countries. One for each player, ever. A country can become one: it moves there, for the difference.
+//  - And a fourth: a Continent. It isn't on the map until somebody buys it: a whole new land, as big as Asia, comes up out of the
+//    sea (G.SLOTS, G.raise), of the kind its owner picks, with twenty parcels on it for other people's countries. One for
+//    each player, ever. A country can become one: it moves there, for the difference.
+//  - On your own continent your countries are free, any size: on its parcels, or on new land that comes up for them (G.extend:
+//    parcelId 'W04-N'), so the continent grows with every one. A country you have somewhere else can move there, free too.
+//  - A continent lies on its own in the ocean, or is joined to the main land or to the one next to it (G.link). Its owner says which
+//    when it's bought, or once, later, for nothing. What's joined stays joined.
 //  - The server decides everything: who owns a game, what's free, what it costs. A browser only ever asks; it can say
 //    what it expects to pay ("expect"), and nothing is taken if that isn't the price any more.
 //  - Paying and claiming are two files (users.json, countries.json). The tokens leave the account together with a
@@ -27,8 +31,13 @@ module.exports = function installCountries(app, ctx){
   const { accounts, sec, requireAuth, optionalUser, worldById, allWorlds, broadcast, LAND, DATA_DIR } = ctx, FILE = path.join(DATA_DIR, 'countries.json');
   const PARCELS = (LAND && LAND.PARCELS) || [], SLOTS = (LAND && LAND.SLOTS) || [], KINDS = (LAND && LAND.LAND_KINDS) || [], grown = ctx.onLand || (() => {}), parcelOf = { get: (id) => PARCELS.find(p => p.id === id), has: (id) => PARCELS.some(p => p.id === id) }, SIZE = (LAND && LAND.TIERS) || { 1: { r: 300000 }, 2: { r: 800000 }, 3: { r: 1500000 } }, radiusKm = (t) => SIZE[t].r / 1000;
   const read = readJson(FILE, []), saved = Array.isArray(read) ? read : [];
-  // (the continents first: other people's countries stand on them)
-  const raise = (c) => { const q = LAND && LAND.raise ? LAND.raise(c.parcelId, c.kind) : null; if(q) grown(); return q; }; saved.forEach(c => { if(c && c.tier === CONT) raise(c); });
+  // (the first continents, on the last two days of 2026, lay closer together, twelve of them. Four of those places are far out now: whoever had one of
+  // them gets the free place that's nearest, with everyone on it)
+  { const up = new Set(saved.filter(c => c && c.tier === CONT).map(c => c.parcelId)); for(const c of saved) if(c && c.tier === CONT && !c.v){ c.v = 2; const to = ({ W03: ['W02', 'W04'], W05: ['W04', 'W06'], W09: ['W08', 'W10'], W11: ['W10', 'W12'] }[c.parcelId] || []).find(id => !up.has(id)); if(to){ const from = c.parcelId; up.delete(from); up.add(to); for(const o of saved) if(o && typeof o.parcelId === 'string' && (o.parcelId === from || o.parcelId.startsWith(from + '-'))) o.parcelId = to + o.parcelId.slice(from.length); } } }
+  // (the continents first: other people's countries stand on them. Then what they've grown by, in order, and what's joined to what)
+  const part = (c) => { const m = /^(W\d\d)-N(\d+)$/.exec(c && c.parcelId || ''); return m && { of: m[1], n: +m[2] }; }, L = LAND && LAND.raise ? LAND : { raise(){}, extend(){}, link(){}, nextPart(){ return null; }, linksFor(){ return []; }, openSlots(){ return []; } };
+  const raise = (c) => { const q = L.raise(c.parcelId, c.kind); if(q && c.link) L.link(c.parcelId, c.link); grown(); return q; };
+  for(const c of saved) if(c && c.tier === CONT) L.raise(c.parcelId, c.kind); for(const c of saved) if(c && c.tier === CONT){ const P = saved.filter(q => part(q) && part(q).of === c.parcelId), top = Math.max(0, ...P.map(q => part(q).n)); for(let n = 1; n <= top; n++) L.extend(c.parcelId, (P.find(q => part(q).n === n) || c).kind); } for(const c of saved) if(c && c.tier === CONT && c.link) L.link(c.parcelId, c.link); grown();
   const byParcel = new Map(saved.filter(c => c && parcelOf.has(c.parcelId)).map(c => [c.parcelId, c]));
   const all = () => [...byParcel.values()], save = () => writeJsonAtomic(FILE, all());
   const no = (status, error, more) => Object.assign({ status, error }, more);
@@ -44,7 +53,7 @@ module.exports = function installCountries(app, ctx){
   function view(c){
     const p = parcelOf.get(c.parcelId), g = gameOf(c.gameKind, c.gameId) || { kind: c.gameKind, id: c.gameId, key: null, title: 'A lost game', author: '', cover: null, sky: 'day', playable: false };
     return { parcelId: c.parcelId, x: p.x, z: p.z, biome: p.biome, defaultRunwayHeading: p.hdg, tier: c.tier, tierName: TIERS[c.tier].name, radiusKm: radiusKm(c.tier), countryName: c.countryName, capitalName: c.capitalName, motto: c.motto, flag: c.flag, accentColor: c.accentColor,
-      gameKind: c.gameKind, gameId: c.gameId, game: g, ownerUserId: c.ownerUserId, ownerName: c.ownerName, visits: c.visits || 0, finishes: c.finishes || 0, claimedAt: c.claimedAt, updatedAt: c.updatedAt, editFreeAt: c.editedAt ? c.editedAt + EDIT_FREE_MS : 0, kind: c.tier === CONT ? c.kind : undefined, on: p.cont && p.cont !== p.id ? p.cont : undefined };
+      gameKind: c.gameKind, gameId: c.gameId, game: g, ownerUserId: c.ownerUserId, ownerName: c.ownerName, visits: c.visits || 0, finishes: c.finishes || 0, claimedAt: c.claimedAt, updatedAt: c.updatedAt, editFreeAt: c.editedAt ? c.editedAt + EDIT_FREE_MS : 0, kind: c.kind, link: c.tier === CONT ? c.link || null : undefined, on: p.cont && p.cont !== p.id ? p.cont : undefined };
   }
   const list = () => all().map(view), contOf = (userId) => all().find(c => c.tier === CONT && c.ownerUserId === userId) || null;
   const parcelView = (p) => ({ parcelId: p.id, x: p.x, z: p.z, radiusKm: p.radiusKm, biome: p.biome, defaultRunwayHeading: p.hdg });
@@ -76,26 +85,36 @@ module.exports = function installCountries(app, ctx){
   }
   const priceMoved = (b, price) => b.expect !== undefined && +b.expect !== price ? no(409, `The price is ${price.toLocaleString('en-US')} tokens now. Nothing was charged.`, { price }) : null;
 
+  // the owner's own continent, if that's where `id` is
+  const home = (id, userId) => { const c = byParcel.get(String(id).slice(0, 3)); return c && c.tier === CONT && c.ownerUserId === userId ? c : null; };
+  const isUp = (id) => { const c = byParcel.get(id); return !!c && c.tier === CONT; };
   function claim(user, b){
-    b = b && typeof b === 'object' ? b : {}; const tier = +b.tier, big = tier === CONT, p = (big ? SLOTS.find(q => q.id === String(b.parcelId)) : parcelOf.get(String(b.parcelId))), kind = b.gameKind, gameId = String(b.gameId === undefined ? '' : b.gameId).slice(0, 40), admin = isAdmin(user);
-    if(!TIERS[tier]) return no(400, 'Pick one of the four sizes.'); if(!p) return no(404, big ? 'Pick a place in the sea for your continent.' : 'There\'s no such piece of land.'); if(big && !KINDS.includes(b.kind)) return no(400, 'Pick a kind of land: desert, mountains, forest or coast.'); if(kind !== 'world' && kind !== 'builtin') return no(400, 'Pick a game.');
+    b = b && typeof b === 'object' ? b : {}; const tier = +b.tier, big = tier === CONT, want = String(b.parcelId), grow = /^W\d\d-N$/.test(want), kind = b.gameKind, gameId = String(b.gameId === undefined ? '' : b.gameId).slice(0, 40), admin = isAdmin(user);
+    let p = big ? SLOTS.find(q => q.id === want) : grow ? { id: want } : parcelOf.get(want);
+    if(!TIERS[tier]) return no(400, 'Pick one of the four sizes.'); if(!p) return no(404, big ? 'Pick a place in the sea for your continent.' : 'There\'s no such piece of land.'); if((big || grow) && !KINDS.includes(b.kind)) return no(400, 'Pick a kind of land: desert, mountains, forest or coast.'); if(kind !== 'world' && kind !== 'builtin') return no(400, 'Pick a game.');
     const g = gameOf(kind, gameId); if(!g) return no(404, 'That game doesn\'t exist.'); const w = kind === 'world' ? worldById(gameId) : null;
     if(!admin && (!w || !ownsWorld(user, w))) return no(403, w ? 'Only the creator of a game can give it a country.' : 'Only admins can give Neoblox\'s own games a country.');
     if(byParcel.has(p.id)) return no(409, big ? 'Somebody\'s continent is already there. Pick another place.' : 'Somebody already has a country there. Pick another spot.');
-    // (a game that has a country can only move to a continent: b.from says which country, so it's never a surprise)
-    const was = all().find(c => c.gameKind === kind && c.gameId === gameId) || null; if(was && !(big && was.tier < CONT && b.from === was.parcelId)) return no(409, 'This game already has a country.'); if(!was && b.from) return no(409, 'That country has changed. Take another look.'); if(was && was.ownerUserId !== user.id && !admin) return no(403, 'Only this country\'s owner can change it.');
-    const l = look(b, was || undefined); if(l.error) return l; const price = admin && b.waive === true ? 0 : TIERS[tier].price - (was ? TIERS[was.tier].price : 0), m = priceMoved(b, price); if(m) return m;
+    // (a game that has a country can only move: to a continent of its own, or to its owner's. b.from says which country, so it's never a surprise)
+    const was = all().find(c => c.gameKind === kind && c.gameId === gameId) || null, owner = was ? accounts.getUser(was.ownerUserId) || user : w && w.ownerUserId && admin ? accounts.getUser(w.ownerUserId) || user : user, mine = big ? null : home(p.id, owner.id);
+    if(was && !(b.from === was.parcelId && was.tier < CONT && (big || (mine && !home(was.parcelId, owner.id))))) return no(409, 'This game already has a country.'); if(!was && b.from) return no(409, 'That country has changed. Take another look.'); if(was && was.ownerUserId !== user.id && !admin) return no(403, 'Only this country\'s owner can change it.');
+    if(grow && !mine) return no(403, 'Only a continent\'s owner can make it bigger.'); if(was && tier < was.tier) return no(400, 'A country can only grow.');
+    if(big && !L.openSlots(isUp).some(q => q.id === p.id)) return no(409, 'That\'s too far out for now: the places next to Neoblox go first.'); const link = big && b.link ? String(b.link) : null; if(link && !L.linksFor(p.id, isUp).includes(link)) return no(400, 'It can\'t be joined to that from there.');
+    const l = look(b, was || undefined); if(l.error) return l; const price = mine || (admin && b.waive === true) ? 0 : TIERS[tier].price - (was ? TIERS[was.tier].price : 0), m = priceMoved(b, price); if(m) return m;
     // (an admin giving somebody's game a country gives it to its creator)
-    const owner = was ? accounts.getUser(was.ownerUserId) || user : w && w.ownerUserId && admin ? accounts.getUser(w.ownerUserId) || user : user, now = Date.now();
     if(big && contOf(owner.id)) return no(409, owner.id === user.id ? 'You have your continent already. It\'s one for each player, so everybody gets a chance.' : owner.username + ' has a continent already. It\'s one for each player.');
-    const c = Object.assign({ parcelId: p.id, gameKind: kind, gameId, tier, radiusKm: radiusKm(tier) }, l.look, { ownerUserId: owner.id, ownerName: owner.username, claimedAt: now, updatedAt: now, editedAt: 0, visits: 0 }, big ? { kind: b.kind } : null, was ? { claimedAt: was.claimedAt, editedAt: was.editedAt || 0, visits: was.visits || 0, finishes: was.finishes || 0 } : null);
-    const r = pay(user, price, p.id, (id) => { c.receipt = id; if(was) byParcel.delete(was.parcelId); byParcel.set(p.id, c); }, () => { byParcel.delete(p.id); if(was) byParcel.set(was.parcelId, was); }); if(r.error) return r; if(big) raise(c); tell(big ? 'continent' : 'claimed', p.id, was ? was.parcelId : undefined); return { country: view(c), charged: r.charged };
+    if(grow){ const next = L.nextPart(mine.parcelId); if(!next) return no(409, `${mine.countryName} is as big as a continent can get. There may still be free spots on it.`); p = { id: next.id }; }
+    const now = Date.now(), c = Object.assign({ parcelId: p.id, gameKind: kind, gameId, tier, radiusKm: radiusKm(tier) }, l.look, { ownerUserId: owner.id, ownerName: owner.username, claimedAt: now, updatedAt: now, editedAt: 0, visits: 0 }, big ? { kind: b.kind, link, v: 2 } : grow ? { kind: b.kind } : null, was ? { claimedAt: was.claimedAt, editedAt: was.editedAt || 0, visits: was.visits || 0, finishes: was.finishes || 0 } : null);
+    const r = pay(user, price, p.id, (id) => { c.receipt = id; if(was) byParcel.delete(was.parcelId); byParcel.set(p.id, c); }, () => { byParcel.delete(p.id); if(was) byParcel.set(was.parcelId, was); }); if(r.error) return r;
+    if(big) raise(c); else if(grow){ L.extend(mine.parcelId, c.kind); grown(); } tell(big ? 'continent' : grow ? 'grown' : 'claimed', p.id, was ? was.parcelId : undefined); return { country: view(c), charged: r.charged };
   }
 
   function update(user, parcelId, b){
     b = b && typeof b === 'object' ? b : {}; const c = byParcel.get(String(parcelId)); if(!c) return no(404, 'There\'s no country there.'); const mine = c.ownerUserId === user.id, admin = isAdmin(user); if(!mine && !admin) return no(403, 'Only this country\'s owner can change it.');
+    // join it to the main land, or to the continent next to it: once, for nothing
+    if(b.link !== undefined){ if(c.tier !== CONT) return no(400, 'Only a continent can be joined to another.'); if(c.link) return no(409, 'It\'s joined already.'); const to = String(b.link); if(!L.linksFor(c.parcelId, isUp).includes(to)) return no(400, 'It can\'t be joined to that from there.'); c.link = to; try{ save(); }catch(e){ c.link = null; return no(503, 'That couldn\'t be saved. Try again in a moment.'); } L.link(c.parcelId, to); grown(); tell('linked', c.parcelId); return { country: view(c), charged: 0 }; }
     const l = look(b, c); if(l.error) return l; const edits = !same(c, l.look), tier = b.tier === undefined ? c.tier : +b.tier; if(!TIERS[tier]) return no(400, 'Pick one of the four sizes.'); if(tier === CONT && c.tier < CONT) return no(400, 'A country moves to its continent: pick a place in the sea for it first.'); if(tier < c.tier) return no(400, 'A country can only grow.'); if(!edits && tier === c.tier) return no(400, 'Nothing\'s different.');
-    const now = Date.now(), free = admin || !c.editedAt || now - c.editedAt >= EDIT_FREE_MS, upgrade = TIERS[tier].price - TIERS[c.tier].price, price = admin && b.waive === true ? 0 : upgrade + (edits && !free ? EDIT_PRICE : 0), m = priceMoved(b, price); if(m) return m;
+    const now = Date.now(), free = admin || !c.editedAt || now - c.editedAt >= EDIT_FREE_MS, upgrade = c.tier < CONT && home(c.parcelId, c.ownerUserId) ? 0 : TIERS[tier].price - TIERS[c.tier].price, price = admin && b.waive === true ? 0 : upgrade + (edits && !free ? EDIT_PRICE : 0), m = priceMoved(b, price); if(m) return m;
     const was = Object.assign({}, c), r = pay(user, price, c.parcelId, (id) => { Object.assign(c, l.look, { tier, radiusKm: radiusKm(tier), updatedAt: now, receipt: id }); if(edits && mine) c.editedAt = now; }, () => { Object.keys(c).forEach(k => delete c[k]); Object.assign(c, was); }); if(r.error) return r;
     tell(tier > was.tier ? 'upgraded' : 'changed', c.parcelId); return { country: view(c), charged: r.charged };
   }
@@ -111,7 +130,7 @@ module.exports = function installCountries(app, ctx){
   const out = (res, r) => r.error ? res.status(r.status || 400).json({ error: r.error, price: r.price, need: r.need, short: r.short }) : res.json(r);
   const withUser = (req, r) => r.error ? r : Object.assign(r, { user: accounts.publicUser(req.authedUser) });
   app.get('/api/countries', sec.routeLimit('countries', 240, 60000), (req, res) => {
-    res.json({ countries: list(), parcels: PARCELS.filter(p => !byParcel.has(p.id)).map(parcelView), tiers: Object.fromEntries(Object.keys(TIERS).map(t => [t, { name: TIERS[t].name, price: TIERS[t].price, radiusKm: radiusKm(t) }])), slots: SLOTS.filter(q => !byParcel.has(q.id)).map(q => ({ parcelId: q.id, name: q.name, x: q.x, z: q.z })), kinds: KINDS, editPrice: EDIT_PRICE, editFreeMs: EDIT_FREE_MS, patterns: PATTERNS, now: Date.now() });
+    res.json({ countries: list(), parcels: PARCELS.filter(p => !byParcel.has(p.id)).map(parcelView), tiers: Object.fromEntries(Object.keys(TIERS).map(t => [t, { name: TIERS[t].name, price: TIERS[t].price, radiusKm: radiusKm(t) }])), slots: L.openSlots(isUp).map(q => ({ parcelId: q.id, name: q.name, x: q.x, z: q.z })), kinds: KINDS, editPrice: EDIT_PRICE, editFreeMs: EDIT_FREE_MS, patterns: PATTERNS, now: Date.now() });
   });
   // the games you could give a country (an admin: all of them)
   app.get('/api/countries/games', requireAuth, (req, res) => {

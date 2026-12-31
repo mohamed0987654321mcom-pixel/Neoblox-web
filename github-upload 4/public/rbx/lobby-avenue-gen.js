@@ -1,13 +1,13 @@
 // rbx/lobby-avenue-gen.js — the Neoblox continent (NeoAvenueGen): 9,000 × 9,000 km of one unbroken land
 // (and a new piece bigger than the UAE for every game people publish: G.grow; and whole continents across the sea,
-// for the few who buy one: G.raise),
+// as big as Asia, for the few who buy one: G.raise, G.extend, G.link),
 // every metre of it worked out from its coordinates. Nothing is stored: ask for any spot and the same
 // coast, mountain, highway, airfield and tree come back — on the page, in the background worker
 // (lobby-avenue-worker.js) and in the tests. So this file knows nothing about three.js or the page.
 //
 //  - Coordinates are metres, x east, z south, in 64-bit numbers. (0, 0) is the plaza on Lobby Avenue, at
 //    the head of a gulf that reaches up from the south coast. The sea is at height 0.
-//  - One land, no islands (a continent somebody bought is one land too, on its own): the coast is the edge of one simple shape, bent and roughened by noise that is
+//  - One land, no islands (a continent somebody bought is one land too, on its own or joined to this one): the coast is the edge of one simple shape, bent and roughened by noise that is
 //    never steep enough to tear a piece off (test/avenue.test.js floods the map to check).
 //  - Every height is "lowland" (gentle, 8 km and wider) + "relief" (hills, canyons, peaks). Relief fades to
 //    nothing next to highways and airfields, so roads run through valleys and runways are flat.
@@ -54,19 +54,29 @@
   function inLand(q, x, z){ const dx = x - q.x, dz = z - q.z, d = dx * dx + dz * dz; if(d > q.far * q.far) return -1e9; const a = (dx * q.ux + dz * q.uz) / q.e, b = (dz * q.ux - dx * q.uz) * q.e; return q.r - sqrt(a * a + b * b) + 58000 * N(x, z, 360000, 181) + 18000 * N(x, z, 125000, 182) + 4500 * N(x, z, 47000, 183); }
   function joined(x, z, s){ const L = landsAt(x, z); for(let n = 0; n < L.length; n++){ const v = inLand(L[n], x, z); if(v < -1e8) continue; const h = max(0, 1 - abs(s - v) / 90000); s = max(s, v) + h * h * 22500; } return s; }
   const WL = [2600000, 900000, 300000, 100000, 31000, 9400, 2700, 700];
-  // ---- continents: across the sea, twelve places where one can rise (G.raise, further down). Each lies in a circle of its
-  // own that nothing else ever reaches, so a spot is either in one of those circles or it isn't: here is which one.
-  const CONTS = G.CONTS = [], CFAR = G.CFAR = 2050000; let cL = null;
-  const contAt = G.contAt = (x, z)=>{ if(!CONTS.length || (abs(x) < 5500000 && abs(z) < 5500000)) return null; if(cL){ const dx = x - cL.x, dz = z - cL.z; if(dx * dx + dz * dz < CFAR * CFAR) return cL; } for(const q of CONTS){ const dx = x - q.x, dz = z - q.z; if(dx * dx + dz * dz < CFAR * CFAR) return cL = q; } return null; };
-  // its outline: how far the coast is from the middle in direction a, then bent, and roughened like every other coast
-  const contR = (q, a)=> q.r * (1 + 0.17 * sin(2 * a + q.p[0]) + 0.12 * sin(3 * a + q.p[1]) + 0.07 * sin(5 * a + q.p[2]));
+  // ---- continents: across the sea, places where one can rise (G.raise, further down). Each lies in a circle of its own that
+  // the main land never reaches, so a spot is either in one of those circles or it isn't: here is which one.
+  const CONTS = G.CONTS = [], CFAR = G.CFAR = 5900000; let cL = null; const hypot_ = (a, b)=> sqrt(a * a + b * b);
+  const contAt = G.contAt = (x, z)=>{ if(!CONTS.length || (abs(x) < 6000000 && abs(z) < 6000000)) return null; if(cL){ const dx = x - cL.x, dz = z - cL.z; if(dx * dx + dz * dz < CFAR * CFAR) return cL; } for(const q of CONTS){ const dx = x - q.x, dz = z - q.z; if(dx * dx + dz * dz < CFAR * CFAR) return cL = q; } return null; };
+  // its outline: how far the coast is from the middle in direction a, then bent; the pieces its owner's countries brought
+  // (G.extend) hang on to it; and it's roughened like every other coast
+  const contR = (q, a)=> q.r * (1 + 0.13 * sin(2 * a + q.p[0]) + 0.09 * sin(3 * a + q.p[1]) + 0.05 * sin(5 * a + q.p[2]));
+  const inPart = (q, x, z)=>{ const dx = x - q.x, dz = z - q.z, d = dx * dx + dz * dz; if(d > q.far * q.far) return -1e9; const a = (dx * q.ux + dz * q.uz) / q.e, b = (dz * q.ux - dx * q.uz) * q.e; return q.r - sqrt(a * a + b * b) + 90000 * N(x, z, 560000, 201) + 30000 * N(x, z, 190000, 202) + 8000 * N(x, z, 70000, 203); };
+  const join = (s, v)=>{ const h = max(0, 1 - abs(s - v) / 90000); return max(s, v) + h * h * 22500; };
+  const rough = (x, z, s, step)=>{ for(let i = 3; i < 8; i++){ const w = WL[i]; if(step && w < step * 2) break; if(abs(s) > w * 6 && i > 3) break; s += 0.047 * w * N(x, z, w, 41 + i); } return s; };
   function contCoast(q, x, z, step){
-    const X = x - q.x + 150000 * N(x, z, 1100000, 191), Z = z - q.z + 150000 * N(x, z, 1100000, 192), d = sqrt(X * X + Z * Z); let s = contR(q, Math.atan2(Z, X)) - d; s = min(s + 60000 * N(x, z, 520000, 193) + 21000 * N(x, z, 210000, 194), CFAR - 70000 - hypot_(x - q.x, z - q.z));
-    for(let i = 3; i < 8; i++){ const w = WL[i]; if(step && w < step * 2) break; if(abs(s) > w * 6 && i > 3) break; s += 0.047 * w * N(x, z, w, 41 + i); } return s;
+    const X = x - q.x + 300000 * N(x, z, 2200000, 191), Z = z - q.z + 300000 * N(x, z, 2200000, 192); let s = contR(q, Math.atan2(Z, X)) - sqrt(X * X + Z * Z) + 170000 * N(x, z, 1000000, 193) + 48000 * N(x, z, 360000, 194);
+    for(const p of q.parts){ const v = inPart(p, x, z); if(v > -1e8) s = join(s, v); } return rough(x, z, min(s, CFAR - 200000 - hypot_(x - q.x, z - q.z)), step);
   }
-  const hypot_ = (a, b)=> sqrt(a * a + b * b);
+  // ---- links: a broad bridge of land from a continent to the main land, or to the continent next to it (G.link): how far in
+  // from its edge a spot is. It starts and ends well inland, wide at both ends
+  const LINKS = G.LINKS = [];
+  function inLink(q, x, z){ const dx = x - q.ax, dz = z - q.az, t = dx * q.ux + dz * q.uz, b = dz * q.ux - dx * q.uz; if(t < -200000 || t > q.len + 200000 || abs(b) > 2300000) return -1e9; const k = 2 * t / q.len - 1; return min(1050000 + 620000 * k * k - abs(b + 210000 * N(x, z, 1900000, 211)) + 110000 * N(x, z, 800000, 212) + 40000 * N(x, z, 260000, 213), t, q.len - t); }
+  // the coast of the land a spot belongs to, without any links: what the height of capitals and airfields is worked out from,
+  // so it's the same whatever is joined to what, and when
+  const own = (x, z, step)=>{ const q = contAt(x, z); return q ? contCoast(q, x, z, step) : main(x, z, step); };
   // how far inland a spot is, in metres (about; below 0 it's the sea)
-  G.coast = function(x, z, step){ const q = contAt(x, z); return q ? contCoast(q, x, z, step) : main(x, z, step); };
+  G.coast = function(x, z, step){ let s = own(x, z, step); for(const q of LINKS){ const v = inLink(q, x, z); if(v > -300000) s = join(s, rough(x, z, v, step)); } return s; };
   const main = function(x, z, step){                              // (the land Lobby Avenue is on)
     const cx = max(0, abs(x - MID) - HW + 4000), cz = max(0, abs(z) - 3000), dc = sqrt(cx * cx + cz * cz); let X = x, Z = z;
     if(dc > 0){ for(let i = 0; i < 3; i++){ const w = i ? i === 1 ? 800000 : 260000 : 2400000, k = 0.10 * w * sm(0, w * 0.8, dc); if(k > 1){ X += k * N(x, z, w, 21 + i); Z += k * N(x, z, w, 31 + i); } } }
@@ -153,16 +163,24 @@
   ];
   // on a continent: mostly what its owner picked, with stretches of the two kinds that go with it, and a sunny coast all round
   const WITH = [[3, 2], [2, 3], [1, 3], [2, 0]];
-  function contClimate(q, x, z, s, out){ const v = 0.72 * N(x, z, 640000, 195) + 0.36 * N(x, z, 210000, 196) + 0.10 * N(x, z, 47000, 197), a = sm(0.26, 0.46, v), b = sm(0.26, 0.46, -v), c = sm(135000, 15000, s + 42000 * N(x, z, 90000, 198)) * (q.kind === 3 ? 0 : 1); out[0] = out[1] = out[2] = out[3] = 0; out[q.kind] = 1 - a - b; out[WITH[q.kind][0]] += a; out[WITH[q.kind][1]] += b; if(c > 0){ for(let i = 0; i < 4; i++) out[i] *= 1 - c; out[3] += c; } return out; }
+  function contClimate(q, x, z, s, out){ const v = 0.72 * N(x, z, 1150000, 195) + 0.36 * N(x, z, 330000, 196) + 0.10 * N(x, z, 61000, 197), a = sm(0.26, 0.46, v), b = sm(0.26, 0.46, -v), c = sm(135000, 15000, s + 42000 * N(x, z, 90000, 198)) * (q.kind === 3 ? 0 : 1); out[0] = out[1] = out[2] = out[3] = 0; out[q.kind] = 1 - a - b; out[WITH[q.kind][0]] += a; out[WITH[q.kind][1]] += b; if(c > 0){ for(let i = 0; i < 4; i++) out[i] *= 1 - c; out[3] += c; }
+    for(const p of q.parts){ const v = min(inPart(p, x, z), s), k = v < 0 ? 0 : sm(8000, 190000, v + 34000 * N(x, z, 88000, 204) + 11000 * N(x, z, 23000, 205)); if(k > 0) for(let i = 0; i < 4; i++) out[i] = lerp(out[i], i === p.kind ? 1 : 0, k); }
+    // (towards the rim of its circle it turns into what the main land would be there, so a link looks the same from both sides)
+    const rim = sm(CFAR - 1000000, CFAR - 60000, hypot_(x - q.x, z - q.z)); if(rim > 0){ const [e, f, g, h] = out; mainClimate(x, z, s, out); out[0] = lerp(e, out[0], rim); out[1] = lerp(f, out[1], rim); out[2] = lerp(g, out[2], rim); out[3] = lerp(h, out[3], rim); } return out; }
   // out: [desert, alpine, emerald, golden] adding up to 1 (s: how far inland)
   G.climate = function(x, z, s, out){
-    const cn = contAt(x, z); if(cn) return contClimate(cn, x, z, s, out);
+    const cn = contAt(x, z); return cn ? contClimate(cn, x, z, s, out) : mainClimate(x, z, s, out); };
+  function mainClimate(x, z, s, out){
+    // (far beyond the main land, out where two continents may be joined: a mild coast)
+    const m = max(abs(x), abs(z)); if(m > 7000000){ const k = sm(7000000, 8200000, m); if(k < 1) landClimate(x, z, s, out); else out[0] = out[1] = out[2] = out[3] = 0; for(let i = 0; i < 4; i++) out[i] = lerp(out[i], i === 3 ? 1 : 0, k); return out; } return landClimate(x, z, s, out);
+  }
+  function landClimate(x, z, s, out){
     const n1 = N(x, z, 820000, 81), n2 = N(x, z, 240000, 82), n3 = N(x, z, 52000, 83) * 0.35 + N(x, z, 11000, 84) * 0.12, w = n1 * 0.6 + n2 * 0.28 + n3 * 0.25;
     const belt = 1 - abs(z + 2420000 + 420000 * N(x, 0, 2300000, 85)) / 1050000 + w * 0.42, alp = sm(0.16, 0.52, belt) * sm(-2300000, -900000, x + n1 * 300000) * (1 - sm(3000000, 3900000, x)) * sm(60000, 330000, s);
     const des = sm(-0.10, 0.20, (x - 620000) / 3200000 + w * 0.30 - sm(-900000, -2200000, z) * 0.5) * (1 - alp) * sm(50000, 300000, s), emr = sm(-0.12, 0.16, -(x + 260000) / 2600000 + w * 0.30 - sm(400000, 2400000, z) * 0.45) * (1 - alp) * (1 - des) * sm(60000, 320000, s);
     out[0] = des; out[1] = alp; out[2] = emr; out[3] = max(0, 1 - des - alp - emr);
     if(LANDS.length){ const L = landsAt(x, z); for(let n = 0; n < L.length; n++){ const v = min(inLand(L[n], x, z), s), k = v < 0 ? 0 : sm(4000, 105000, v + 26000 * N(x, z, 61000, 184) + 9000 * N(x, z, 17000, 185)); if(k > 0) for(let c = 0; c < 4; c++) out[c] = lerp(out[c], c === L[n].kind ? 1 : 0, k); } } return out;
-  };
+  }
   const cq = new Float64Array(4);
   G.metro = (x, z)=> sm(16000, 7000, max(0, abs(x - 12000) - 14000) + max(0, abs(z) - 1500));
   G.biome = function(x, z){ const s = G.coast(x, z); if(s < 0) return G.BIOMES[5]; if(G.metro(x, z) > 0.4) return G.BIOMES[0]; G.climate(x, z, s, cq); let b = 0; for(let i = 1; i < 4; i++) if(cq[i] > cq[b]) b = i; return G.BIOMES[b + 1]; };
@@ -172,7 +190,7 @@
     if(s < 0) return s > -60 ? s * 0.05 : max(-420, -3 - 0.022 * (-s - 60));
     let h = s < 34 ? s * TOP / 34 : TOP + 0.0042 * min(s - 34, 10000); if(s > 1500){ h += 34 * N(x, z, 9300, 91) * sm(1500, 15000, s); if(s > 5000){ h += 58 * N(x, z, 33000, 92) * sm(5000, 60000, s) + 430 * (1 - Math.exp(-s / 520000)); if(s > 40000) h += 210 * N(x, z, 900000, 93) * sm(40000, 700000, s) + 90 * N(x, z, 190000, 94) * sm(40000, 260000, s); h = max(h, TOP + 12); } } return h;
   };
-  const C = G.CITY, cityD = (x, z, s)=>{ const dx = max(C.x0 - x, 0, x - C.x1), dz = max(C.z0 - z, 0); return s < 0 ? 1e9 : sqrt(dx * dx + dz * dz); };
+  const C = G.CITY, cityD = (x, z, s)=>{ if(z > 100000) return 1e9; /* (across the gulf: another continent's land) */ const dx = max(C.x0 - x, 0, x - C.x1), dz = max(C.z0 - z, 0); return s < 0 ? 1e9 : sqrt(dx * dx + dz * dz); };
   function low(x, z, s){ let h = LL(x, z, s); if(z > -2600 && z < 900 && x > -8000 && x < 48000){ const d = cityD(x, z, s); if(d < 1600 && s > 34) h = lerp(TOP, h, sm(0, 1600, d)); } return h; }
   G.lowland = (x, z)=> low(x, z, G.coast(x, z));
   G.AIRFIELDS.forEach(f=>{ f.y = f.big ? TOP : Math.round(G.lowland(f.x, f.z) * 10) / 10; });
@@ -181,12 +199,12 @@
   // 880 km from the next, clear of Lobby Avenue, of the highways, of every airfield and of any land games may bring later.
   // The middle of a parcel is kept flat for a capital, with its runway beside it, whether or not anyone's there yet.
   const PT = [[90, -425, 11, 3], [-243, 372, 48, 3], [563, 689, 21, 3], [-763, -560, 58, 2], [793, -925, 31, 0], [-1361, 192, 4, 2], [-349, -1326, 41, 3], [-982, 967, 14, 2], [1703, 107, 51, 0], [-1619, -637, 24, 2], [1357, 1169, 61, 0], [1644, -753, 34, 0], [678, 1749, 7, 3], [285, -1914, 44, 1], [-702, 1877, 17, 3], [-1339, -1637, 54, 2], [-634, -2137, 27, 1], [-2194, 425, 0, 2], [2157, 841, 37, 0], [-1953, 1373, 10, 2], [1105, -2181, 47, 1], [1897, -1580, 20, 0], [2493, -233, 57, 0], [-1531, 2126, 30, 2], [-2697, -273, 3, 2], [-637, 2759, 40, 3], [513, 2812, 13, 3], [-2190, -1864, 50, 2], [1927, 2182, 23, 0], [2688, -1187, 60, 0], [-2759, 1074, 33, 2], [-58, -2966, 6, 1], [2973, 545, 43, 0], [807, -2991, 16, 1], [-933, -3028, 53, 1], [1857, -2614, 26, 1], [2725, 1808, 63, 0], [-2340, 2442, 36, 2], [-1823, -2848, 9, 2], [1621, 2996, 46, 0], [-3030, -1634, 19, 2], [3517, -307, 56, 0], [2947, -2012, 29, 1], [3418, 1282, 2, 0], [-1206, 3424, 39, 3], [-3528, -905, 12, 2], [966, 3553, 49, 0], [3557, -1166, 22, 3], [-3627, 1048, 59, 2], [-2876, -2484, 32, 2], [-504, -3777, 5, 2], [-2056, 3261, 42, 2], [2694, -2834, 15, 1], [1186, -3766, 52, 3], [-487, 3911, 25, 3], [-3200, 2430, 62, 2], [-4012, 269, 35, 2], [342, -4009, 8, 3], [4060, 702, 45, 0], [2415, 3325, 18, 0], [-2444, -3449, 55, 2], [-3886, -1711, 28, 2], [3811, -1993, 1, 0], [1761, 3941, 38, 0], [3835, 2035, 11, 0], [3421, 2806, 48, 0], [2213, -3824, 21, 3], [-4140, 1759, 58, 3], [3562, -2928, 31, 0], [-3289, -3242, 4, 2], [-2008, 4170, 41, 3], [-2785, 3725, 14, 2], [3049, -3619, 51, 0], [-4052, -2754, 24, 3], [-3734, 3382, 61, 3]];
-  G.CORE = 300000; G.TIERS = { 1: { r: 300000, len: 2400, cap: 262 }, 2: { r: 800000, len: 4000, cap: 410 }, 3: { r: 1500000, len: 4000, cap: 560, dual: true }, 4: { r: 2200000, len: 4000, cap: 560, dual: true } };   // (metres: how far its border is, how long its runway, how far its capital's paving goes)
+  G.CORE = 300000; G.TIERS = { 1: { r: 300000, len: 2400, cap: 262 }, 2: { r: 800000, len: 4000, cap: 410 }, 3: { r: 1500000, len: 4000, cap: 560, dual: true }, 4: { r: 6500000, len: 4000, cap: 560, dual: true } };   // (metres: how far its border is, how long its runway, how far its capital's paving goes)
   const CAPB = G.CAPB = 1260, sites = new Map(), SCELL = 131072;      // CAPB: how far the capital's middle is from the runway's
   const KEYS = G.LAND_KINDS = ['desert', 'alpine', 'emerald', 'golden'];
   function parcel(id, n, i, k, h, b, more){
     const p = Object.assign({ id, n, x: i * 1024, z: k * 1024, radiusKm: 300, biome: KEYS[b], hdg: Math.round(h / 64 * 2 * PI * 1000) / 1000, f: null }, more), ux = cos(p.hdg), uz = sin(p.hdg);
-    p.site = { x: p.x + uz * CAPB, z: p.z - ux * CAPB, ux, uz, vx: -uz, vz: ux, y: Math.round(G.lowland(p.x, p.z) * 10) / 10 }; for(let a = floor((p.x - 31000) / SCELL); a <= floor((p.x + 31000) / SCELL); a++) for(let c = floor((p.z - 31000) / SCELL); c <= floor((p.z + 31000) / SCELL); c++) sites.set(a * 1000003 + c, p.site); return p;
+    p.site = { x: p.x + uz * CAPB, z: p.z - ux * CAPB, ux, uz, vx: -uz, vz: ux, y: Math.round(low(p.x, p.z, own(p.x, p.z)) * 10) / 10 }; for(let a = floor((p.x - 31000) / SCELL); a <= floor((p.x + 31000) / SCELL); a++) for(let c = floor((p.z - 31000) / SCELL); c <= floor((p.z + 31000) / SCELL); c++) sites.set(a * 1000003 + c, p.site); return p;
   }
   G.PARCELS = PT.map(([i, k, h, b], n)=> parcel('P' + String(n + 1).padStart(2, '0'), n, i, k, h, b));
   G.parcel = (id)=> G.PARCELS.find(p=> p.id === id) || null;
@@ -202,7 +220,7 @@
   // country that's nearest for its size. So borders never cross, whoever grows. Nobody's border goes over the sea to another
   // continent; and on a continent, what's nobody else's is its owner's. (Lobby Avenue and 60 km round it are nobody's)
   G.countryAt = function(C, x, z){
-    const ax = x < C0X ? C0X - x : x > C1X ? x - C1X : 0; if(ax * ax + z * z < 3.6e9) return null; const on = contAt(x, z), of = on ? on.id : undefined; let b = null, bk = 1; for(const c of C){ const p = c.p || (c.p = G.parcel(c.id || c.parcelId)); if(!p || p.cont !== of) continue; const dx = x - p.x, dz = z - p.z, d = sqrt(dx * dx + dz * dz); if(d < G.CORE) return c; const k = d / G.TIERS[c.tier].r; if(k < bk){ bk = k; b = c; } } return b;
+    const ax = x < C0X ? C0X - x : x > C1X ? x - C1X : 0; if(ax * ax + z * z < 3.6e9) return null; const on = contAt(x, z), of = on ? on.id : undefined; let b = null, bk = 1, lord = null; for(const c of C){ const p = c.p || (c.p = G.parcel(c.id || c.parcelId)); if(!p || p.cont !== of) continue; const dx = x - p.x, dz = z - p.z, d = sqrt(dx * dx + dz * dz); if(d < G.CORE) return c; if(c.tier > 3){ lord = c; continue; } const k = d / G.TIERS[c.tier].r; if(k < bk){ bk = k; b = c; } } return b || lord;
   }; const C0X = -5400, C1X = 45000;
   // metres outside the flat plate of the nearest airfield (Infinity: none near)
   const fq = { f: null, d: Infinity, a: 0, b: 0 };           // (a, b: how far past the runway's ends, and off its line)
@@ -288,7 +306,7 @@
       const a = 0.9 + turn++ * 2.399963229728653, ux = cos(a), uz = sin(a), k = 1 / Math.pow(Math.pow(abs(ux), 5) + Math.pow(abs(uz), 5), 0.2); let d = ledge * k + 200000; const end = 3650000 * k;
       while(d > end && main(ux * d, uz * d, 9000) <= 0) d -= 16000; if(d <= end) continue; for(let q = 16000, i = 0; i < 6; i++){ q /= 2; d += main(ux * d, uz * d, 9000) > 0 ? q : -q; } d += 0.42 * R; const lean = a + (r() < 0.5 ? 1.2 : 0.3) * (r() < 0.5 ? 1 : -1);
       const x = Math.round(ux * d / 1024) * 1024, z = Math.round(uz * d / 1024) * 1024; if(z > 0 && abs(x - MID) < gulfHalf(z) + R * e + 130000) continue;
-      if(G.SLOTS.some(q=> hypot_(q.x - x, q.z - z) < CFAR + 150000 + far)) continue;   // (the sea round a continent, risen or not, stays sea)
+      if(G.SLOTS.some(q=> q.ring === 1 && hypot_(q.x - x, q.z - z) < CFAR + 150000 + far)) continue;   // (the sea round a continent, risen or not, stays sea)
       if(G.AIRFIELDS.some(f=> Math.hypot(f.x - x, f.z - z) < (f.land === undefined ? f.country ? 0 : far + 60000 : 300000))) continue;
       const q = { n, x, z, r: R, e, ux: cos(lean), uz: sin(lean), far, kind: (n * 3 + 1) & 3, area: 0, f: null }, W = far - 60000, st = 30000, dry = []; for(let i = -W; i < W; i += st) for(let b = -W; b < W; b += st) if(main(x + i, z + b, 9000) <= 0) dry.push(x + i, z + b);
       LANDS.push(q); cellsOf(q, true); for(let i = 0; i < dry.length; i += 2) if(main(dry[i], dry[i + 1], 9000) > 0) q.area += st * st; if(q.area >= MIN_LAND) return q; LANDS.pop(); cellsOf(q, false); if(!best || q.area > best.area) best = q;
@@ -298,34 +316,66 @@
   G.grow = function(n){
     const out = []; n = min(n | 0, G.MAX_LANDS); while(LANDS.length < n){
       const i = LANDS.length, q = newLand(i), f = q.f = { key: 'land' + i, name: 'New Land ' + (i + 1), x: q.x, z: q.z, hdg: Math.round(G.rand(i, 78, 502) * 628) / 100, len: 3400, code: 'N' + String(i + 1).padStart(2, '0'), land: i };
-      setField(f, G.AIRFIELDS.length); f.y = Math.round(G.lowland(f.x, f.z) * 10) / 10; G.AIRFIELDS.push(f); ledge = max(ledge, max(abs(q.x), abs(q.z)) + q.far + 20000); G.EDGE = max(G.EDGE, ledge); out.push(q); rose(q);
+      setField(f, G.AIRFIELDS.length); f.y = Math.round(low(f.x, f.z, main(f.x, f.z)) * 10) / 10; G.AIRFIELDS.push(f); ledge = max(ledge, max(abs(q.x), abs(q.z)) + q.far + 20000); G.EDGE = max(G.EDGE, ledge); out.push(q); rose(q);
     } return out;
   };
   G.MAX_LANDS = 400; G.BASE_AREA = 67.4e12;                    // (square metres, before any game was published)
-  G.area = ()=> LANDS.reduce((a, q)=> a + q.area, G.BASE_AREA) + CONTS.reduce((a, q)=> a + q.area, 0);
+  G.area = ()=> LANDS.reduce((a, q)=> a + q.area, G.BASE_AREA) + CONTS.reduce((a, q)=> a + q.area + q.parts.reduce((b, p)=> b + p.area, 0), 0) + LINKS.reduce((a, q)=> a + q.area, 0);
 
   // ================================================================== continents: G.raise(slot, kind) brings a whole new one up out of the sea
-  // Somebody bought it (countries.js). Which of the twelve places, and what kind of land (0 to 3, or its name), is all there is to know:
-  // the rest is the same on every computer. In its middle is the owner's capital; round it, six parcels like the ones on the
-  // main land, for other people's countries. A continent never sinks, and never changes.
-  G.SLOTS = [['North', 0, -8500], ['North-east', 4700, -8500], ['East, upper', 8500, -4700], ['East', 8500, 0], ['East, lower', 8500, 4700], ['South-east', 4700, 8500], ['South', 0, 8500], ['South-west', -4700, 8500], ['West, lower', -8500, 4700], ['West', -8500, 0], ['West, upper', -8500, -4700], ['North-west', -4700, -8500]].map(([name, x, z], slot)=>({ id: 'W' + String(slot + 1).padStart(2, '0'), slot, name, x: Math.round(x * 1000 / 1024) * 1024, z: Math.round(z * 1000 / 1024) * 1024 }));
+  // Somebody bought it (countries.js). Which place, and what kind of land (0 to 3, or its name), is all there is to know: the
+  // rest is the same on every computer. It's as big as Asia. In its middle is the owner's capital; round it, twenty parcels
+  // like the ones on the main land. The places lie on a grid round the main land: eight next to it, sixteen beyond
+  // those, for when the eight are taken. (their numbers are older than the grid)
+  const PITCH = 12350; G.SLOTS = [[1, 'North', 0, -1], [2, 'North-east', 1, -1], [4, 'East', 1, 0], [6, 'South-east', 1, 1], [7, 'South', 0, 1], [8, 'South-west', -1, 1], [10, 'West', -1, 0], [12, 'North-west', -1, -1], [13, 'Far north', 0, -2], [14, 'Far north, east side', 1, -2], [15, 'Far north-east', 2, -2], [3, 'Far east, north side', 2, -1], [16, 'Far east', 2, 0], [5, 'Far east, south side', 2, 1], [17, 'Far south-east', 2, 2], [18, 'Far south, east side', 1, 2], [19, 'Far south', 0, 2], [20, 'Far south, west side', -1, 2], [21, 'Far south-west', -2, 2], [9, 'Far west, south side', -2, 1], [22, 'Far west', -2, 0], [11, 'Far west, north side', -2, -1], [23, 'Far north-west', -2, -2], [24, 'Far north, west side', -1, -2]].map(([n, name, gx, gz])=>({ id: 'W' + String(n).padStart(2, '0'), slot: n - 1, name, gx, gz, ring: max(abs(gx), abs(gz)), x: Math.round(gx * PITCH * 1000 / 1024) * 1024, z: Math.round(gz * PITCH * 1000 / 1024) * 1024 }));
   G.slot = (id)=> G.SLOTS.find(q=> q.id === id) || null;
+  // the places you can have now (taken(id): is there one there?)
+  G.openSlots = (taken)=>{ const free = G.SLOTS.filter(q=> !taken(q.id)), near = free.filter(q=> q.ring === 1); return near.length ? near : free; };
   G.raise = function(slot, kind){
-    const S = G.SLOTS[typeof slot === 'string' ? G.SLOTS.findIndex(q=> q.id === slot) : slot], b = typeof kind === 'string' ? KEYS.indexOf(kind) : kind; if(!S || !(b >= 0 && b < 4)) return null; const old = CONTS.find(q=> q.slot === S.slot); if(old) return old;
-    const r = G.rng(hash(S.slot, 79, 503)), q = { cont: true, id: S.id, slot: S.slot, name: S.name, x: S.x, z: S.z, far: CFAR, r: 1470000 + r() * 40000, p: [r() * 6.283, r() * 6.283, r() * 6.283], kind: b, area: 0, parcels: [] }; CONTS.push(q); cL = null; sK = NaN;
-    const st = 25000; for(let i = -CFAR; i < CFAR; i += st) for(let k = -CFAR; k < CFAR; k += st) if(contAt(q.x + i, q.z + k) === q && contCoast(q, q.x + i, q.z + k, 9000) > 0) q.area += st * st;
-    const turn_ = r() * 6.283, put = (id, n, x, z)=> q.parcels.push(parcel(id, 100 + S.slot * 8 + n, Math.round(x / 1024), Math.round(z / 1024), floor(r() * 64), b, { cont: S.id })); put(S.id, 0, q.x, q.z);
-    for(let n = 0; n < 6; n++){ const a = turn_ + n * PI / 3, ux = cos(a), uz = sin(a); let d = 400000; while(d < CFAR && contCoast(q, q.x + ux * d, q.z + uz * d, 9000) > 0) d += 10000; d = clamp(d * 0.63, 660000, d - 210000); put(S.id + '-' + (n + 1), n + 1, q.x + ux * d, q.z + uz * d); }
-    for(const p of q.parcels){ G.climate(p.x, p.z, G.coast(p.x, p.z), cq); let m = 0; for(let i = 1; i < 4; i++) if(cq[i] > cq[m]) m = i; p.biome = KEYS[m]; G.PARCELS.push(p); } sK = NaN;
+    const S = typeof slot === 'string' ? G.slot(slot) : G.SLOTS.find(q=> q.slot === slot), b = typeof kind === 'string' ? KEYS.indexOf(kind) : kind; if(!S || !(b >= 0 && b < 4)) return null; const old = CONTS.find(q=> q.slot === S.slot); if(old) return old;
+    const r = G.rng(hash(S.slot, 79, 503)), q = { cont: true, id: S.id, slot: S.slot, name: S.name, x: S.x, z: S.z, far: CFAR, r: 3720000 + r() * 40000, p: [r() * 6.283, r() * 6.283, r() * 6.283], kind: b, area: 0, parcels: [], parts: [], t: 0, turn: r() * 6.283 }; CONTS.push(q); cL = null; sK = NaN;
+    const st = 60000; for(let i = -CFAR; i < CFAR; i += st) for(let k = -CFAR; k < CFAR; k += st) if(contAt(q.x + i, q.z + k) === q && contCoast(q, q.x + i, q.z + k, 9000) > 0) q.area += st * st;
+    const put = (id, n, x, z)=>{ const p = parcel(id, 100 + S.slot * 64 + n, Math.round(x / 1024), Math.round(z / 1024), floor(r() * 64), b, { cont: S.id }); q.parcels.push(p); return p; }; put(S.id, 0, q.x, q.z);
+    for(let t = 0, n = 0; t < 900 && n < 20; t++){ const a = r() * 6.2832, d = sqrt(r()) * 4400000, x = q.x + cos(a) * d, z = q.z + sin(a) * d, gap = t < 600 ? 980000 : 890000; if(q.parcels.some(p=> hypot_(p.x - x, p.z - z) < gap) || contCoast(q, x, z, 9000) < 260000) continue; put(S.id + '-' + (++n), n, x, z); }
+    for(const p of q.parcels){ G.climate(p.x, p.z, own(p.x, p.z), cq); let m = 0; for(let i = 1; i < 4; i++) if(cq[i] > cq[m]) m = i; p.biome = KEYS[m]; G.PARCELS.push(p); } sK = NaN;
     G.EDGE = max(G.EDGE, max(abs(q.x), abs(q.z)) + CFAR + 20000); rose(q); return q;
+  };
+  // ---- the more countries its owner makes on it, the bigger it gets: G.extend(id, kind) is the next piece of it, with a parcel in its middle.
+  // The n-th piece is the same on every computer; it only looks at the continent and the pieces before it. It keeps clear of where a link could be
+  G.MAX_PARTS = 40; const TOWARDS = (S)=> [[0, -1], [1, 0], [0, 1], [-1, 0]].filter(([a, b])=> max(abs(S.gx + a), abs(S.gz + b)) < 3).map(([a, b])=> Math.atan2(b, a)).concat(S.ring === 1 && S.gx && S.gz ? [Math.atan2(-S.gz, -S.gx)] : []);
+  function spotFor(q){
+    if(q.parts.length >= G.MAX_PARTS) return null; const n = q.parts.length, S = G.slot(q.id), keep = TOWARDS(S), r = G.rng(hash(q.slot * 64 + n, 83, 505)), R = 430000 + r() * 70000, e = 1 + r() * 0.25, far = R * e + 260000;
+    for(let t = 0; t < 260; t++){
+      const a = q.turn + (q.t + t) * 2.399963229728653, ux = cos(a), uz = sin(a); if(keep.some(k=> abs(Math.atan2(sin(a - k), cos(a - k))) < 0.30)) continue; let d = CFAR - 200000; while(d > 2000000 && contCoast(q, q.x + ux * d, q.z + uz * d, 9000) <= 0) d -= 20000; d += 0.44 * R; if(d + R * e + 150000 > CFAR - 220000) continue;
+      const x = Math.round((q.x + ux * d) / 1024) * 1024, z = Math.round((q.z + uz * d) / 1024) * 1024; if(q.parcels.some(p=> hypot_(p.x - x, p.z - z) < 640000)) continue; const lean = a + (n & 1 ? 1.2 : 0.35), p = { part: true, cont: q, n, id: q.id + '-N' + (n + 1), x, z, r: R, e, ux: cos(lean), uz: sin(lean), far, kind: q.kind, area: 0, t: q.t + t + 1 };
+      const st = 40000, W = far - 60000, dry = []; for(let i = -W; i < W; i += st) for(let b = -W; b < W; b += st) if(contCoast(q, x + i, z + b, 9000) <= 0) dry.push(x + i, z + b); q.parts.push(p); for(let i = 0; i < dry.length; i += 2) if(contCoast(q, dry[i], dry[i + 1], 9000) > 0) p.area += st * st; const ok = p.area > 3.6e11 && contCoast(q, x, z, 9000) > 200000; q.parts.pop(); if(ok) return p;
+    } return null;
+  }
+  const ofCont = (id)=> CONTS.find(q=> q.id === id) || null;
+  // where the next piece would come up (for the map), or null: it's as big as it can be
+  G.nextPart = function(id){ const q = ofCont(id); if(!q) return null; if(!q.next || q.next.n !== q.parts.length) q.next = spotFor(q) || { n: q.parts.length, none: true }; return q.next.none ? null : q.next; };
+  G.extend = function(id, kind){
+    const q = ofCont(id), at = q && G.nextPart(id), b = typeof kind === 'string' ? KEYS.indexOf(kind) : kind; if(!at) return null; const p = at; p.kind = b >= 0 && b < 4 ? b : q.kind; q.t = p.t; q.next = null; q.parts.push(p);
+    const c = parcel(p.id, 100 + q.slot * 64 + 21 + p.n, p.x / 1024, p.z / 1024, floor(G.rand(q.slot * 64 + p.n, 84, 506) * 64), p.kind, { cont: q.id, part: p.n + 1 }); q.parcels.push(c); G.PARCELS.push(c); sK = NaN; rose(p); return p;
+  };
+  // ---- links: G.link(id, to) joins a continent to the main land ('main') or to the one next to it, by a bridge of land 2,000 km wide
+  const ANCHOR = { W01: [300, -3700], W02: [3450, -3400], W04: [3650, 600], W06: [3600, 2900], W07: [-2050, 3700], W08: [-3650, 2350], W10: [-3650, 1650], W12: [-3500, -3300] };
+  // what a place could be joined to, and isn't yet: 'main', and the continents beside it that are there (up: which ids are)
+  const joinedTo = (id, to)=> LINKS.find(q=> (q.id === id && q.to === to) || (q.id === to && q.to === id));
+  G.linksFor = function(id, up){ const S = G.slot(id); if(!S) return []; return (S.ring === 1 ? ['main'] : []).concat(G.SLOTS.filter(q=> abs(q.gx - S.gx) + abs(q.gz - S.gz) === 1 && up(q.id)).map(q=> q.id)).filter(to=> !joinedTo(id, to)); };
+  G.linkLine = function(id, to){ if(to !== 'main' && to < id) [id, to] = [to, id];   // (from whichever side it's asked for: the same bridge)
+    const S = G.slot(id), T = to === 'main' ? null : G.slot(to); if(!S || (to === 'main' ? S.ring !== 1 : !T || abs(S.gx - T.gx) + abs(S.gz - T.gz) !== 1)) return null; const b = T ? [T.x, T.z] : ANCHOR[id].map(v=> v * 1000), l = hypot_(b[0] - S.x, b[1] - S.z), ux = (b[0] - S.x) / l, uz = (b[1] - S.z) / l, in_ = 1900000; return { ax: S.x + ux * in_, az: S.z + uz * in_, ux, uz, len: l - in_ - (T ? in_ : 0) }; };
+  G.link = function(id, to){
+    if(!ofCont(id) || (to !== 'main' && !ofCont(to))) return null; const old = joinedTo(id, to); if(old) return old; const L = G.linkLine(id, to); if(!L) return null; const q = Object.assign(L, { link: true, id, to, x: L.ax + L.ux * L.len / 2, z: L.az + L.uz * L.len / 2, area: 0 }); q.far = L.len / 2 * max(abs(L.ux), abs(L.uz)) + 2100000;
+    const st = 60000, dry = []; for(let t = 0; t < q.len; t += st) for(let b = -2300000; b < 2300000; b += st){ const x = q.ax + q.ux * t - q.uz * b, z = q.az + q.uz * t + q.ux * b; if(G.coast(x, z, 9000) <= 0) dry.push(x, z); } LINKS.push(q); LINKS.sort((a, b)=> a.ax - b.ax || a.az - b.az || a.ux - b.ux || a.uz - b.uz);   /* (where two meet, it matters which is first) */ for(let i = 0; i < dry.length; i += 2) if(G.coast(dry[i], dry[i + 1], 9000) > 0) q.area += st * st; rose(q); return q;
   };
   // the continent a spot is on, or null (its owner's, a parcel's, or wild: any dry spot)
   G.contOf = (x, z)=>{ const q = contAt(x, z); return q && G.coast(x, z) > 0 ? q : null; };
   // the box round all the land there is: [x0, z0, x1, z1]
-  G.bounds = ()=> CONTS.reduce((b, q)=> [min(b[0], q.x - CFAR), min(b[1], q.z - CFAR), max(b[2], q.x + CFAR), max(b[3], q.z + CFAR)], [-ledge, -ledge, ledge, ledge]);
+  G.bounds = ()=> CONTS.reduce((b, q)=> [min(b[0], q.x - 5500000), min(b[1], q.z - 5500000), max(b[2], q.x + 5500000), max(b[3], q.z + 5500000)], [-ledge, -ledge, ledge, ledge]);
   // the new piece a spot is on, or null
   G.landOf = function(x, z){ let b = null, bv = 0; if(LANDS.length) for(const q of landsAt(x, z)){ const v = inLand(q, x, z); if(v > bv){ bv = v; b = q; } } return b && G.coast(x, z) > 0 ? b : null; };
-  // is a square (corner x, z; side w) near enough to piece (or continent) q to have changed when it rose?
+  // is a square (corner x, z; side w) near enough to piece (or continent, or link) q to have changed when it rose?
   G.touches = (q, x, z, w)=>{ const T = q.far + 5000; return x < q.x + T && x + w > q.x - T && z < q.z + T && z + w > q.z - T; };
 
   // ================================================================== the map

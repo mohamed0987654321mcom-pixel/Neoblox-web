@@ -295,13 +295,18 @@
       signature tower, two runways and a beam of light you can see from the edge of space). An upgrade costs only
       the difference. The 300 km round a capital are always its own; bigger borders go round other countries, never
       over them, so an upgrade is never in anyone's way.
-    - **And a fourth: 🌍 a Continent** (1,000,000 tokens, one for each player). It isn't on the map until somebody buys it. You pick one
-      of twelve places in the sea and a kind of land (coast, alps, desert or highlands), and a whole new continent about
-      the size of Australia (6.6 to 7.4 million km²) rises there, live, for everyone. Your capital, with your game and the tallest tower
-      there is, stands in the middle; six more spots on it are free for other players' countries, and what's nobody
-      else's is yours. A country you already have can move to one (My Countries): you pay the difference, its name, flag and visits come along, and
-      its old parcel is free again. A continent never sinks or changes, and the main land doesn't move a metre. The land:
-      `G.raise(slot, kind)` in `lobby-avenue-gen.js`; the rules: `countries.js`.
+    - **And a fourth: 🌍 a Continent** (1,000,000 tokens, one for each player). It isn't on the map until somebody buys it: a whole
+      new continent as big as Asia (about 45 million km²) comes up out of the sea, live, for everyone, of the kind you pick (coast,
+      alps, desert or highlands). Your capital, with your game and the tallest tower there is, stands in the middle.
+      There are eight places next to the Neoblox continent, and sixteen further out for when those are taken.
+      - **Your countries on it are free**, any size, one for each of your games. On *new land* the continent grows with every one: about 500,000 km² comes up on
+        its coast, with the new country in the middle (25 to 40 times, then it's as big as it can be). Or use one of its
+        twenty spots, which other players can claim too, for the usual price. Countries you have elsewhere can move there, free.
+      - **On its own, or joined**: keep it out in the ocean, or join it to the Neoblox continent, or to the continent next to it,
+        by a bridge of land 2,000 km wide. You choose when you buy it, or once, later, for nothing.
+      - A country you already have can become one (My Countries): you pay the difference, its name, flag and visits come along, and its old
+        parcel is free again. A continent never sinks, what's joined stays joined, and the main land's own places don't move a metre.
+      - The land is `G.raise`, `G.extend` and `G.link` in `lobby-avenue-gen.js`; the rules are in `countries.js`.
     - **Yours**: name, capital, motto, a flag (six patterns, three colours) and the colour of the city lights. Changing them is
       free once a day, otherwise 1,000 tokens. One country for each game; admins can place Neoblox's own games too.
     - **The game is there** (`public/rbx/lobby-country-games.js`): it stands in the middle of its capital, and you're playing the

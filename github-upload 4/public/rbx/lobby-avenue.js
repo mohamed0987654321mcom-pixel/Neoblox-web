@@ -29,7 +29,7 @@
   // ================================================================== work for the background
   function makeWorkers(){
     const n = Math.min(FX.Q().workers, Math.max(1, (navigator.hardwareConcurrency || 4) - 1)), jobs = new Map(); let id = 1; const wants = []; S.jobs = jobs; S.wants = wants; S.workers = [];
-    const v = (document.querySelector('script[src*="lobby-avenue.js"]') || {}).src || '', q = v.indexOf('?') >= 0 ? v.slice(v.indexOf('?')) : ''; for(let i = 0; i < n; i++){ const w = new Worker('rbx/lobby-avenue-worker.js' + q); w.busy = 0; w.onmessage = (e)=>{ if(!S || S.workers.indexOf(w) < 0 || e.data.ready) return; w.busy--; const j = jobs.get(e.data.id); jobs.delete(e.data.id); if(j && !e.data.error){ try{ j(e.data); }catch(err){ console.warn('[Neoblox] avenue:', err); } } pump(); }; w.onerror = (e)=>{ S && (S.workerFail = e.message || 'worker'); }; S.workers.push(w); if(G.LANDS.length) w.postMessage({ k: 'grow', n: G.LANDS.length }); for(const q of G.CONTS) w.postMessage({ k: 'raise', s: q.slot, b: q.kind }); }
+    const v = (document.querySelector('script[src*="lobby-avenue.js"]') || {}).src || '', q = v.indexOf('?') >= 0 ? v.slice(v.indexOf('?')) : ''; for(let i = 0; i < n; i++){ const w = new Worker('rbx/lobby-avenue-worker.js' + q); w.busy = 0; w.onmessage = (e)=>{ if(!S || S.workers.indexOf(w) < 0 || e.data.ready) return; w.busy--; const j = jobs.get(e.data.id); jobs.delete(e.data.id); if(j && !e.data.error){ try{ j(e.data); }catch(err){ console.warn('[Neoblox] avenue:', err); } } pump(); }; w.onerror = (e)=>{ S && (S.workerFail = e.message || 'worker'); }; S.workers.push(w); if(G.LANDS.length) w.postMessage({ k: 'grow', n: G.LANDS.length }); AV.replay(w); }
     S.ask = (msg, cb)=>{ let w = S.workers[0]; for(const x of S.workers) if(x.busy < w.busy) w = x; w.busy++; msg.id = id++; jobs.set(msg.id, cb); w.postMessage(msg); };
   }
   // the most wanted first; only a couple at a time, so what's wanted can change its mind
@@ -364,7 +364,7 @@
     for(const M of [s.city, s.fields, s.roads]) for(const r of M.values()) drop(r); s.boats.forEach(b=>{ s.scene.remove(b.mesh); }); (s.gant || []).forEach(t=> t.dispose()); s.own.forEach(x=> x && x.dispose && x.dispose()); S = null; W.TOP = W0.TOP; W.SLOTS = W0.SLOTS; FX.end(); W.islands = []; W.platforms = [];
   };
   // Thunder Battle and NeoNitro open on their own screen on top: the lobby closes completely (memory, workers, sound) and is built again after
-  AV.leaveFor = function(room){ if(!S || App.mode !== 'lobby') return; const p = App.player && App.player.pos; let k = null; if(p) for(const g of S.games) if(Math.abs(p.x - g.x) < DW / 2 && p.z < 60) k = g.key; AV.returnTo = k; teardownScene(); };
+  AV.leaveFor = function(room){ if(!S || App.mode !== 'lobby') return; const p = App.player && App.player.pos; let k = null; if(p) for(const g of S.games) if(Math.abs(p.x - g.x) < DW / 2 && Math.abs(p.z) < 60) k = g.key; AV.returnTo = k; teardownScene(); };
   AV.arrive = function(){ if(!S) return null; AV.loadLands(); const g = AV.returnTo && S.games.find(q=> q.key === AV.returnTo), f = AV.returnTo && !g && G.airfield(AV.returnTo); AV.returnTo = null; if(f && f.country && window.NeoCountries){ const q = NeoCountries.spot(f.country); if(q) return q; } if(f && f.land !== undefined){ const q = landSpot(f); return { x: q.x, y: f.y, z: q.z, yaw: q.yaw, pitch: -0.06 }; } if(g) return { x: g.x, y: TOP, z: -8, yaw: 0.25, pitch: -0.10 }; return { x: 2, y: TOP, z: 9, yaw: 1.92, pitch: -0.06 }; };
 
   function setGames(list){
@@ -393,11 +393,22 @@
   }
   AV.setLands = function(d){ if(!d || !Array.isArray(d.lands)) return; for(const [n, id, nm, by] of d.lands) told.by.set(+n, { id: String(id), name: String(nm || 'Untitled').slice(0, 40), by: String(by || '').slice(0, 24) }); told.count = Math.max(told.count, d.count | 0); raise(); };
   AV.loadLands = function(){ try{ fetch((typeof netHttpBase === 'function' ? netHttpBase() : '') + '/api/lands').then(r=> r.ok ? r.json() : null).then(AV.setLands).catch(()=>{}); }catch(e){} };
-  // ---- a continent somebody bought (lobby-countries.js knows whose): up it comes, for everyone. L: [{ parcelId, kind }]
-  AV.raise = function(L){ const up = []; for(const c of L){ if(G.CONTS.some(q=> q.id === c.parcelId)) continue; const q = G.raise(c.parcelId, c.kind); if(!q) continue; up.push(q); if(S) for(const w of S.workers) w.postMessage({ k: 'raise', s: q.slot, b: q.kind }); } return risen(up); };
-  AV.onContinent = function(c){
-    const q = G.CONTS.find(q=> q.id === c.parcelId); if(!q || !S || App.mode !== 'lobby') return; newest = { cont: q.id, at: performance.now() }; S.quake = 5; if(FX.thunder){ FX.thunder(0, 1); setTimeout(()=>{ if(S) FX.thunder(0, 0.7); }, 1500); }
-    banner('A new continent rose from the sea!', '“' + c.countryName + '” by ' + c.ownerName + ' · ' + KM2(q.area) + ' · home of ' + c.game.title, 26000);
+  // ---- continents people bought (lobby-countries.js knows whose): up they come, for everyone; bigger with every country their owner makes
+  // on them; and joined to the main land or to each other. L: everybody's countries, as the server tells them
+  const wordOf = (q)=> q.part ? { k: 'extend', s: q.id.slice(0, 3), b: q.kind } : q.cont ? { k: 'raise', s: q.slot, b: q.kind } : q.link ? { k: 'link', s: q.id, to: q.to } : null;   // (for the workers)
+  AV.replay = (w)=>{ for(const q of G.RISEN){ const m = wordOf(q); if(m) w.postMessage(m); } };
+  AV.shape = function(L){
+    const up = [], big = L.filter(c=> c.tier === 4), add = (q)=>{ if(q && G.RISEN[G.RISEN.length - 1] === q && up.indexOf(q) < 0) up.push(q); }; for(const c of big) if(!G.CONTS.some(q=> q.id === c.parcelId)) add(G.raise(c.parcelId, c.kind));
+    for(const c of big){ const q = G.CONTS.find(q=> q.id === c.parcelId), own = new Map(L.map(p=> [(/^W\d\d-N(\d+)$/.exec(p.parcelId) || [])[1], p]).filter(([n, p])=> n && p.parcelId.slice(0, 3) === c.parcelId).map(([n, p])=> [+n, p])), top = Math.max(0, ...own.keys()); while(q && q.parts.length < top){ const n = q.parts.length + 1, p = G.extend(c.parcelId, (own.get(n) || c).kind); if(!p) break; add(p); } }
+    for(const c of big) if(c.link && !G.LINKS.some(q=> q.id === c.parcelId && q.to === c.link)) add(G.link(c.parcelId, c.link)); if(S) for(const w of S.workers) for(const q of up) w.postMessage(wordOf(q)); return risen(up);
+  };
+  AV.contArea = (id)=>{ const q = G.CONTS.find(q=> q.id === id); return q ? q.area + q.parts.reduce((a, p)=> a + p.area, 0) : 0; };
+  const rumble = (n)=>{ S.quake = n; if(FX.thunder){ FX.thunder(0, 1); if(n > 3) setTimeout(()=>{ if(S) FX.thunder(0, 0.7); }, 1500); } };
+  // what happened (type), to which country c; lord: whose continent it's on
+  AV.onContinent = function(type, c, lord){
+    if(!S || App.mode !== 'lobby') return; newest = { cont: c.parcelId, at: performance.now() }; if(type === 'continent'){ rumble(5); banner('A new continent rose from the sea!', '“' + c.countryName + '” by ' + c.ownerName + ' · ' + KM2(AV.contArea(c.parcelId)) + ' · home of ' + c.game.title, 26000); }
+    else if(type === 'grown'){ const q = G.CONTS.find(q=> q.id === c.parcelId.slice(0, 3)), p = q && q.parts.find(p=> p.id === c.parcelId); rumble(2.6); banner((lord ? lord.countryName : 'A continent') + ' grew!', '“' + c.countryName + '” by ' + c.ownerName + ' brought ' + KM2(p ? p.area : 0) + ' of new land · home of ' + c.game.title, 18000); }
+    else if(type === 'linked'){ rumble(4); const to = c.link === 'main' ? 'the Neoblox continent' : (window.NeoCountries && NeoCountries.get(c.link) || {}).countryName || 'another continent'; banner(c.countryName + ' is joined to ' + to + '!', 'New land came up between them, all the way across the sea', 22000); }
   };
   function banner(b, small, ms){ ensureUi(); const el = $('#naGrow'); el.hidden = false; $('#naGrow b').textContent = b; $('#naGrow small').textContent = small; el.classList.remove('in'); void el.offsetWidth; el.classList.add('in'); clearTimeout(AV._gt); AV._gt = setTimeout(()=>{ el.hidden = true; }, ms); }
   // somebody just published a game
@@ -508,7 +519,7 @@
 
   // ---- for lobby-countries.js: the same building blocks, and the map
   AV.kit = { merge, box, cyl, keep, Paver, Tower, many, solid, unsolid, deck, undeck, drop, portal, canvas, hex, screenG, FONT, PV }; AV.mapNow = ()=> map; AV.mapDirty = (relist)=>{ if(map){ map.dirty = true; if(relist) list(); } }; AV.redoField = (i)=>{ const r = S && S.fields.get(i); if(r) dropField(i, r); };
-  AV.showCountry = function(id){ const o = window.NeoCountries && NeoCountries.mapO(id); if(!o || !S) return; if(!map) AV.openMap(); if(!map) return; select(o); map.mpp = clamp(o.r * 2.6 / Math.max(120, Math.min(map.w - (map.w > 700 ? 290 : 0), map.h * (map.w > 700 ? 1 : 0.55))), 300, 9000); map.cx = o.x + (map.w > 700 ? 143 * map.mpp : 0); map.cz = o.z + (map.w > 700 ? 0 : map.h * 0.2 * map.mpp); map.dirty = true; };
+  AV.showCountry = function(id){ const o = window.NeoCountries && NeoCountries.mapO(id); if(!o || !S) return; if(!map) AV.openMap(); if(!map) return; select(o); map.mpp = clamp(o.r * 2.6 / Math.max(120, Math.min(map.w - (map.w > 700 ? 290 : 0), map.h * (map.w > 700 ? 1 : 0.55))), 300, o.big ? 45000 : 9000); map.cx = o.x + (map.w > 700 ? 143 * map.mpp : 0); map.cz = o.z + (map.w > 700 ? 0 : map.h * 0.2 * map.mpp); map.dirty = true; };
 
   // ---- getting about at once
   AV.travel = function(x, z, yaw, txt){ if(!S || !App.player) return; AV.mods.forEach(m=> m.leave && m.leave()); if(NU.getOff) try{ NU.getOff(); }catch(e){} const p = App.player; p.pos.set(x, AV.ground(x, z) + 0.05, z); p.vel.set(0, 0, 0); p.rig.group.position.copy(p.pos); if(yaw !== undefined) App.yaw = yaw; App.pitch = -0.08; S.level = 99; AV.fade(txt || 'Travelling…'); App.lastPresenceSend = 0; if(App.camera) App.camera.position.set(x - Math.sin(App.yaw) * 6, p.pos.y + 3, z - Math.cos(App.yaw) * 6); closeMap(); };
