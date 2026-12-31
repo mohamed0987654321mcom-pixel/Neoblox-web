@@ -592,7 +592,6 @@
     <div class="nbs-foot">&copy; MPARADISE</div>
   </div>
   <script src="rbx/start.js"></script>
-  <script src="rbx/edition.js"></script>
 <div id="app">
   <div id="iosInstallOverlay" hidden>
     <div class="ios-install-card">
@@ -5038,7 +5037,7 @@ function initAccountUI(){
   const errEl = document.getElementById('accError');
   const submitBtn = document.getElementById('accSubmit');
   const userInput = document.getElementById('accUsername');
-  const passInput = document.getElementById('accPassword'); let ownerInput = null;
+  const passInput = document.getElementById('accPassword');
 
   function setMode(mode){
     accMode = mode;
@@ -5058,9 +5057,9 @@ function initAccountUI(){
     submitBtn.disabled = true;
     errEl.textContent = '';
     try{
-      const data = await apiFetch('/api/auth/' + accMode, { method:'POST', body: JSON.stringify(Object.assign({ username, password }, ownerInput && accMode === 'register' ? { ownerPassword: ownerInput.value } : null)) });
+      const data = await apiFetch('/api/auth/' + accMode, { method:'POST', body: JSON.stringify({ username, password }) });
       setSession(data.token, data.user);
-      passInput.value = ''; if(ownerInput){ ownerInput.remove(); ownerInput = null; }
+      passInput.value = '';
       // Signing in claims your account's identity — matches it into the name field too, since
       // the server uses your account username as your in-game name once you're logged in.
       const nameEl = document.getElementById('nameInput');
@@ -5070,8 +5069,6 @@ function initAccountUI(){
       showToast('👋 Welcome, ' + data.user.username + '!');
     }catch(e){
       errEl.textContent = e.message || 'Something went wrong.';
-      // (an admin's name on a Backup Edition that's still empty: only with the server's admin password)
-      if(e.data && e.data.owner && !ownerInput){ ownerInput = document.createElement('input'); ownerInput.type = 'password'; ownerInput.placeholder = 'Admin password of this server'; ownerInput.autocomplete = 'off'; ownerInput.addEventListener('keydown', (k)=>{ if(k.key === 'Enter') submit(); }); passInput.after(ownerInput); ownerInput.focus(); }
     }finally{
       submitBtn.disabled = false;
     }

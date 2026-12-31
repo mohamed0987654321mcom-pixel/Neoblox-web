@@ -1,5 +1,5 @@
-// headers.js — the security headers on every answer. Used by security.js (the server) and worker/index.js (the page itself, on Cloudflare).
-// host: the address this was asked for, so that the live connection back to it is allowed, whichever address that is
+// headers.js — the security headers on every answer. (security.js puts them on)
+// host: the address this was asked for, so that the live connection back to it is allowed
 'use strict';
 module.exports = function headers(host, https){
   host = String(host || '').replace(/[^a-zA-Z0-9.:-]/g, '');

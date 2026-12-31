@@ -1,6 +1,0 @@
-{
-  "name": "neoblox-backup-worker",
-  "private": true,
-  "description": "What's needed to put the Neoblox Backup Edition on Cloudflare. Kept apart from the server's own packages: Railway never installs it.",
-  "devDependencies": { "esbuild": "^0.25.0", "wrangler": "^4.60.0" }
-}

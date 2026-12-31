@@ -1,17 +1,17 @@
-// snapshot.js — everything on this server in one file, and putting such a file back in: how the main Neoblox and the Backup Edition are
-// kept the same, and how you get your own copy. Admins only.
+// snapshot.js — everything on this server in one file, and putting such a file back in: your own copy, whatever happens to the host.
+// Admins only (Admin → Backup).
 //
 //   GET  /api/admin/snapshot          everything but the pictures and models: { format, version, createdAt, from, counts, data, files: [{ p, n }] }
 //   GET  /api/admin/snapshot/files    the pictures and models, a few MB at a time (?from=0 …): { files: [{ p, b64 }], next }
 //   POST /api/admin/snapshot/import   puts data in (merge() says how), then this server starts again with it
 //   POST /api/admin/snapshot/files    puts pictures and models in (only ones that data knows about)
 //
-// The file has everybody's passwords in it, scrambled (scrypt) as they are here, so that people can log in on the other server: keep it
+// The file has everybody's passwords in it, scrambled (scrypt) as they are here, so that people can log in again after it's put back: keep it
 // to yourself. Logins (sessions) and the security log are never in it.
 'use strict';
-const fs = require('fs'), path = require('path'), { writeJsonAtomic, readJson } = require('./store'), ED = require('./edition');
+const fs = require('fs'), path = require('path'), { writeJsonAtomic, readJson, nextId } = require('./store');
 const FORMAT = 'neoblox-backup', VERSION = 1, DOCS = { users: 'users.json', worlds: 'worlds.json', countries: 'countries.json', gamestats: 'gamestats.json', market: 'market.json', ugc: 'ugc.json', neoconnect: 'neoconnect.json', lobby_event: 'lobby_event.json', tb_event: 'tb_event.json', bg_war: 'bg_war.json', images: 'images.json' };
-const PENDING = 'import-pending.json', SYNC = 'sync.json', BEFORE = 'before-import.json', PAGE = 3 * 1024 * 1024, MAX = '64mb';
+const PENDING = 'import-pending.json', SYNC = 'last-import.json', BEFORE = 'before-import.json', PAGE = 3 * 1024 * 1024, MAX = '64mb';
 const obj = (v)=> v && typeof v === 'object' && !Array.isArray(v) ? v : null, arr = (v)=> Array.isArray(v) ? v : [], num = (v)=> Number.isFinite(+v) ? +v : 0, idOk = (v)=> /^\d{1,12}$/.test(String(v)), lower = (s)=> String(s).toLowerCase(), has = (o, k)=> Object.prototype.hasOwnProperty.call(o, k);
 // (a file from outside: no keys that mean something to JavaScript itself)
 function scrub(v){ if(Array.isArray(v)){ for(const q of v) if(q && typeof q === 'object') scrub(q); } else if(v && typeof v === 'object') for(const k of Object.keys(v)){ if(k === '__proto__' || k === 'constructor' || k === 'prototype') delete v[k]; else if(v[k] && typeof v[k] === 'object') scrub(v[k]); } return v; }
@@ -53,8 +53,8 @@ function merge(here, snap, free){
   { const g = Object.assign({}, obj(here.gamestats)); for(const k of Object.keys(obj(snap.gamestats) || {})){ const a = has(g, k) ? g[k] : {}, b = obj(snap.gamestats[k]) || {}; g[k] = Object.assign({}, a, b, { visits: Math.max(num(a.visits), num(b.visits)), votes: Object.assign({}, a.votes, b.votes) }); } out.gamestats = g; }
   { const S = Object.assign({}, here.saves); for(const k of Object.keys(snap.saves || {})) if(!S[k] || newer(S[k], snap.saves[k])){ S[k] = snap.saves[k]; r.saves++; } out.saves = S; }
   const items = (a, b)=>{ const M = key(a); for(const i of arr(b)) if(obj(i)){ const w = M.get(String(i.id)); if(!w || newer(w, i)) M.set(String(i.id), i); } return [...M.values()]; };
-  { const a = obj(here.market) || {}, b = obj(snap.market) || {}, own = Object.assign({}, a.owned), rc = key(a.receipts); for(const u of Object.keys(obj(b.owned) || {})) own[u] = [...new Set(arr(own[u]).concat(arr(b.owned[u])))]; for(const q of arr(b.receipts)){ const w = rc.get(String(q.id)); rc.set(String(q.id), w && w.done ? w : q); } const L = items(a.items, b.items); out.market = Object.assign({}, a, { items: L, owned: own, receipts: [...rc.values()], nextId: ED.nextId(L.map(i=> i.id).concat(num(a.nextId) - 1)) }); }
-  { const a = obj(here.ugc) || {}, b = obj(snap.ugc) || {}, L = items(a.items, b.items); out.ugc = Object.assign({}, a, { items: L, nextId: ED.nextId(L.map(i=> i.id).concat(num(a.nextId) - 1)) }); }
+  { const a = obj(here.market) || {}, b = obj(snap.market) || {}, own = Object.assign({}, a.owned), rc = key(a.receipts); for(const u of Object.keys(obj(b.owned) || {})) own[u] = [...new Set(arr(own[u]).concat(arr(b.owned[u])))]; for(const q of arr(b.receipts)){ const w = rc.get(String(q.id)); rc.set(String(q.id), w && w.done ? w : q); } const L = items(a.items, b.items); out.market = Object.assign({}, a, { items: L, owned: own, receipts: [...rc.values()], nextId: nextId(L.map(i=> i.id).concat(num(a.nextId) - 1)) }); }
+  { const a = obj(here.ugc) || {}, b = obj(snap.ugc) || {}, L = items(a.items, b.items); out.ugc = Object.assign({}, a, { items: L, nextId: nextId(L.map(i=> i.id).concat(num(a.nextId) - 1)) }); }
   { const a = obj(here.neoconnect) || {}, b = obj(snap.neoconnect) || {}, C = new Map(arr(a.convs).map(c=> [c.a + '|' + c.b, c])); for(const c of arr(b.convs)) if(obj(c)){ const k = c.a + '|' + c.b, w = C.get(k); if(!w){ C.set(k, c); continue; } const M = key(w.msgs); for(const m of arr(c.msgs)) if(obj(m) && !M.has(String(m.id))) M.set(String(m.id), m); const read = Object.assign({}, w.read); for(const q of Object.keys(obj(c.read) || {})) read[q] = Math.max(num(read[q]), num(c.read[q])); C.set(k, Object.assign({}, w, { msgs: [...M.values()].sort((x, y)=> num(x.ts) - num(y.ts)), read })); } const bl = Object.assign({}, a.blocks); for(const k of Object.keys(obj(b.blocks) || {})) bl[k] = [...new Set(arr(bl[k]).concat(arr(b.blocks[k])))]; out.neoconnect = { convs: [...C.values()], faces: Object.assign({}, a.faces, b.faces), blocks: bl }; }
   { const M = key(here.images); for(const i of arr(snap.images)) if(obj(i)) M.set(String(i.id), i); out.images = [...M.values()]; } const step = { idle: 0, scheduled: 1, done: 2 }; for(const k of ['lobby_event', 'tb_event']){ const a = obj(here[k]), b = obj(snap[k]); out[k] = b && (!a || (step[b.phase] || 0) >= (step[a.phase] || 0)) ? b : a; } out.bg_war = obj(snap.bg_war) || here.bg_war || null; return { out, report: r };
 }
@@ -68,17 +68,17 @@ function applyPending(dir){
 }
 
 function install(app, ctx){
-  const { DATA_DIR, sec, express, adminPassOk, optionalUser, saveAll, restart, land, checkGlb, sniffImage, startedAt, stats } = ctx; let busy = false; const sync = readJson(path.join(DATA_DIR, SYNC), {}), hostOf = (req)=> String(req.headers.host || '').replace(/[^a-zA-Z0-9.:-]/g, '').slice(0, 120), who = (req)=>{ const b = ED.isBackup(hostOf(req).split(':')[0]); return { edition: b ? 'backup' : 'main', label: ED.labelOf(b), host: hostOf(req) }; };
-  app.get('/api/edition', (req, res)=>{ res.setHeader('Cache-Control', 'no-store'); res.json(Object.assign(who(req), { lastSyncAt: sync.lastSyncAt || null, startedAt, stats: stats() })); });
+  const { DATA_DIR, sec, express, adminPassOk, optionalUser, saveAll, restart, land, checkGlb, sniffImage, startedAt, stats } = ctx; let busy = false; const sync = readJson(path.join(DATA_DIR, SYNC), {}), who = (req)=> ({ host: String(req.headers.host || '').replace(/[^a-zA-Z0-9.:-]/g, '').slice(0, 120) });
+  app.get('/api/status', (req, res)=>{ res.setHeader('Cache-Control', 'no-store'); res.json({ startedAt, lastImportAt: sync.lastImportAt || null, stats: stats() }); });
   // (who's asking comes first: nobody else gets to send 64 MB)
   app.use('/api/admin/snapshot', sec.routeLimit('snapshot', 400, 3600 * 1000), (req, res, next)=>{ res.removeHeader('Access-Control-Allow-Origin'); res.setHeader('Cache-Control', 'no-store'); if(adminPassOk(req.headers['x-admin-password'], req)) return next(); res.status(optionalUser(req) || req.headers['x-admin-password'] ? 403 : 401).json({ error: 'Only admins can do that.' }); }, express.json({ limit: MAX }));
   app.get('/api/admin/snapshot', sec.routeLimit('snapshot_out', 30, 3600 * 1000), (req, res)=>{ if(!saveAll()) return res.status(503).json({ error: 'Couldn\'t save everything first — try again.' }); sec.event('admin_snapshot', { what: 'out', ip: sec.ipTag(sec.ipOf(req)) }); const s = build(DATA_DIR, who(req)); res.setHeader('Content-Disposition', 'attachment; filename="neoblox-backup-' + new Date(s.createdAt).toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json"'); res.json(s); });
   app.get('/api/admin/snapshot/files', (req, res)=>{ const f = filesOf(readData(DATA_DIR)).map(p=> ({ p, n: sizeOf(path.join(DATA_DIR, p)) })).filter(q=> q.n >= 0); res.json(page(DATA_DIR, f, Math.max(0, parseInt(req.query.from, 10) || 0))); });
   app.post('/api/admin/snapshot/import', sec.routeLimit('snapshot_in', 20, 3600 * 1000), (req, res)=>{
     const s = scrub(req.body), bad = check(s); if(bad) return res.status(400).json({ error: bad }); if(busy) return res.status(409).json({ error: 'A backup is being put in already.' }); if(!saveAll()) return res.status(503).json({ error: 'Couldn\'t save what\'s here first — nothing was changed.' });
-    let m; try{ m = merge(readData(DATA_DIR), s.data, freeLand(land())); }catch(e){ if(e.status) return res.status(e.status).json({ error: e.message }); throw e; } const at = Date.now(), now = { lastSyncAt: at, snapshotAt: num(s.createdAt), from: { edition: String(s.from && s.from.edition || '').slice(0, 20), host: String(s.from && s.from.host || '').slice(0, 120) }, report: m.report };
+    let m; try{ m = merge(readData(DATA_DIR), s.data, freeLand(land())); }catch(e){ if(e.status) return res.status(e.status).json({ error: e.message }); throw e; } const at = Date.now(), now = { lastImportAt: at, snapshotAt: num(s.createdAt), from: { host: String(s.from && s.from.host || '').slice(0, 120) }, report: m.report };
     try{ const b = build(DATA_DIR, who(req)); delete b.files; writeJsonAtomic(path.join(DATA_DIR, BEFORE), b, { mode: 0o600 }); writeJsonAtomic(path.join(DATA_DIR, PENDING), { out: m.out, sync: now }, { mode: 0o600 }); }catch(e){ console.error('import', e && e.message); return res.status(503).json({ error: 'Couldn\'t save it — nothing was changed.' }); }   // (what was here before is kept, in before-import.json)
-    busy = true; sec.event('admin_snapshot', { what: 'in', ip: sec.ipTag(sec.ipOf(req)) }); res.json({ ok: true, lastSyncAt: at, counts: counts(m.out), report: m.report, files: filesOf(m.out).length, startedAt }); restart();
+    busy = true; sec.event('admin_snapshot', { what: 'in', ip: sec.ipTag(sec.ipOf(req)) }); res.json({ ok: true, lastImportAt: at, counts: counts(m.out), report: m.report, files: filesOf(m.out).length, startedAt }); restart();
   });
   app.post('/api/admin/snapshot/files', (req, res)=>{
     const L = arr(req.body && req.body.files), known = new Set(filesOf(readData(DATA_DIR))); let saved = 0, skipped = 0; if(!L.length || L.length > 2000) return res.status(400).json({ error: 'No files in there.' });

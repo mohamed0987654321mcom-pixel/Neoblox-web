@@ -44,4 +44,7 @@ function sweepTemp(dir){
   for(const n of names) if(/\.json\.tmp\.\d+\.[0-9a-f]{8}$/.test(n)) try{ fs.unlinkSync(path.join(dir, n)); }catch(e){}
 }
 
-module.exports = { writeJsonAtomic, readJson, sweepTemp };
+// the next free number. ids: the ones there are ('12', 12 or 'ugc_12')
+function nextId(ids){ let top = 0; for(const v of ids){ const n = parseInt(String(v).replace(/^\D+/, ''), 10); if(n > top) top = n; } return top + 1; }
+
+module.exports = { writeJsonAtomic, readJson, sweepTemp, nextId };

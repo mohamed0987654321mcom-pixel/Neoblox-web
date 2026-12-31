@@ -6,11 +6,7 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "test": "node test/api.test.js && node test/avenue.test.js && node test/war.test.js && node test/cloudflare.test.js",
-    "backup:setup": "npm --prefix worker install",
-    "backup:dev": "worker/node_modules/.bin/wrangler dev",
-    "backup:deploy": "worker/node_modules/.bin/wrangler deploy",
-    "backup:sync": "node tools/migrate-to-cloudflare.js"
+    "test": "node test/api.test.js && node test/avenue.test.js && node test/war.test.js"
   },
   "engines": {
     "node": ">=18"

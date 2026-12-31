@@ -44,7 +44,7 @@ function installUgc(app, ctx){
 
   let db = (()=>{ try{ return JSON.parse(fs.readFileSync(FILE, 'utf8')); }catch(e){ return null; } })() || {};
   db.items = Array.isArray(db.items) ? db.items : [];
-  db.nextId = require('./edition').nextId(db.items.map(i => i.id).concat((db.nextId || 1) - 1));
+  db.nextId = require('./store').nextId(db.items.map(i => i.id).concat((db.nextId || 1) - 1));
   const byId = new Map(db.items.map(i => [i.id, i]));
   function save(){
     try{
