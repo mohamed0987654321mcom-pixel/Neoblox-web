@@ -11,6 +11,10 @@
 //    never steep enough to tear a piece off (test/avenue.test.js floods the map to check).
 //  - Every height is "lowland" (gentle, 8 km and wider) + "relief" (hills, canyons, peaks). Relief fades to
 //    nothing next to highways and airfields, so roads run through valleys and runways are flat.
+//  - A country can be a biome of its own (G.setCountryBiomes): inside its border the hills, the ground and what grows there
+//    become another landscape, blended in over the first few kilometres. What's level stays level: the lowland, the coast,
+//    the highways, runways and capitals don't move. When the whole biome is the game, it also gets level places all over
+//    it for the game to stand on (G.padAt), or a network of roads to race on (G.streetAt).
 'use strict';
 (function(root, make){
   const G = make();
@@ -168,8 +172,9 @@
     // (towards the rim of its circle it turns into what the main land would be there, so a link looks the same from both sides)
     const rim = sm(CFAR - 1000000, CFAR - 60000, hypot_(x - q.x, z - q.z)); if(rim > 0){ const [e, f, g, h] = out; mainClimate(x, z, s, out); out[0] = lerp(e, out[0], rim); out[1] = lerp(f, out[1], rim); out[2] = lerp(g, out[2], rim); out[3] = lerp(h, out[3], rim); } return out; }
   // out: [desert, alpine, emerald, golden] adding up to 1 (s: how far inland)
-  G.climate = function(x, z, s, out){
-    const cn = contAt(x, z); return cn ? contClimate(cn, x, z, s, out) : mainClimate(x, z, s, out); };
+  const natural = (x, z, s, out)=>{ const cn = contAt(x, z); return cn ? contClimate(cn, x, z, s, out) : mainClimate(x, z, s, out); };
+  // (inside a biome country: more and more what its landscape is made of)
+  G.climate = function(x, z, s, out){ natural(x, z, s, out); const B = BIOS.length ? bioAt(x, z) : null; if(B && B.w > 0){ const a = B.b.sty.base; for(let i = 0; i < 4; i++) out[i] = lerp(out[i], a[i], B.w); } return out; };
   function mainClimate(x, z, s, out){
     // (far beyond the main land, out where two continents may be joined: a mild coast)
     const m = max(abs(x), abs(z)); if(m > 7000000){ const k = sm(7000000, 8200000, m); if(k < 1) landClimate(x, z, s, out); else out[0] = out[1] = out[2] = out[3] = 0; for(let i = 0; i < 4; i++) out[i] = lerp(out[i], i === 3 ? 1 : 0, k); return out; } return landClimate(x, z, s, out);
@@ -183,7 +188,7 @@
   }
   const cq = new Float64Array(4);
   G.metro = (x, z)=> sm(16000, 7000, max(0, abs(x - 12000) - 14000) + max(0, abs(z) - 1500));
-  G.biome = function(x, z){ const s = G.coast(x, z); if(s < 0) return G.BIOMES[5]; if(G.metro(x, z) > 0.4) return G.BIOMES[0]; G.climate(x, z, s, cq); let b = 0; for(let i = 1; i < 4; i++) if(cq[i] > cq[b]) b = i; return G.BIOMES[b + 1]; };
+  G.biome = function(x, z){ const s = G.coast(x, z); if(s < 0) return G.BIOMES[5]; if(G.metro(x, z) > 0.4) return G.BIOMES[0]; G.climate(x, z, s, cq); let b = 0; for(let i = 1; i < 4; i++) if(cq[i] > cq[b]) b = i; const o = G.BIOMES[b + 1], B = BIOS.length ? bioAt(x, z) : null; return B && B.w > 0.5 ? { key: o.key, style: B.b.style, name: B.b.sty.name, icon: B.b.sty.icon, of: B.b.parcelId } : o; };
 
   // ================================================================== the shape of the land
   const LL = (x, z, s)=>{ // lowland: smooth enough to drive over
@@ -199,7 +204,7 @@
   // 880 km from the next, clear of Lobby Avenue, of the highways, of every airfield and of any land games may bring later.
   // The middle of a parcel is kept flat for a capital, with its runway beside it, whether or not anyone's there yet.
   const PT = [[90, -425, 11, 3], [-243, 372, 48, 3], [563, 689, 21, 3], [-763, -560, 58, 2], [793, -925, 31, 0], [-1361, 192, 4, 2], [-349, -1326, 41, 3], [-982, 967, 14, 2], [1703, 107, 51, 0], [-1619, -637, 24, 2], [1357, 1169, 61, 0], [1644, -753, 34, 0], [678, 1749, 7, 3], [285, -1914, 44, 1], [-702, 1877, 17, 3], [-1339, -1637, 54, 2], [-634, -2137, 27, 1], [-2194, 425, 0, 2], [2157, 841, 37, 0], [-1953, 1373, 10, 2], [1105, -2181, 47, 1], [1897, -1580, 20, 0], [2493, -233, 57, 0], [-1531, 2126, 30, 2], [-2697, -273, 3, 2], [-637, 2759, 40, 3], [513, 2812, 13, 3], [-2190, -1864, 50, 2], [1927, 2182, 23, 0], [2688, -1187, 60, 0], [-2759, 1074, 33, 2], [-58, -2966, 6, 1], [2973, 545, 43, 0], [807, -2991, 16, 1], [-933, -3028, 53, 1], [1857, -2614, 26, 1], [2725, 1808, 63, 0], [-2340, 2442, 36, 2], [-1823, -2848, 9, 2], [1621, 2996, 46, 0], [-3030, -1634, 19, 2], [3517, -307, 56, 0], [2947, -2012, 29, 1], [3418, 1282, 2, 0], [-1206, 3424, 39, 3], [-3528, -905, 12, 2], [966, 3553, 49, 0], [3557, -1166, 22, 3], [-3627, 1048, 59, 2], [-2876, -2484, 32, 2], [-504, -3777, 5, 2], [-2056, 3261, 42, 2], [2694, -2834, 15, 1], [1186, -3766, 52, 3], [-487, 3911, 25, 3], [-3200, 2430, 62, 2], [-4012, 269, 35, 2], [342, -4009, 8, 3], [4060, 702, 45, 0], [2415, 3325, 18, 0], [-2444, -3449, 55, 2], [-3886, -1711, 28, 2], [3811, -1993, 1, 0], [1761, 3941, 38, 0], [3835, 2035, 11, 0], [3421, 2806, 48, 0], [2213, -3824, 21, 3], [-4140, 1759, 58, 3], [3562, -2928, 31, 0], [-3289, -3242, 4, 2], [-2008, 4170, 41, 3], [-2785, 3725, 14, 2], [3049, -3619, 51, 0], [-4052, -2754, 24, 3], [-3734, 3382, 61, 3]];
-  G.CORE = 300000; G.TIERS = { 1: { r: 300000, len: 2400, cap: 262 }, 2: { r: 800000, len: 4000, cap: 410 }, 3: { r: 1500000, len: 4000, cap: 560, dual: true }, 4: { r: 6500000, len: 4000, cap: 560, dual: true } };   // (metres: how far its border is, how long its runway, how far its capital's paving goes)
+  G.CORE = 300000; G.TIERS = { 1: { r: 300000, len: 2400, cap: 262 }, 2: { r: 800000, len: 4000, cap: 410 }, 3: { r: 1500000, len: 4000, cap: 560, dual: true }, 4: { r: 6500000, len: 4000, cap: 560, dual: true }, 5: { r: 1250000, len: 4000, cap: 560, dual: true } };   // (metres: how far its border is, how long its runway, how far its capital's paving goes)
   const CAPB = G.CAPB = 1260, sites = new Map(), SCELL = 131072;      // CAPB: how far the capital's middle is from the runway's
   const KEYS = G.LAND_KINDS = ['desert', 'alpine', 'emerald', 'golden'];
   function parcel(id, n, i, k, h, b, more){
@@ -220,7 +225,7 @@
   // country that's nearest for its size. So borders never cross, whoever grows. Nobody's border goes over the sea to another
   // continent; and on a continent, what's nobody else's is its owner's. (Lobby Avenue and 60 km round it are nobody's)
   G.countryAt = function(C, x, z){
-    const ax = x < C0X ? C0X - x : x > C1X ? x - C1X : 0; if(ax * ax + z * z < 3.6e9) return null; const on = contAt(x, z), of = on ? on.id : undefined; let b = null, bk = 1, lord = null; for(const c of C){ const p = c.p || (c.p = G.parcel(c.id || c.parcelId)); if(!p || p.cont !== of) continue; const dx = x - p.x, dz = z - p.z, d = sqrt(dx * dx + dz * dz); if(d < G.CORE) return c; if(c.tier > 3){ lord = c; continue; } const k = d / G.TIERS[c.tier].r; if(k < bk){ bk = k; b = c; } } return b || lord;
+    const ax = x < C0X ? C0X - x : x > C1X ? x - C1X : 0; if(ax * ax + z * z < 3.6e9) return null; const on = contAt(x, z), of = on ? on.id : undefined; let b = null, bk = 1, lord = null; for(const c of C){ const p = c.p || (c.p = G.parcel(c.id || c.parcelId)); if(!p || p.cont !== of) continue; const dx = x - p.x, dz = z - p.z, d = sqrt(dx * dx + dz * dz); if(d < G.CORE) return c; if(c.tier === 4){ lord = c; continue; } const k = c.region ? G.regionK(c.rg || (c.rg = G.region(c.region)), x, z) : d / G.TIERS[c.tier].r; if(k < bk){ bk = k; b = c; } } return b || lord;
   }; const C0X = -5400, C1X = 45000;
   // metres outside the flat plate of the nearest airfield (Infinity: none near)
   const fq = { f: null, d: Infinity, a: 0, b: 0 };           // (a, b: how far past the runway's ends, and off its line)
@@ -232,13 +237,12 @@
   // ridges on ridges, 0..1: mountains
   function ridges(x, z, wl, n, step, s, gain){ let amp = 0.52, w = 1, sum = 0, tot = 0; for(let i = 0; i < n; i++){ if(wl < step * 2.2) break; let r = 1 - abs(N(x, z, wl, s + i)); r *= r; r *= w; w = clamp(r * 1.7, 0, 1); sum += r * amp; tot += amp; amp *= gain || 0.47; wl *= 0.43; } return tot ? sum / 0.98 : 0; }
   // the height of the land. step: how far apart the samples are (detail finer than that is left out)
-  G.elev = function(x, z, step, info){
-    step = step || 2; const s = G.coast(x, z, step); let h = low(x, z, s); if(info) info[0] = s; if(s <= 0){ if(info) info[1] = 0; return h; }
+  function land(x, z, step, info){ const s = G.coast(x, z, step); let h = low(x, z, s); if(info) info[0] = s; if(s <= 0){ if(info) info[1] = 0; return h; }
     let big = sm(40, 1500, s), small = sm(30, 260, s), ry = null, rb = 0; const r = near(x, z).length ? G.road(x, z) : null, city = cityD(x, z, s), fd = field(x, z);
     if(r){ big *= sm(170, 7600, r[0]); small *= sm(22, 420, r[0]); if(r[0] < 46){ rb = 1 - sm(17, 46, r[0]); ry = low(r[1], r[2], G.coast(r[1], r[2])); } }
     if(city < 9000){ big *= sm(260, 2600, city); small *= sm(0, 500, city); } if(fd.f){ big *= sm(900, 7800, fd.d); small *= sm(0, 900, fd.d); }
     if(big > 0.001 || small > 0.001){
-      G.climate(x, z, s, cq); const des = cq[0], alp = cq[1], emr = cq[2], gold = cq[3]; let b = 0, q = 0;
+      const B = BIOS.length ? bioAt(x, z) : null, bw = B ? B.w : 0, bp = B ? B.p : 0, bb = B && B.b; let b = 0, q = 0; if(bw < 1){ natural(x, z, s, cq); const des = cq[0], alp = cq[1], emr = cq[2], gold = cq[3];
       if(alp > 0.004){ const m = ridges(x + 2600 * N(x, z, 21000, 101), z, 46000, 9, step, 110, 0.53); const rg = 0.55 + 0.75 * sm(0.25, 0.95, 1 - abs(N(x, z, 170000, 103))); b += alp * (90 + 5600 * (1 - Math.exp(-1.15 * rg * m * m * (1.35 - 0.35 * m)))); q += alp * 14 * N(x, z, 210, 102); }
       if(des > 0.004){ // mesas in steps, canyons cut into them, dunes between
         const p = sm(-0.10, 0.34, 0.55 * N(x, z, 230000, 120) + 0.8 * N(x, z, 41000, 121) + 0.40 * N(x, z, 9100, 122) + 0.13 * N(x, z, 2100, 123)), lv = p * 5, fl = floor(lv), up = (fl + sm(0.70, 0.98, lv - fl)) / 5, can = min(abs(N(x, z, 23000, 124)) * 1.0, abs(N(x, z, 8700, 125)) * 1.7 + 0.03) + 0.018 * N(x, z, 900, 126), cut = 1 - sm(0.012, 0.075, can); const bt = (1 - p) * sm(0.36, 0.44, N(x, z, 5300, 131) + 0.10 * N(x, z, 900, 132)); b += des * (up * 470 + p * 60 - cut * up * 390 + bt * (170 + 130 * N(x, z, 21000, 133)) * (0.82 + 0.18 * sm(0.47, 0.50, N(x, z, 5300, 131) + 0.10 * N(x, z, 900, 132))));
@@ -249,7 +253,9 @@
       // round every capital a ring of them, 5 to 20 km out (its airport's own valley stays open)
       { const nr = fd.f ? 0.62 * sm(3200, 9500, fd.d) * sm(29500, 17000, fd.d) : 0, mk = Math.max(nr, sm(0.06, 0.40, N(x, z, 88000, 175) + 0.42 * N(x, z, 34000, 176))) * (1 - 0.86 * alp) * sm(900, 9000, s); if(mk > 0.004){ const rd_ = ridges(x + 1700 * N(x, z, 12500, 177), z + 1700 * N(x, z, 12500, 178), 17500, 8, step, 180, 0.50), fo = 0.5 + 0.5 * N(x, z, 5200, 179), up = mk * (3300 * Math.pow(rd_, 1.55) + 210 * fo * fo), cut = des > 0.004 ? des * 0.5 : 0; b += cut ? lerp(up, floor(up / 88 + 0.5) * 88 + 88 * (sm(0.34, 0.66, up / 88 + 0.5 - floor(up / 88 + 0.5)) - 0.5), cut) : up; } }
       // river valleys: long winding cuts right through the high ground, down to the plain
-      if(b > 12){ const rv = abs(N(x, z, 52000, 186) + 0.20 * N(x, z, 9000, 187)); if(rv < 0.11) b *= 1 - 0.88 * (1 - 0.6 * alp) * (1 - sm(0.010, 0.11, rv)); }
+      if(b > 12){ const rv = abs(N(x, z, 52000, 186) + 0.20 * N(x, z, 9000, 187)); if(rv < 0.11) b *= 1 - 0.88 * (1 - 0.6 * alp) * (1 - sm(0.010, 0.11, rv)); } }
+      // a biome country's own hills. (the border itself lies in a dip, so neither side ends in a wall)
+      if(bw > 0){ landscape(bb.style, x, z, step, lq); b = lerp(b, lq[0], bw); q = lerp(q, lq[1], bw); } if(bp > 0) b *= 1 - 0.62 * bp;
       // the mountains behind the city
       if(z < 0 && z > -60000 && x > -60000 && x < 110000){ const k = sm(-1200, -7000, z) * sm(-60000, -30000, z) * sm(-60000, -20000, x) * sm(110000, 60000, x); if(k > 0) b += k * (90 + 2700 * Math.pow(ridges(x, z, 9200, 8, step, 160), 1.6)); }
       if(step < 24) q += 0.9 * N(x, z, 61, 161) + (step < 6 ? 0.22 * N(x, z, 17, 162) : 0); h += b * big + q * small;
@@ -258,10 +264,154 @@
     if(fd.f){ const k = sm(9500, 2900, fd.b) * sm(26000, 17500, fd.a); if(k > 0){ const cap = fd.f.y + 45 + fd.a * 0.012 + max(0, fd.b - 1500) * 0.02; if(h > cap) h = lerp(h, cap + (h - cap) * 0.05, k); } }
     h = max(h, s < 34 ? s * TOP / 34 : TOP * 0.8); if(ry !== null) h = lerp(h, ry - 0.3, rb); if(fd.f && fd.d < 900) h = lerp(fd.f.y - 0.3, h, sm(0, 900, fd.d)); if(city === 0 && s > 34) h = TOP - 0.3; if(info) info[1] = rb;
     return h;
-  };
+  }
+  // … and where a whole biome is a game: with the level places and the roads it needs
+  G.elev = function(x, z, step, info){ step = step || 2; const h = land(x, z, step, info); return FULL && step <= 130 && h > 1.2 ? worked(x, z, step, h, info) : h; };
   // the height of the highway's surface next to a spot (r from G.road)
   G.roadY = (r)=> low(r[1], r[2], G.coast(r[1], r[2]));
 
+  // ================================================================== biome countries: a country that's a landscape of its own, border to border
+  // What its owner picks (countries.js): a capital with the game in it, a biome with the game in it, or a biome that is the game.
+  // fx: how much of [glowing cracks, neon lines, snow, wet ground]; grow: [how many plants, which (−1: none), how big]
+  G.WORLD_MODES = ['capital', 'biome_country', 'full_biome_game'];
+  const STY = G.BIOME_STYLES = {
+    volcanic: { name: 'Volcanic', icon: '🌋', base: [0, 0, 0, 1], pal: { ground: '#2e2523', cliff: '#1a171c', glow: '#ff5a1a', sky: '#ff8a5c' }, fx: [1, 0, 0, 0.1], grow: [0.10, [5, 5, 6, -1], 1] },
+    cyber_neon: { name: 'Cyber Neon', icon: '🌆', base: [0, 0, 0, 1], pal: { ground: '#151824', cliff: '#1e2136', glow: '#29e7ff', sky: '#c86bff' }, fx: [0, 1, 0, 0.9], grow: [0.04, [5, -1], 1] },
+    frost_crystal: { name: 'Frost Crystal', icon: '❄️', base: [0, 1, 0, 0], pal: { ground: '#e4eef7', cliff: '#8fb8d2', glow: '#7fe9ff', sky: '#a9d8ff' }, fx: [0, 0, 1, 0.2], grow: [0.55, [1, 1, 1, 5], 1.1] },
+    golden_dunes: { name: 'Golden Dunes', icon: '🏜️', base: [1, 0, 0, 0], pal: { ground: '#e0ae6c', cliff: '#c4854a', glow: '#ffd27a', sky: '#ffd9a0' }, fx: [0, 0, 0, 0], grow: [0.08, [0, 4, 4, 6], 1.1] },
+    emerald_wilds: { name: 'Emerald Wilds', icon: '🌳', base: [0, 0, 1, 0], pal: { ground: '#3f6b2c', cliff: '#59644e', glow: '#8dffb0', sky: '#bfe8c8' }, fx: [0, 0, 0, 0.35], grow: [2.1, [2, 2, 1, 3, 3, 6], 1.25] },
+    thunder_storm: { name: 'Thunder Storm', icon: '⛈️', base: [0, 0, 0, 1], pal: { ground: '#3d4249', cliff: '#2b2f38', glow: '#8fd0ff', sky: '#8ea2c4' }, fx: [0.22, 0, 0, 0.75], grow: [0.16, [1, 5, 5, -1], 0.9] },
+    sky_floating: { name: 'Sky Islands', icon: '🏝️', base: [0, 0, 1, 0], pal: { ground: '#7fae62', cliff: '#d2c4aa', glow: '#ffe9a8', sky: '#bfe0ff' }, fx: [0, 0, 0, 0], grow: [0.85, [3, 3, 3, 1, 6], 1] },
+  }; const STYK = Object.keys(STY); STYK.forEach(k=> STY[k].key = k); G.BIOME_STYLE_KEYS = ['auto'].concat(STYK);
+  const rgb = (h)=> [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)], mixHex = (a, b, t)=>{ const x = rgb(a), y = rgb(b); return '#' + x.map((v, i)=> Math.round(lerp(v, y[i], t)).toString(16).padStart(2, '0')).join(''); }, okHex = (h)=> typeof h === 'string' && /^#[0-9a-f]{6}$/i.test(h);
+  // 'auto': worked out from the game's own light and the country's flag
+  G.autoStyle = function(c){
+    if(c.gameKind === 'builtin') return c.gameId === 'tb' ? 'thunder_storm' : c.gameId === 'race' ? 'cyber_neon' : 'sky_floating'; const sky = c.game && c.game.sky, [r, g, b] = rgb(okHex(c.flag && c.flag.primary) ? c.flag.primary : '#3f6b2c'), hi = max(r, g, b), lo = min(r, g, b), d = hi - lo; if(sky === 'night') return 'cyber_neon'; if(d < 26) return hi > 150 ? 'frost_crystal' : 'thunder_storm';
+    const hue = (hi === r ? (g - b) / d + 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4) % 6 * 60; if(sky === 'sunset') return hue < 20 || hue > 320 ? 'volcanic' : 'golden_dunes'; return hue < 18 || hue > 335 ? 'volcanic' : hue < 68 ? 'golden_dunes' : hue < 165 ? 'emerald_wilds' : hue < 215 ? 'frost_crystal' : hue < 255 ? 'sky_floating' : 'cyber_neon';
+  };
+  // what a country's biome looks like: { style, palette }
+  G.biomeLook = function(c){
+    const auto = !STY[c.biomeStyle], style = auto ? G.autoStyle(c) : c.biomeStyle, p = Object.assign({}, STY[style].pal), f = c.flag || {}, acc = okHex(c.accentColor) ? c.accentColor : okHex(f.accent) ? f.accent : p.glow; if(auto && okHex(f.primary) && okHex(f.secondary)){ p.ground = mixHex(p.ground, f.primary, 0.20); p.cliff = mixHex(p.cliff, f.secondary, 0.12); p.sky = mixHex(p.sky, f.primary, 0.22); p.glow = mixHex(p.glow, acc, 0.6); } else if(style === 'cyber_neon'){ const q = rgb(acc); if(max(...q) - min(...q) > 110) p.glow = mixHex(p.glow, acc, 0.75); }   /* (the country's own colour, if it's one that can glow) */ return { style, palette: p };
+  };
+
+  // ---- the big biomes of the continent: 1,900 to 2,200 km wide, each for one country to rule. Its capital goes on a spot inside that's free
+  const regR = (q, a)=> q.r * (1 + 0.10 * sin(2 * a + q.p[0]) + 0.06 * sin(3 * a + q.p[1]) + 0.035 * sin(5 * a + q.p[2]));
+  G.regionK = (q, x, z)=>{ const dx = x - q.x, dz = z - q.z; return sqrt(dx * dx + dz * dz) / regR(q, Math.atan2(dz, dx)); };
+  G.REGIONS = [['B01', 'Sunspire Desert', '🏜️', 'golden_dunes', 1900, 500, 1000], ['B02', 'Frostcrest Alps', '🏔️', 'frost_crystal', 250, -2450, 1050], ['B03', 'Emerald Highlands', '🌲', 'emerald_wilds', -2900, -900, 1000], ['B04', 'Thunder Frontier', '⛈️', 'thunder_storm', 2700, -1650, 950], ['B05', 'Golden Coast', '🏖️', 'sky_floating', -1200, 3050, 950], ['B06', 'Aurora Cape', '🌋', 'volcanic', 2950, 2800, 980]].map(([id, name, icon, style, x, z, r], n)=>{ const g = G.rng(hash(n, 85, 507)), q = { id, n, name, icon, style, x: Math.round(x * 1000 / 1024) * 1024, z: Math.round(z * 1000 / 1024) * 1024, r: r * 1000, p: [g() * 6.283, g() * 6.283, g() * 6.283] }; q.parcels = G.PARCELS.filter(p=> !p.cont && G.regionK(q, p.x, p.z) < 0.86).sort((a, b)=> hypot_(a.x - q.x, a.z - q.z) - hypot_(b.x - q.x, b.z - q.z)).map(p=> p.id); return q; });
+  G.region = (id)=> G.REGIONS.find(q=> q.id === id) || null; G.regionOf = (parcel)=> G.REGIONS.find(q=> q.parcels.includes(parcel)) || null;
+  // where a country's border can reach: { x, z, r }
+  G.extent = function(c){ const q = c.region && G.region(c.region), p = G.parcel(c.parcelId || c.id); return q ? { x: q.x, z: q.z, r: max(q.r * 1.2, hypot_(q.x - p.x, q.z - p.z) + G.CORE) } : { x: p.x, z: p.z, r: G.TIERS[c.tier].r }; };
+
+  // ---- who's a biome now. G.biomeList(countries): what the server says about everyone → the short list everybody (this page, its workers)
+  // needs to make the same land. nb: whose borders it goes round
+  G.biomeList = function(L){
+    const out = []; for(const c of L){ if(!c || !(c.worldMode === 'biome_country' || c.worldMode === 'full_biome_game')) continue; const p = G.parcel(c.parcelId); if(!p) continue; const k = G.biomeLook(c), e = G.extent(c), nb = []; for(const o of L){ if(o === c) continue; const q = G.parcel(o.parcelId); if(!q || q.cont !== p.cont || o.tier === 4) continue; const f = G.extent(o); if(c.tier === 4 || hypot_(e.x - f.x, e.z - f.z) < e.r + f.r + 20000) nb.push([o.parcelId, o.tier, o.region || 0]); }
+      out.push({ parcelId: c.parcelId, x: e.x, z: e.z, radiusM: e.r, tier: c.tier, region: c.region || 0, worldMode: c.worldMode, biomeStyle: k.style, palette: k.palette, gameKind: c.gameKind === 'builtin' ? c.gameId : 'world', gameId: c.gameKind === 'builtin' ? c.gameId : String(c.gameId), nb: nb.sort((a, b)=> a[0] < b[0] ? -1 : 1) }); }
+    return out.sort((a, b)=> a.parcelId < b.parcelId ? -1 : 1);
+  };
+  const BIOS = G.BIOMES_UP = [], BC = 262144, bcells = new Map(); let FULL = false, bK = NaN, bL = null, bqX = NaN, bqZ = NaN, bqN = false; const bq = { b: null, e: -1e9, w: 0, p: 0 }, lq = [0, 0], bytes = (h)=> rgb(h).map(v=>{ v /= 255; return Math.round(sqrt(v < 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)) * 255); });
+  // makes the land fit `list` → the round pieces of it that aren't what they were: [{ x, z, far }] (nothing's different: none)
+  G.setCountryBiomes = function(list){
+    const was = new Map(BIOS.map(b=> [b.parcelId, b])), now = [], areas = []; for(const m of Array.isArray(list) ? list : []){
+      const p = G.parcel(m.parcelId); if(!p || !STY[m.biomeStyle]) continue; const sig = JSON.stringify(m), old = was.get(m.parcelId); if(old && old.sig === sig){ was.delete(m.parcelId); now.push(old); continue; } const zone = (id, tier, region)=>{ const s = G.parcel(id); return s && { px: s.x, pz: s.z, q: region ? G.region(region) : null, x: s.x, z: s.z, R: region ? G.region(region).r : G.TIERS[tier].r }; }, pal = m.palette || STY[m.biomeStyle].pal, a = zone(m.parcelId, m.tier, m.region);
+      now.push(Object.assign(a, { parcelId: m.parcelId, tier: m.tier, sig, style: m.biomeStyle, sty: STY[m.biomeStyle], palette: pal, map: [rgb(pal.ground), rgb(pal.cliff), rgb(pal.glow)], col: [bytes(pal.ground), bytes(pal.cliff), bytes(pal.glow)], full: m.worldMode === 'full_biome_game', kind: m.gameKind === 'tb' || m.gameKind === 'race' ? m.gameKind : 'world', gameId: m.gameId, lord: m.tier === 4 ? CONTS.find(q=> q.id === m.parcelId) || null : null, cont: p.cont, seed: hash(p.n, 86, 508), nb: (m.nb || []).map(o=> zone(o[0], o[1], o[2])).filter(Boolean), far: m.radiusM + 16000, cx: m.x, cz: m.z, pads: new Map(), net: null })); areas.push({ x: m.x, z: m.z, far: m.radiusM + 16000 }); if(old){ areas.push({ x: old.cx, z: old.cz, far: old.far }); was.delete(m.parcelId); }
+    }
+    for(const o of was.values()) areas.push({ x: o.cx, z: o.cz, far: o.far }); if(!areas.length) return areas; BIOS.length = 0; BIOS.push(...now); FULL = BIOS.some(b=> b.full); bcells.clear(); bK = NaN; bqX = NaN;
+    for(const b of BIOS) for(let i = floor((b.cx - b.far) / BC); i <= floor((b.cx + b.far) / BC); i++) for(let k = floor((b.cz - b.far) / BC); k <= floor((b.cz + b.far) / BC); k++){ const x0 = max(i * BC - b.cx, 0, b.cx - (i + 1) * BC), z0 = max(k * BC - b.cz, 0, b.cz - (k + 1) * BC); if(hypot_(x0, z0) > b.far) continue; const key = i * 1000003 + k; if(!bcells.has(key)) bcells.set(key, []); bcells.get(key).push(b); } areas.forEach(fresh); return areas;
+  };
+  const kIn = (o, x, z)=> o.q ? G.regionK(o.q, x, z) : hypot_(x - o.px, z - o.pz) / o.R;
+  // metres inside b's border (about; below 0: outside it). Says yes and no exactly where G.countryAt does
+  function edgeOf(b, x, z){
+    const cn = contAt(x, z); if((cn ? cn.id : undefined) !== b.cont) return -1e9; const core = G.CORE - hypot_(x - b.px, z - b.pz); let e; if(b.lord) e = CFAR - 200000 - hypot_(x - b.px, z - b.pz); else { const k = kIn(b, x, z); e = (1 - k) * b.R; if(e > -12000) for(const o of b.nb){ const v = (kIn(o, x, z) - k) / (1 / b.R + 1 / o.R); if(v < e) e = v; } }
+    for(const o of b.nb){ const c = hypot_(x - o.px, z - o.pz) - G.CORE; if(c < e) e = c; if(b.lord){ const v = (kIn(o, x, z) - 1) * o.R; if(v < e) e = v; } } if(core > e) e = core; if(!b.cont){ const ax = x < C0X ? C0X - x : x > C1X ? x - C1X : 0; e = min(e, hypot_(ax, z) - 60000); if(LANDS.length) for(const q of landsAt(x, z)){ const v = -inLand(q, x, z); if(v < e) e = v; } } return e;
+  }
+  // the biome country a spot is in, or just outside: { b, e: metres inside its border, w: how much of its landscape there is (0..1), p: how near the border (0..1) } or null.
+  // (always the same object: copy what you keep)
+  const bioAt = G.bioAt = function(x, z){
+    if(!BIOS.length) return null; if(x === bqX && z === bqZ) return bqN ? null : bq; bqX = x; bqZ = z; bqN = true; const k = floor(x / BC) * 1000003 + floor(z / BC); if(k !== bK){ bK = k; bL = bcells.get(k) || null; } if(!bL) return null; let best = null, be = -9000; for(const b of bL){ const e = edgeOf(b, x, z); if(e > be){ be = e; best = b; } } if(!best) return null;
+    bqN = false; bq.b = best; bq.e = be; bq.w = be <= 0 ? 0 : sm(0, 4200, be * (1 + 0.35 * N(x, z, 5200, 221))); bq.p = 1 - sm(0, 8000, abs(be)); return bq;
+  };
+  G.countryBiome = (id)=> BIOS.find(b=> b.parcelId === id) || null; G.edgeOf = edgeOf;
+
+  // ---- the seven landscapes: o[0] the big shapes, o[1] the small ones, in metres above the lowland
+  // one thing in every square of side `c` (never over its edge): how far from it, its size and height by luck
+  const cellq = { d: 0, a: 0, b: 0, on: false, x: 0, z: 0 };
+  function cellAt(x, z, c, s, odds){ const i = floor(x / c), k = floor(z / c), h = hash(i, k, s); cellq.on = (h & 255) < odds * 256; if(!cellq.on) return cellq; cellq.a = ((h >>> 8) & 255) / 255; cellq.b = ((h >>> 16) & 255) / 255; const h2 = hash(i, k, s + 1); cellq.x = (i + 0.5 + (((h2 >>> 4) & 255) / 255 - 0.5) * 0.36) * c; cellq.z = (k + 0.5 + (((h2 >>> 12) & 255) / 255 - 0.5) * 0.36) * c; cellq.d = hypot_(x - cellq.x, z - cellq.z); return cellq; }
+  // rivers of lava, and of light: how much of one a spot is (0..1). They run through valleys of their own
+  const flow = (x, z)=> abs(N(x, z, 7000, 173)), river = G.glowRiver = (sty, x, z)=> sty === 'volcanic' || sty === 'cyber_neon' ? sm(sty === 'volcanic' ? 0.024 : 0.013, sty === 'volcanic' ? 0.014 : 0.009, flow(x, z)) : 0;
+  function landscape(style, x, z, step, o){
+    let b = 0, q = 0;
+    if(style === 'volcanic'){ const m = ridges(x + 1500 * N(x, z, 12000, 231), z, 15500, 8, step, 232, 0.52); b = 50 + 1500 * Math.pow(m, 1.5); const c = cellAt(x, z, 23000, 234, 0.55); if(c.on){ const R = 4300 + c.a * 2300, r = 1 - c.d / R; if(r > 0){ b = b * (1 - 0.7 * sm(0, 0.5, r)) + (900 + 900 * c.b) * Math.pow(r, 1.45) * (1 + 0.10 * N(x, z, 900, 236)); if(c.d < R * 0.13) b -= 300 * sm(R * 0.13, R * 0.05, c.d); } } q = 9 * N(x, z, 420, 237) + (step < 60 ? 3 * abs(N(x, z, 95, 238)) : 0); }
+    else if(style === 'cyber_neon'){ const p = clamp(0.5 + 0.55 * N(x, z, 15000, 241) + 0.25 * N(x, z, 4600, 242), 0, 1.2) * 7, f = floor(p); b = (f + sm(0.90, 0.985, p - f)) * 78; const c = cellAt(x, z, 5200, 243, 0.30); if(c.on) b += (110 + 240 * c.a) * (1 - sm(0.90, 1.0, max(abs(x - c.x), abs(z - c.z)) / (330 + 420 * c.b))); q = 1.5 * N(x, z, 700, 245); }
+    else if(style === 'frost_crystal'){ const m = ridges(x + 1100 * N(x, z, 8000, 251), z, 17500, 9, step, 252, 0.54); b = 60 + 2500 * Math.pow(m, 1.7) + 130 * (0.5 + 0.5 * N(x, z, 9000, 253)); const c = cellAt(x, z, 2700, 254, 0.36); if(c.on){ const r = 1 - c.d / (230 + 280 * c.a); if(r > 0) b += (240 + 520 * c.b) * Math.pow(r, 1.4); } q = 6 * N(x, z, 280, 256); }
+    else if(style === 'golden_dunes'){ const v = 1 - abs(N(x + 700 * N(x, z, 6100, 261), z * 0.40, 2300, 262)), h = 110 + 190 * (0.5 + 0.5 * N(x, z, 21000, 263)), bt = sm(0.40, 0.47, N(x, z, 9400, 264)); b = v * v * h * (1 - bt) + bt * (210 + 120 * N(x, z, 15000, 265)); if(step < 200){ const w = 1 - abs(N(x + 90 * N(x, z, 700, 266), z * 0.34, 340, 267)); q = 26 * w * w * (1 - bt) + (step < 40 ? 1.6 * N(x, z, 70, 268) : 0); } }
+    else if(style === 'emerald_wilds'){ const m = ridges(x + 900 * N(x, z, 9000, 270), z, 13500, 8, step, 271, 0.5), h = 1300 * Math.pow(m, 1.35) + 170 * (0.5 + 0.5 * N(x, z, 19000, 272)), t = h / 135, f = floor(t); b = lerp(h, (f + sm(0.55, 0.92, t - f)) * 135, 0.72); const rv = abs(N(x, z, 21000, 273) + 0.25 * N(x, z, 4200, 274)); if(rv < 0.09) b *= 0.14 + 0.86 * sm(0.008, 0.09, rv); q = 12 * N(x, z, 1100, 275) + (step < 100 ? 5 * N(x, z, 330, 276) : 0); }
+    else if(style === 'thunder_storm'){ const p = N(x, z, 3600, 281) + 0.3 * N(x, z, 900, 282), k = sm(0.02, 0.38, N(x, z, 31000, 283)); b = 30 + 80 * sm(-0.06, 0.05, p) + 60 * sm(0.30, 0.38, p) + k * 1500 * Math.pow(ridges(x + 700 * N(x, z, 5200, 284), z, 12500, 8, step, 285, 0.54), 1.7); q = 5 * N(x, z, 260, 286) + (step < 40 ? 1.8 * abs(N(x, z, 60, 287)) : 0); }
+    else { const n = N(x, z, 15500, 291) + 0.2 * N(x, z, 4300, 292), pl = sm(-0.04, 0.05, n) * 0.6 + sm(0.28, 0.36, n) * 0.4; b = 40 + pl * 640; const c = cellAt(x, z, 1750, 293, 0.55); if(c.on){ const R = 95 + 175 * c.a, d = c.d * (1 + 0.10 * N(x, z, 160, 295)); b += (240 + 640 * c.b) * (1 - sm(0.84, 1.0, d / R)) + (60 + 120 * c.b) * (1 - sm(1.35, 1.52, d / R)); } q = 5 * N(x, z, 420, 296); }
+    if(style === 'volcanic' || style === 'cyber_neon'){ const f = flow(x, z); b *= 0.05 + 0.95 * sm(0.02, 0.15, f); q *= sm(0.015, 0.05, f); } o[0] = b; o[1] = q; return o;
+  }
+
+  // ---- when the whole biome is the game: level places for it to stand on, one in every square of 1,024 m (block games, Thunder Battle)
+  const PADC = G.PADC = 1024, PADR = G.PADR = 46, PADF = 150, clear = (x, z)=>{ if(G.coast(x, z) < 260) return false; const f = field(x, z); if(f.f && f.d < 620) return false; return !(near(x, z).length && (G.road(x, z) || [1e9])[0] < 330); };
+  // → { i, k, x, z, y, r: its lucky number } or null (none there: the sea, a highway, a runway, the border)
+  const padAt = G.padAt = function(b, i, k){
+    const key = i * 1000003 + k; let p = b.pads.get(key); if(p !== undefined) return p; if(b.pads.size > 6000) b.pads.clear(); p = null; const cx = (i + 0.5) * PADC, cz = (k + 0.5) * PADC; if(edgeOf(b, cx, cz) > 1100){ let bs = 1e9; for(let t = 0; t < 5; t++){ const h = hash(i * 5 + t, k, 87 + (b.seed & 1023)), x = Math.round(cx + ((h & 1023) / 1023 - 0.5) * 0.44 * PADC), z = Math.round(cz + (((h >>> 10) & 1023) / 1023 - 0.5) * 0.44 * PADC); if(!clear(x, z)) continue; const y = land(x, z, 16), n = [land(x + 58, z, 16), land(x - 58, z, 16), land(x, z + 58, 16), land(x, z - 58, 16)], s = max(...n.map(v=> abs(v - y))); if(s < bs){ bs = s; p = { i, k, x, z, y: Math.round((y * 2 + n[0] + n[1] + n[2] + n[3]) / 6 * 10) / 10, r: hash(i, k, 88 + (b.seed & 1023)) }; } } }
+    b.pads.set(key, p); return p;
+  };
+  // ---- … or roads, for a biome that's a race: a net of them, crossing about every 2 km
+  const GRADE = 0.20, RC = G.STREETC = 2048, SW = G.STREET_W = 11, SN = 40, SG = 256, okNode = (b, x, z)=> edgeOf(b, x, z) > 900 && G.coast(x, z) > 260 && !(field(x, z).f && fq.d < 260);
+  function nodeAt(b, i, k){ const t = b.net.nodes, key = i * 1000003 + k; let n = t.get(key); if(n !== undefined) return n; const h = hash(i, k, 89 + (b.seed & 1023)), x = Math.round((i + 0.5 + ((h & 1023) / 1023 - 0.5) * 0.46) * RC), z = Math.round((k + 0.5 + (((h >>> 10) & 1023) / 1023 - 0.5) * 0.46) * RC); n = null; if(okNode(b, x, z)){ let y = 0; for(const [a, c] of [[0, 0], [160, 0], [-160, 0], [0, 160], [0, -160], [300, 300], [-300, 300], [300, -300], [-300, -300]]) y += max(2, land(x + a, z + c, 32)) / 9; const r = near(x, z).length ? G.road(x, z) : null; if(r && r[0] < 60) y = G.roadY(r); n = { i, k, x, z, y: Math.max(2, y), r: h, e: [] }; } t.set(key, n); return n; }
+  function makeStreet(b, i, k, d){
+    const a = nodeAt(b, i, k), c = nodeAt(b, i + (d ? 0 : 1), k + (d ? 1 : 0)); if(!a || !c) return; if(hash(i * 2 + d, k, 90 + (b.seed & 1023)) % 100 < 9 || abs(a.y - c.y) > GRADE * 0.85 * hypot_(a.x - c.x, a.z - c.z)) return; const p = nodeAt(b, i - (d ? 0 : 1), k - (d ? 1 : 0)) || { x: 2 * a.x - c.x, z: 2 * a.z - c.z }, q = nodeAt(b, i + (d ? 0 : 2), k + (d ? 2 : 0)) || { x: 2 * c.x - a.x, z: 2 * c.z - a.z }, m1 = [(c.x - p.x) * 0.5, (c.z - p.z) * 0.5], m2 = [(q.x - a.x) * 0.5, (q.z - a.z) * 0.5], n = SN, X = new Float64Array(n + 1), Z = new Float64Array(n + 1), Y = new Float64Array(n + 1), L = new Float64Array(n + 1), dx = c.x - a.x, dz = c.z - a.z, l = hypot_(dx, dz), u = hash(i * 2 + d, k, 91 + (b.seed & 1023)), steep = abs(c.y - a.y) / l, amp = (50 + (u & 255) / 255 * 90) * ((u >> 8) & 1 ? 1 : -1) + 0, tw = steep > 0.06 ? 3 : 1 + ((u >> 9) & 1);
+    for(let s = 0; s <= n; s++){ const t = s / n, t2 = t * t, t3 = t2 * t, h0 = 2 * t3 - 3 * t2 + 1, h1 = t3 - 2 * t2 + t, h2 = 1 - h0, h3 = t3 - t2, w = amp * sin(t * PI * 2 * tw) * sm(0, 0.22, t) * sm(1, 0.78, t); X[s] = h0 * a.x + h1 * m1[0] + h2 * c.x + h3 * m2[0] - dz / l * w; Z[s] = h0 * a.z + h1 * m1[1] + h2 * c.z + h3 * m2[1] + dx / l * w; if(s) L[s] = L[s - 1] + hypot_(X[s] - X[s - 1], Z[s] - Z[s - 1]); }
+    const held = new Uint8Array(n + 1); for(let s = 1; s < n; s++){ if(G.coast(X[s], Z[s]) < 120) return; const f = field(X[s], Z[s]); if(f.f && f.d < 160) return; const r = near(X[s], Z[s]).length ? G.road(X[s], Z[s]) : null; if(r && r[0] < 60){ Y[s] = G.roadY(r); held[s] = 1; } else Y[s] = max(2, land(X[s], Z[s], 32)); } Y[0] = Y[1] = a.y; Y[n] = Y[n - 1] = c.y; held[0] = held[1] = held[n - 1] = held[n] = 1; for(let t = 0; t < 46; t++) for(let o = 1; o >= 0; o--) for(let s = 1 + o; s < n; s += 2) if(!held[s]) Y[s] = Y[s] * 0.30 + (Y[s - 1] + Y[s + 1]) * 0.35; const len = L[n], len0 = L[1], len1 = L[n - 1], gr = max(GRADE, steep * 1.1 * l / (len1 - len0)); for(let t = 0; t < 2; t++) for(let s = 1; s < n; s++){ if(held[s]) continue; Y[s] = clamp(Y[s], max(a.y - gr * (L[s] - len0), c.y - gr * (len1 - L[s])), min(a.y + gr * (L[s] - len0), c.y + gr * (len1 - L[s]))); Y[s] = clamp(Y[s], Y[s - 1] - gr * (L[s] - L[s - 1]), Y[s - 1] + gr * (L[s] - L[s - 1])); } for(let s = n - 1; s > 0; s--) if(!held[s]) Y[s] = clamp(Y[s], Y[s + 1] - gr * (L[s + 1] - L[s]), Y[s + 1] + gr * (L[s + 1] - L[s]));
+    const e = { key: i + ':' + k + ':' + d, a, c, X, Z, Y, L, n, len: L[n], r: u, id: b.net.edges.length }; b.net.edges.push(e); a.e.push(e); c.e.push(e); for(let s = 0; s < n; s++){ const x = (X[s] + X[s + 1]) / 2, z = (Z[s] + Z[s + 1]) / 2; for(let g = floor((x - 310) / SG); g <= floor((x + 310) / SG); g++) for(let w = floor((z - 310) / SG); w <= floor((z + 310) / SG); w++){ const kk = g * 1000003 + w; let q_ = b.net.grid.get(kk); if(!q_) b.net.grid.set(kk, q_ = []); q_.push(e, s); } }
+  }
+  // the roads round a spot are there after this. (made as they're needed; a long way from here they're forgotten)
+  const streets = G.streets = function(b, x, z){ if(!b.net || b.net.edges.length > 5000) b.net = { nodes: new Map(), done: new Set(), edges: [], grid: new Map(), at: NaN }; const n = b.net, i0 = floor(x / RC), k0 = floor(z / RC), at = i0 * 1000003 + k0; if(n.at === at) return n; n.at = at; for(let i = i0 - 1; i <= i0 + 1; i++) for(let k = k0 - 1; k <= k0 + 1; k++){ const key = i * 1000003 + k; if(n.done.has(key)) continue; n.done.add(key); makeStreet(b, i, k, 0); makeStreet(b, i, k, 1); } return n; };
+  // how high a road is, t of the way along its piece i. (it leaves its crossings level, for a piece)
+  const edgeY = G.edgeY = (e, i, t)=>{ const Y = e.Y, p1 = Y[i], p2 = Y[i + 1]; if(i === 0 || i === e.n - 1) return p1; const p0 = i === 1 ? p2 : Y[i - 1], p3 = i === e.n - 2 ? p1 : Y[i + 2]; return p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0))); };
+  // the height the land has to come to beside the roads (all of those near, the nearest most), and how far off the nearest is
+  const mix = { y: 0, d: 1e9 }; function streetMix(b, x, z){
+    const L = streets(b, x, z).grid.get(floor(x / SG) * 1000003 + floor(z / SG)); if(!L) return null; let W = 0, S = 0, near_ = 1e9, on_ = 0; for(let i = 0; i < L.length;){ const e = L[i]; let bd = 78400, bs = -1, bt = 0; for(; i < L.length && L[i] === e; i += 2){ const s = L[i + 1], ax = e.X[s], az = e.Z[s], dx = e.X[s + 1] - ax, dz = e.Z[s + 1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), ex = ax + dx * t - x, ez = az + dz * t - z, d = ex * ex + ez * ez; if(d < bd){ bd = d; bs = s; bt = t; } } if(bs < 0) continue; const d = sqrt(bd), y = edgeY(e, bs, bt); if(d < near_){ near_ = d; on_ = y; } const q = max(0.01, d - SW - 4), w = (1 - d / 280) * (1 - d / 280) / (q * q); W += w; S += w * y; }
+    if(near_ > 279) return null; mix.d = near_; mix.y = near_ < SW + 4 ? on_ : S / W; return mix;
+  }
+  const stq = { e: null, s: 0, d: 1e9, side: 0, y: 0, dx: 0, dz: 0, at: 0 };
+  // the nearest of them within 280 m: { e: which, s: which piece, d: how far from its middle, side, y: its height there, dx, dz: which way it runs, at: metres along } or null
+  const streetAt = G.streetAt = function(b, x, z){
+    const L = streets(b, x, z).grid.get(floor(x / SG) * 1000003 + floor(z / SG)); if(!L) return null; let bd = 78400, be = null, bs = 0, bt = 0; for(let i = 0; i < L.length; i += 2){ const e = L[i], s = L[i + 1], ax = e.X[s], az = e.Z[s], dx = e.X[s + 1] - ax, dz = e.Z[s + 1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), ex = ax + dx * t - x, ez = az + dz * t - z, d = ex * ex + ez * ez; if(d < bd){ bd = d; be = e; bs = s; bt = t; } }
+    if(!be) return null; const dx = be.X[bs + 1] - be.X[bs], dz = be.Z[bs + 1] - be.Z[bs], l = hypot_(dx, dz) || 1; stq.e = be; stq.s = bs; stq.d = sqrt(bd); stq.dx = dx / l; stq.dz = dz / l; stq.side = (x - be.X[bs]) * -stq.dz + (z - be.Z[bs]) * stq.dx; stq.y = edgeY(be, bs, bt); stq.at = lerp(be.L[bs], be.L[bs + 1], bt); return stq;
+  };
+  // the crossing of the square a spot is in, or null. Level for 34 m round
+  const crossOf = G.crossOf = function(b, x, z){ streets(b, x, z); const n = nodeAt(b, floor(x / RC), floor(z / RC)); return n && n.e.length ? n : null; };
+  function worked(x, z, step, h, info){
+    const B = bioAt(x, z); if(!B || !B.b.full || B.e < 600) return h; const b = B.b, dc = hypot_(x - b.px, z - b.pz); if(dc < 700){ const f = field(x, z); if(f.f) h = lerp(h, max(h, f.f.y - 0.03), 1 - sm(520, 700, dc)); return h; }   // (the middle: no paving there, so the land itself comes up to it)
+    if(b.kind === 'race'){
+      const h0 = h, n = crossOf(b, x, z); if(n){ const d = hypot_(x - n.x, z - n.z); if(d < 120){ h = lerp(n.y - 0.22, h, sm(34, 120, d)); if(info) info[1] = max(info[1], 1 - sm(30, 40, d)); } }
+      const s = streetMix(b, x, z); if(s){ const y = s.y; if(info) info[1] = max(info[1], 1 - sm(SW + 3, 30, s.d)); h = lerp(y - 0.22, h, sm(SW + 4, 110 + min(165, abs(h - y)), s.d)); } if(near(x, z).length){ const q = G.road(x, z); if(q && q[0] < 40) h = lerp(min(h0, h), h, sm(15, 40, q[0])); } return h;   // (where one meets a highway, the ground stays under both)
+    }
+    const p = padAt(b, floor(x / PADC), floor(z / PADC)); if(!p) return h; const d = hypot_(x - p.x, z - p.z); if(d >= PADF) return h; if(info && d < PADR) info[1] = max(info[1], 0.55 * (1 - sm(PADR - 8, PADR, d))); return lerp(p.y, h, sm(PADR, PADF, d));
+  }
+  // is a spot on one of those, or within m metres of it?
+  const onWorked = G.onWorked = function(x, z, m){ const B = bioAt(x, z); if(!B || !B.b.full || B.e < 600) return false; if(B.b.kind === 'race'){ const s = streetAt(B.b, x, z); if(s && s.d < SW + 3 + m) return true; const n = crossOf(B.b, x, z); return !!n && hypot_(x - n.x, z - n.z) < 32 + m; } const p = padAt(B.b, floor(x / PADC), floor(z / PADC)); return !!p && hypot_(x - p.x, z - p.z) < PADR + m; };
+  // how high a road is under your wheels, or -Infinity
+  G.streetY = function(x, z){ const B = FULL ? bioAt(x, z) : null; if(!B || !B.b.full || B.b.kind !== 'race' || B.e < 600) return -Infinity; const s = streetAt(B.b, x, z), y = s && s.d < SW + 0.6 ? s.y : -Infinity, n = crossOf(B.b, x, z); return n && hypot_(x - n.x, z - n.z) < 30 ? max(y, n.y + 0.03) : y; };
+
+  // ---- landmarks: what only grows in one of the seven. One square of 512 m at a time → [x, y, z, size, turn, kind] …
+  // kinds: 0 obsidian shards, 1 vent, 2 monolith, 3 neon arch, 4 ice crystals, 5 sandstone arch, 6 standing stone, 7 waterfall (size: metres it falls), 8 storm pylon
+  const PROPS = { volcanic: [[0, 7], [1, 2]], cyber_neon: [[2, 6], [3, 1.2]], frost_crystal: [[4, 8]], golden_dunes: [[5, 0.7], [6, 0.8]], emerald_wilds: [[6, 3], [7, 2.2]], thunder_storm: [[8, 3.2], [0, 3]], sky_floating: [[6, 2]] }, PSQ = G.PROPSQ = 512;
+  const roomFor = (x, z, m)=>{ if(G.coast(x, z) < 40) return false; const f = field(x, z); if(f.f && f.d < 90 + m) return false; if(near(x, z).length && (G.road(x, z) || [1e9])[0] < 40 + m) return false; return !(FULL && onWorked(x, z, m + 4)); };
+  G.props = function(i, k, dens){
+    const out = [], cx = (i + 0.5) * PSQ, cz = (k + 0.5) * PSQ, B = bioAt(cx, cz); if(!B || B.w < 0.3) return out; const b = B.b, w = B.w, r = G.rng(hash(i, k, 601 + (b.seed & 255)));
+    for(const [kind, n] of PROPS[b.style]){ let m = floor(n * w * (dens || 1) + r()); while(m-- > 0){ const x = i * PSQ + r() * PSQ, z = k * PSQ + r() * PSQ, s = r(), t = r() * 6.283, size = kind === 1 || kind === 3 || kind === 5 ? 1.1 + s * 1.1 : 0.85 + s * s * 2.0;
+      if(kind === 7){ const e = 14, h = G.elev(x, z, 8), gx = (G.elev(x + e, z, 8) - h) / e, gz = (G.elev(x, z + e, 8) - h) / e, g = hypot_(gx, gz); if(g < 0.75 || !roomFor(x, z, 10)) continue; const ux = -gx / g, uz = -gz / g; let top = 0; for(let q = 6; q < 90; q += 6){ const y = G.elev(x - ux * q, z - uz * q, 8); if(y - h < q * 0.45) break; top = q; } const X = x - ux * top, Z = z - uz * top, H = G.elev(X, Z, 8); let low_ = H; for(let q = 0; q < 70; q += 5) low_ = min(low_, G.elev(X + ux * q, Z + uz * q, 8)); if(H - low_ > 24) out.push(X, H, Z, H - low_, Math.atan2(ux, uz), 7); continue; }
+      if(!roomFor(x, z, 14 * size)) continue; const h = G.elev(x, z, 8), e = 9 * size, lo = min(h, G.elev(x + e, z, 8), G.elev(x - e, z, 8), G.elev(x, z + e, 8), G.elev(x, z - e, 8)); if(h < 2 || h - lo > (kind === 0 || kind === 4 ? 9 : 5) * size) continue; out.push(x, lo - 0.3, z, size, t, kind); } } return out;
+  };
+  // ---- the sky islands you can walk on: steps of land in the air, the first with a bridge up from the ground → { isles: [{ x, y, z, r }], bridges: [[x, y, z, x, y, z]] } or null
+  G.isles = function(i, k){
+    const cx = (i + 0.5) * PSQ, cz = (k + 0.5) * PSQ, B = bioAt(cx, cz); if(!B || B.b.style !== 'sky_floating' || B.w < 0.8) return null; const r = G.rng(hash(i, k, 607 + (B.b.seed & 255))); if(r() > 0.42) return null; const x0 = cx + (r() - 0.5) * 140, z0 = cz + (r() - 0.5) * 140; let a = r() * 6.283; if(!roomFor(x0, z0, 30)) return null; const y0 = G.elev(x0, z0, 4), isles = [], bridges = []; if(y0 < 3) return null; let x = x0, z = z0, y = y0, R = 0, clr = y0; for(let q = 0; q < 200; q += 20) clr = max(clr, G.elev(x0 + cos(a) * q, z0 + sin(a) * q, 16)); if(clr > y0 + 9) return null; const n = 3 + floor(r() * 3);
+    for(let q = 0; q < n; q++){ const rr = q === 0 ? 15 : 13 + r() * 15, gap = q === 0 ? 34 : 17 + r() * 12, d = R + gap + rr, up = q === 0 ? 11 : 3 + r() * 5, ux = cos(a), uz = sin(a), X = x + ux * d, Z = z + uz * d, Y = y + up; if(G.elev(X, Z, 8) > Y - 7) break; bridges.push([x + ux * max(0, R - 1.5), y + (q ? 0 : 0.1), z + uz * max(0, R - 1.5), X - ux * (rr - 1.5), Y, Z - uz * (rr - 1.5)]); isles.push({ x: X, y: Y, z: Z, r: rr, s: r() }); x = X; z = Z; y = Y; R = rr; a += (r() - 0.5) * 1.5; } return isles.length > 1 ? { isles, bridges } : null;
+  };
   // ================================================================== the ground you walk and drive on: a 2 m grid, the same triangles you see up close
   const tiles = new Map(); G.stats = { made: 0 };
   G.putTile = function(i, k, H){ if(tiles.size > 900){ let n = 0; for(const q of tiles.keys()){ tiles.delete(q); if(++n > 300) break; } } tiles.set(cellKey(i, k), H); };
@@ -280,11 +430,12 @@
   G.KINDS = ['palm', 'spruce', 'redwood', 'broadleaf', 'cactus', 'rock', 'bush']; const DS = G.DECOR = 128, iq = [0, 0], c4 = new Float64Array(4);
   G.decor = function(i, k, dens){
     const x0 = i * DS, z0 = k * DS, s0 = G.coast(x0 + 64, z0 + 64), out = []; if(s0 < -90) return out; const r = G.rng(hash(i, k, 301)); G.climate(x0 + 64, z0 + 64, max(0, s0), c4); const [des, alp, emr, gold] = c4, wood = N(x0 + 64, z0 + 64, 1900, 302) + 0.45 * N(x0 + 64, z0 + 64, 520, 303), H0 = G.elev(x0 + 64, z0 + 64, 16);
-    const trees = (alp * 0.9 * sm(2500, 1500, H0) + emr * 1.9) * sm(-0.55, 0.20, wood) + gold * 1.05 * sm(-0.35, 0.40, wood) + des * 0.13, n = Math.round((trees * 130 + 9) * (dens || 1));
+    const B0 = BIOS.length ? bioAt(x0 + 64, z0 + 64) : null, bw = B0 ? B0.w : 0, grow = B0 && B0.b.sty.grow, natT = (alp * 0.9 * sm(2500, 1500, H0) + emr * 1.9) * sm(-0.55, 0.20, wood) + gold * 1.05 * sm(-0.35, 0.40, wood) + des * 0.13, trees = bw > 0 ? lerp(natT, grow[0] * sm(-0.60, 0.25, wood), bw) : natT, n = Math.round((trees * 130 + 9) * (dens || 1));
     for(let q = 0; q < n; q++){
       const x = x0 + r() * DS, z = z0 + r() * DS, p = r(), sc = r(), rot = r() * 6.283; if(x > C.x0 - 30 && x < C.x1 + 30 && z > C.z0 - 24 && z < 900 && G.coast(x, z) > 0) continue; const h = G.elev(x, z, 4, iq); if(h < 1.6 || iq[1] > 0) continue; const f = field(x, z); if(f.f && f.d < 60) continue; const rd = near(x, z).length ? G.road(x, z) : null; if(rd && rd[0] < 26) continue;
       const e = 3, sl = Math.hypot(G.elev(x + e, z, 4) - h, G.elev(x, z + e, 4) - h) / e; let t = -1, s = 0.75 + sc * 0.6; if(q < 9 * (dens || 1)){ t = sl > 0.35 || p < 0.30 ? 5 : p < 0.62 && des < 0.6 && alp < 0.5 ? 6 : des > 0.5 && p < 0.75 ? 4 : 5; if(t === 5) s = 0.35 + sc * sc * 2.4; }
       else if(sl > 0.85) continue; else { const u = p * (des + alp + emr + gold); t = u < des ? (p * 97 % 1 < 0.7 ? 4 : 6) : u < des + alp ? 1 : u < des + alp + emr ? (N(x, z, 6200, 304) > 0.05 ? 2 : p * 53 % 1 < 0.55 ? 1 : 3) : (iq[0] < 1500 && p * 31 % 1 < 0.75 ? 0 : p * 71 % 1 < 0.7 ? 3 : 6); if((t === 1 || t === 2) && h > 2350 + 200 * wood) continue; if(t === 0 && h > 60) t = 3; s *= t === 0 ? 1.28 : t === 1 ? 1.22 : t === 3 ? 1.55 : t === 4 ? 1.5 : 1; }   // (full-grown: 8 to 18 m, the redwoods twice that)
+      if(bw > 0 && p * 7919 % 1 < bw){ if(t < 5 || q >= 9 * (dens || 1)){ t = grow[1][floor(sc * 0.999 * grow[1].length)]; if(t < 0) continue; s = (0.85 + sc * 0.5) * [1.28, 1.22, 1, 1.55, 1.5, 1, 1][t] * grow[2]; } if(FULL && onWorked(x, z, 9)) continue; }
       out.push(x, h, z, s, rot, t);
     }
     return out;
@@ -297,7 +448,9 @@
   const MIN_LAND = G.MIN_LAND = 84000e6; let turn = 0;          // (square metres: a little more than the UAE)
   let ledge = 4590000;                                         // (how far out the main land goes)
   const RISEN = G.RISEN = [];                                  // every piece and every continent, in the order they came up here
-  function rose(q){ RISEN.push(q); const T = q.far + 5000; for(const k of tiles.keys()){ const a = Math.round(k / 1000003), b = k - a * 1000003; if(abs((a + 0.5) * TILE - q.x) < T && abs((b + 0.5) * TILE - q.z) < T) tiles.delete(k); } }
+  function rose(q){ RISEN.push(q); fresh(q); }
+  // what was kept about the land round q isn't true any more
+  function fresh(q){ bqX = NaN; for(const b of BIOS){ b.pads.clear(); b.net = null; } const T = q.far + 5000; for(const k of tiles.keys()){ const a = Math.round(k / 1000003), b = k - a * 1000003; if(abs((a + 0.5) * TILE - q.x) < T && abs((b + 0.5) * TILE - q.z) < T) tiles.delete(k); } }
   const gulfHalf = (z)=> HW + GULF * Math.pow(max(0, z) / 4400000, 1 / 1.55);
   function cellsOf(q, add){ const R = q.far; for(let a = floor((q.x - R) / LCELL); a <= floor((q.x + R) / LCELL); a++) for(let b = floor((q.z - R) / LCELL); b <= floor((q.z + R) / LCELL); b++){ const k = a * 1000003 + b, L = (lcells.get(k) || []).filter(o=> o !== q); if(add) L.push(q); if(L.length) lcells.set(k, L); else lcells.delete(k); } lK = NaN; }
   function newLand(n){
@@ -337,7 +490,7 @@
     const st = 60000; for(let i = -CFAR; i < CFAR; i += st) for(let k = -CFAR; k < CFAR; k += st) if(contAt(q.x + i, q.z + k) === q && contCoast(q, q.x + i, q.z + k, 9000) > 0) q.area += st * st;
     const put = (id, n, x, z)=>{ const p = parcel(id, 100 + S.slot * 64 + n, Math.round(x / 1024), Math.round(z / 1024), floor(r() * 64), b, { cont: S.id }); q.parcels.push(p); return p; }; put(S.id, 0, q.x, q.z);
     for(let t = 0, n = 0; t < 900 && n < 20; t++){ const a = r() * 6.2832, d = sqrt(r()) * 4400000, x = q.x + cos(a) * d, z = q.z + sin(a) * d, gap = t < 600 ? 980000 : 890000; if(q.parcels.some(p=> hypot_(p.x - x, p.z - z) < gap) || contCoast(q, x, z, 9000) < 260000) continue; put(S.id + '-' + (++n), n, x, z); }
-    for(const p of q.parcels){ G.climate(p.x, p.z, own(p.x, p.z), cq); let m = 0; for(let i = 1; i < 4; i++) if(cq[i] > cq[m]) m = i; p.biome = KEYS[m]; G.PARCELS.push(p); } sK = NaN;
+    for(const p of q.parcels){ natural(p.x, p.z, own(p.x, p.z), cq); let m = 0; for(let i = 1; i < 4; i++) if(cq[i] > cq[m]) m = i; p.biome = KEYS[m]; G.PARCELS.push(p); } sK = NaN;
     G.EDGE = max(G.EDGE, max(abs(q.x), abs(q.z)) + CFAR + 20000); rose(q); return q;
   };
   // ---- the more countries its owner makes on it, the bigger it gets: G.extend(id, kind) is the next piece of it, with a parcel in its middle.
@@ -383,7 +536,8 @@
   G.mapColor = function(x, z, step, out){
     const s = G.coast(x, z, step); if(s < 0){ const t = sm(0, max(60000, step * 6), -s); for(let c = 0; c < 3; c++) out[c] = lerp(PAL.shelf[c], PAL.deep[c], Math.pow(t, 0.55)); return out; }
     G.climate(x, z, s, c4); const st = max(step * (step > 4000 ? 2.2 : 1), 24), h = G.elev(x, z, st), hx = G.elev(x + st, z, st), hz = G.elev(x, z + st, st), k = 1.5 / Math.pow(st, 0.86), sh = clamp(1 + ((h - hx) + (h - hz)) * k * 0.55, 0.45, 1.5), sn = (step > 6000 ? 0.62 * sm(-0.25, 0.35, N(x, z, step * 5, 171) + N(x, z, 170000, 103) * 0.4) : sm(1900, 2700, h)) * c4[1], m = G.metro(x, z) * (z > C.z0 && x > C.x0 && x < C.x1 ? 1 : 0);
-    for(let c = 0; c < 3; c++){ let v = PAL.desert[c] * c4[0] + PAL.alpine[c] * c4[1] + PAL.emerald[c] * c4[2] + PAL.golden[c] * c4[3]; v = lerp(v, PAL.snow[c], sn); v = lerp(v, PAL.sand[c], sm(1.1, 0.4, s / max(45, step * 0.7))); v = lerp(v, 150, m * 0.8); out[c] = v * lerp(sh, 1, m); } return out;
+    const B = BIOS.length ? bioAt(x, z) : null, bw = B ? B.w : 0, bb = B && B.b; let gl = 0, cl = 0, st_ = 0; if(bw > 0){ const f = bb.sty.fx; cl = sm(-0.05, 0.35, N(x, z, max(step * 7, 9000), 172) + (1 - sh) * 0.9); gl = min(1, f[0] + f[1]) * (step > 900 ? sm(0.05, 0.012, abs(N(x, z, step * 9, 173))) * 0.8 : river(bb.style, x, z)); st_ = f[2] * (1 - cl * 0.6); }
+    for(let c = 0; c < 3; c++){ let v = PAL.desert[c] * c4[0] + PAL.alpine[c] * c4[1] + PAL.emerald[c] * c4[2] + PAL.golden[c] * c4[3]; v = lerp(v, PAL.snow[c], sn); if(bw > 0){ let u = lerp(bb.map[0][c], bb.map[1][c], cl); u = lerp(u, 244, st_ * 0.75); v = lerp(v, lerp(u, bb.map[2][c], gl), bw); } v = lerp(v, PAL.sand[c], sm(1.1, 0.4, s / max(45, step * 0.7))); v = lerp(v, 150, m * 0.8); out[c] = v * lerp(sh, 1, m); } return out;
   };
   return G;
 });

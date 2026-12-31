@@ -4108,7 +4108,7 @@ function insideBuildArea(pos){ return Math.abs(pos.x) <= WORLD_BOUND+2 && Math.a
 // A game that's standing in its own country on the continent (rbx/lobby-country-games.js) is played by
 // everything in here too; there, a game ends at a plaza instead of in the void.
 function inCountry(){ return !!(window.NeoCountryGames && NeoCountryGames.inside()); }
-function floorBelow(pos){ return inCountry() ? NeoCountryGames.floor(pos.x, pos.z) : (humActive() && worldHasBaseplate() && insideBuildArea(pos)) ? 0 : -999; }
+function floorBelow(pos){ return inCountry() ? NeoCountryGames.floor(pos.x, pos.z, pos.go) : (humActive() && worldHasBaseplate() && insideBuildArea(pos)) ? 0 : -999; }
 
 // Checkpoint stage numbers: a part's own Stage (NeoStudio property) wins; otherwise they're
 // numbered in climbing order (lowest first, then nearest to spawn). Spawn itself is Stage 1.
@@ -4213,7 +4213,7 @@ function canEnterColumn(x,z,feetY){
   // wall/tower/cover piece, or a player build) still blocks movement normally above; absent one,
   // any column within the island's ground extent is walkable flat ground.
   if(top===null && App.mode==='battle') return Math.hypot(x,z) <= BATTLE_GROUND_R;
-  if(top===null) return !inCountry() || floorBelow({ x, z }) - feetY <= STEP;
+  if(top===null) return !inCountry() || floorBelow({ x, z, go: true }) - feetY <= STEP;
   return (top - feetY) <= STEP;
 }
 
@@ -4311,7 +4311,7 @@ function updateAvatarController(dt){
     p.pos.set(sp.x+0.5, sp.y, sp.z+0.5); p.vel.set(0,0,0);
     showToast('Back to spawn!');
   }
-  if(humActive() && p.pos.y < -20){ humDie('void'); return; }
+  if(humActive() && p.pos.y < (inCountry() ? NeoCountryGames.voidY() : -20)){ humDie('void'); return; }
 
   p.rig.group.position.copy(p.pos);
   if(humActive() && window.RbxCam){
@@ -7337,9 +7337,12 @@ document.addEventListener('DOMContentLoaded', async ()=>{
 <script src="rbx/lobby-avenue.js"></script>
 <script src="rbx/lobby-planes.js"></script>
 <script src="rbx/lobby-cars.js"></script>
+<script src="rbx/lobby-biomes.js"></script>
 <script src="rbx/lobby-countries.js"></script>
 <script src="rbx/lobby-country-games.js"></script>
+<script src="rbx/lobby-country-wild.js"></script>
 <script src="rbx/lobby-country-race.js"></script>
+<script src="rbx/lobby-country-nation.js"></script>
 <script src="rbx/lobby-country-war.js"></script>
 <script src="rbx/ultimate.js"></script>
 <script src="rbx/meteor.js"></script>
