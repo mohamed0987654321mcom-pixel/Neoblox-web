@@ -156,7 +156,7 @@
     const L = z.lift = { x: (bb[0] + bb[2]) / 2, z: (r ? r.z1 + r.w : bb[3]) + 1.6 }, p = new THREE.Mesh(shapes().ring, M.acc); p.scale.set(1.3, 0.12, 1.3); p.position.set(L.x, 0, L.z); z.space.add(p); const b = p.clone(); b.scale.set(1.0, 0.18, 1.0); z.space.add(b);
   }
   const within = (z, p, m)=>{ if(z.full) return edge(z.id, p.x, p.z) > -m * 4; if(p.y < z.y0 - 3 || p.y > z.y0 + Math.max(WORLD_MAXY, z.bb[4]) + 26) return false; const l = z.lx(p.x, p.z), e = z.edge; return l.x > e.x0 - m && l.x < e.x1 + m && l.z > e.z0 - m && l.z < e.z1 + m; };
-  function idle(z, dt){ if(z.goal && z.goal.userData.trophy){ const t = z.goal.userData.trophy; t.rotation.y += dt * 1.6; t.position.y = 1 + Math.sin(App.clockT * 2) * 0.08; } if(z.space){ const d = hyp(S.cam.x - z.F.p.x, S.cam.z - z.F.p.z, S.cam.y - z.F.y); z.space.visible = d < 2400; } if(z.full && z.state === 'ready' && CG.wild && (tickN & 3) === 2) CG.wild.stream(z); }
+  function idle(z, dt){ if(z.goal && z.goal.userData.trophy){ const t = z.goal.userData.trophy; t.rotation.y += dt * 1.6; t.position.y = 1 + Math.sin(App.clockT * 2) * 0.08; } if(z.space){ const d = hyp(S.cam.x - z.F.p.x, S.cam.z - z.F.p.z, S.cam.y - z.F.y); z.space.visible = d < 2400 || L === z; }   /* (you're in there too while you play, wherever that is) */ if(z.full && z.state === 'ready' && CG.wild && (tickN & 3) === 2) CG.wild.stream(z); }
 
   // ================================================================== playing one: into the game's own numbers, one step of the play engine, and back
   let L = null, inn = 0; CG.live = ()=> !!L; CG.inside = ()=> inn > 0; CG.zone = ()=> L; const q0 = new THREE.Quaternion(), UP = new V3(0, 1, 0);

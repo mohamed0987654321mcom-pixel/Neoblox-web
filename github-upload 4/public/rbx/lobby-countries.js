@@ -26,8 +26,9 @@
   NC.at = (x, z)=>{ if(!terr.length || G.landOf(x, z)) return null; const t = G.countryAt(terr, x, z); return t ? t.c : null; };
   // the ones that aren't there any more (it moved to its owner's new continent): their capital, their airport, their light
   function leave(id){ sigs.delete(id); dropMats(id); for(const M of [caps, signs, beams]) gone(M, id); const f = G.dropCountry(id); if(f) AV.redoField(f.i); edge.x = 1e15; }
-  function take(d, change){
+  let again = 0; function take(d, change){
     if(!d || !Array.isArray(d.countries)) return; if(d.tiers) Object.assign(D, { tiers: d.tiers, editPrice: d.editPrice, editFreeMs: d.editFreeMs, loaded: true }); if(d.rev && D.rev > d.rev && Net.connected) return;   // (an answer from before the last change)
+    if(d.rev && D.rev === d.rev && !change){ for(const c of d.countries){ const q = byId.get(c.parcelId); if(q){ q.visits = c.visits; q.finishes = c.finishes; } } if(d.regions) D.regions = d.regions; if(NC.onChange) NC.onChange(); return; }   // (nothing new but the numbers)
     if(d.rev) D.rev = d.rev; D.countries = d.countries; if(d.regions) D.regions = d.regions; byId = new Map(D.countries.map(c=> [c.parcelId, c])); terr = D.countries.map(c=>({ id: c.parcelId, tier: c.tier, region: c.region, c })).sort((a, b)=> a.id < b.id ? -1 : 1); ver++; mapPic = null; AV.shape(D.countries); regionsNow(); for(const id of [...sigs.keys()]) if(!byId.has(id)) leave(id);
     for(const c of D.countries){ const f = G.setCountry(c.parcelId, c.tier, c.capitalName, window.NeoCountryGames ? NeoCountryGames.capOf(c, G.TIERS[c.tier].cap) : 0); if(!f) continue; const run = c.tier + '|' + c.capitalName, sig = JSON.stringify([run, c.countryName, c.motto, c.flag, c.accentColor, c.gameKind, c.gameId, c.game.title, c.game.author, c.game.cover, c.game.sky, c.worldMode, c.biomeStyle]), was = sigs.get(c.parcelId); sigs.set(c.parcelId, { run, sig }); if(was && was.sig !== sig){ dropMats(c.parcelId); if(was.run !== run) AV.redoField(f.i); } if(!was || was.sig !== sig){ gone(caps, c.parcelId); gone(signs, c.parcelId); edge.x = 1e15; } }
     AV.setBiomes(G.biomeList(D.countries));   // (countries that are a biome: the land itself changes)
@@ -170,7 +171,7 @@
   }
   const where = ()=> AV.focus && AV.focus.p ? AV.focus.p : App.player ? App.player.pos : null;
   const mod = { kind: 'country',
-    start(){ shapes(); hud(true); if(!D.loaded) NC.load(); edge = { x: 1e15, z: 0, g: null }; here = lastIn = null; },
+    start(){ shapes(); hud(true); NC.load(); clearTimeout(again); again = setTimeout(NC.load, 4000); /* (you only hear of changes while you're in the lobby: once now, and once when the server knows you're here) */ edge = { x: 1e15, z: 0, g: null }; here = lastIn = null; },
     tick(){ tick++; if(!geo) return; beams_(); if(tick % 6 === 0 || tick < 3) stream(false); const now = performance.now(); if(now > hereAt){ hereAt = now + 220; look(now); } },
     stop(){ hud(false); for(const M of [caps, signs, arches, beams]) for(const k of [...M.keys()]) gone(M, k); if(S_()) dropEdge(); [...mats.keys()].forEach(dropMats); geo = null; edge = { x: 1e15, z: 0, g: null }; here = null; close(); },
     here(p){ for(const s of signs.values()){ const q = G.parcel(s.id); if(hyp(q.x - p.x, q.z - p.z) < 14) return { d: 0, text: '🏳️ Claim this land for your game', go: ()=> NC.open({ parcel: s.id }) }; } return null; } };

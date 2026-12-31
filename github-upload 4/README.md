@@ -325,6 +325,19 @@
       - From the home page every game still opens on its own, as before.
     - Every capital has streets with kerbs, crossings, lamps and trees, a skyline, a boulevard wide enough to taxi a jet all the way in, and
       jet parking outside the game. Crossing a border shows whose country it is; borders have markers, highways have archways.
+    - **A country can be a biome** (`worldMode`, `biomeStyle`): in *Your world* when you claim one, and switched for nothing in My Countries. It
+      changes for everybody at once, without a reload.
+      - *Capital City + Game Zone* (`capital`): as above. *Custom Biome Country* (`biome_country`): the whole country is one landscape, with its
+        own hills, ground, plants, props, sky and weather: Volcanic, Cyber Neon, Frost Crystal, Golden Dunes, Emerald Wilds, Thunder Storm or Sky
+        Islands (*Auto* picks one from the game's light and the flag). The border is soft; runways, highways and other countries stay as they are.
+      - *Entire Biome IS the Game* (`full_biome_game`): cross the border and you're playing, until you cross back. No arena, no join screen, no city.
+        **Block games and Sky Rush** (`lobby-country-wild.js`): the game's own blocks in the middle, and everywhere else courses made of them (seven
+        kinds), skyways, stars, beams that show the way and checkpoints. **Thunder Battle** (`lobby-country-war.js`): a warzone with forts, villages,
+        watchtowers, depots and twin towers, bots, chests and supply drops wherever you are; planes take off from pads, and **E** in the air is a
+        parachute jump. **NeoNitro** (`lobby-country-nation.js`): a net of glowing roads from border to border with boosts and ramps, rivals out
+        for a drive (pull up beside one: **E** challenges it), and circuits, sprints, cross-country races and duels from most crossings.
+      - **Biome Sovereign** (75,000 tokens, free for admins): one of the six big biomes, 1,900 to 2,100 km wide, all of it. One ruler each.
+      - The land is `G.setCountryBiomes(list)` in `lobby-avenue-gen.js` (the same on every computer and in the worker), what's on it `lobby-biomes.js`.
     - **Claim a Country**: 🏳️ in the lobby, in the map's header, at the sign on any free parcel, or on your own game's page.
     - The server decides ownership, prices and what's free (`GET /api/countries`, `GET /api/countries/games`, `POST /api/countries/claim`,
       `/:parcelId/update`, `/:parcelId/visit`, which also counts finishes; everyone in the lobby gets `country_update`). A payment leaves a
