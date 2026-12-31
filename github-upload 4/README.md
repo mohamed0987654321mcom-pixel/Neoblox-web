@@ -449,6 +449,10 @@
   banner, and goes back to normal by itself the next day. Players can **Keep it after today** or go
   **Back to normal** any time (the banner, or the 🇦🇪 switch in the sidebar) — remembered on
   their device (`public/rbx/flagday.js/css`). The lobby and games aren't changed.
+- **New Year** — on December 31 a countdown to midnight in the UAE runs on Home and on a sign over Lobby
+  Avenue's plaza. At midnight there are fireworks, music and a dance floor with Party Bots; it goes on all
+  January 1 and packs up by itself, every year (`public/rbx/newyear.js/css`). Admins can see it early, only
+  on their own screen: `/newyear 20` in the chat (20 seconds before midnight), `/newyear stop` to go back.
 
 Run the server checks with `npm test`.
 

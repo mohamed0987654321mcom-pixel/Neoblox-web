@@ -146,4 +146,9 @@ check('where the game is everywhere there is level ground for it everywhere, and
   // and nearly every crossing can be reached from every other
   const seen = new Set([E[0].a]), todo = [E[0].a], N = new Set(); E.forEach(e=>{ N.add(e.a); N.add(e.c); }); while(todo.length){ const n = todo.pop(); for(const e of n.e) for(const o of [e.a, e.c]) if(!seen.has(o)){ seen.add(o); todo.push(o); } } assert.ok(seen.size / N.size > 0.9, seen.size + ' of ' + N.size); return pads + ' level places; ' + Math.round(km) + ' km of road round one spot, at most ' + Math.round(steep * 100) + '% steep';
 });
+check('New Year: the countdown is on December 31 and the party on January 1, UAE time, every year', ()=>{
+  global.window = {}; require(path.join(__dirname, '..', 'public', 'rbx', 'newyear.js')); const N = window.NeoNewYear, at = (s)=> Date.parse(s); delete global.window; if(!N) throw new Error('NeoNewYear is missing');
+  assert.equal(N.when(at('2026-12-30T19:59:59Z')), null); assert.deepEqual(N.when(at('2026-12-30T20:00:00Z')), { year: 2027, left: 86400000 }); assert.deepEqual(N.when(at('2026-12-31T19:59:50Z')), { year: 2027, left: 10000 }); assert.deepEqual(N.when(at('2026-12-31T20:00:01Z')), { year: 2027, left: -1000 }); assert.equal(N.when(at('2027-01-01T20:00:00Z')), null); assert.equal(N.when(at('2027-12-31T12:00:00Z')).year, 2028);
+  assert.equal(N.show(N.when(at('2026-12-31T19:00:00Z'))), false); assert.equal(N.show(N.when(at('2026-12-31T20:05:00Z'))), true); assert.equal(N.show(N.when(at('2026-12-31T20:20:00Z'))), false); assert.equal(N.show(N.when(at('2026-12-31T20:31:00Z'))), true);
+});
 console.log('\nALL ' + passed + ' CONTINENT CHECKS PASSED');
