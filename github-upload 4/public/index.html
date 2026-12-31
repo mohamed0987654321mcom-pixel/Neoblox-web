@@ -1631,6 +1631,9 @@ function netHandleMessage(msg){
       // Thunder Battle's Ultimate Royale event (rbx/tb.js + tb-event.js); off = the server's clock - ours
       Net.royale = Object.assign({ off: msg.now - Date.now() }, msg); netEmit('royale', Net.royale);
       break;
+    case 'lobby_rift_fx':
+      if(window.NeoRiftCine && App.mode==='lobby') NeoRiftCine.onNet(msg);
+      break;
     case 'lobby_event':
       if(window.NeoUltimate) NeoUltimate.onEvent(msg);
       break;
@@ -7339,6 +7342,7 @@ document.addEventListener('DOMContentLoaded', async ()=>{
 <script src="rbx/lobby-avenue-fx.js"></script>
 <script src="rbx/lobby-avenue.js"></script>
 <script src="rbx/lobby-planes.js"></script>
+<script src="rbx/lobby-rift-cine.js"></script>
 <script src="rbx/lobby-cars.js"></script>
 <script src="rbx/lobby-biomes.js"></script>
 <script src="rbx/lobby-countries.js"></script>

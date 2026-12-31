@@ -40,7 +40,7 @@ check('highways reach every airfield without getting wet or steep', ()=>{
 check('the ground has no holes or cliffs between its squares', ()=>{
   const r = G.rng(9); for(let i = 0; i < 400; i++){ const x = (r() - 0.5) * 7e6, z = (r() - 0.5) * 7e6, X = Math.floor(x / G.TILE) * G.TILE; if(G.coast(x, z) < 200) continue; const a = G.height(X - 0.001, z), b = G.height(X + 0.001, z); assert.ok(Math.abs(a - b) < 0.05, 'a step of ' + (a - b)); }
 });
-check('the edge of the world is inside what the server allows', ()=>{ assert.ok(G.HALF <= 4600000 && G.EDGE <= 4600000); assert.deepEqual(Object.keys(VEHICLES), ['p1', 'nb200', 'x9', 'm2', 'm30', 'gt', 'spyder', 'suv', 'nn-lexus', 'nn-gt4', 'nn-f40', 'nn-svj', 'nn-mclaren']); });
+check('the edge of the world is inside what the server allows', ()=>{ assert.ok(G.HALF <= 4600000 && G.EDGE <= 4600000); assert.deepEqual(Object.keys(VEHICLES), ['p1', 'nb200', 'x9', 'm2', 'm30', 'rift', 'gt', 'spyder', 'suv', 'nn-lexus', 'nn-gt4', 'nn-f40', 'nn-svj', 'nn-mclaren']); });
 // ---- the ground as it's drawn: made by the very code the browser runs
 const fs = require('fs'), vm = require('vm'), PUB = path.join(__dirname, '..', 'public'), src = (f)=> fs.readFileSync(path.join(PUB, f), 'utf8');
 check('every piece of ground faces up, at every level of detail, wherever the floating origin is', ()=>{

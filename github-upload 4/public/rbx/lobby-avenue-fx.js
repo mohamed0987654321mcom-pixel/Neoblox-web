@@ -197,13 +197,13 @@
       P.bright = quad('uniform sampler2D t; uniform vec2 px; uniform float ex; varying vec2 vUv; vec3 s(vec2 o){ vec3 c = min(max(texture2D(t, vUv + o * px).rgb, vec3(0.0)) * ex, vec3(24.0)); float l = max(c.r, max(c.g, c.b)); return c * max(0.0, l - 1.05) / max(l, 0.001) / (1.0 + l * 0.12); } void main(){ gl_FragColor = vec4((s(vec2(-1.0)) + s(vec2(1.0, -1.0)) + s(vec2(-1.0, 1.0)) + s(vec2(1.0))) * 0.25, 1.0); }', { t: val(null), px: val(new THREE.Vector2()), ex: val(1) });
       P.blur = quad('uniform sampler2D t; uniform vec2 d; varying vec2 vUv; void main(){ vec3 c = texture2D(t, vUv).rgb * 0.227; c += (texture2D(t, vUv + d * 1.385).rgb + texture2D(t, vUv - d * 1.385).rgb) * 0.316; c += (texture2D(t, vUv + d * 3.231).rgb + texture2D(t, vUv - d * 3.231).rgb) * 0.0703; gl_FragColor = vec4(c, 1.0); }', { t: val(null), d: val(new THREE.Vector2()) });
       // uWarp: hot air round a very fast hull bends what's behind it; uStreak: speed pulls the edges of the picture outwards
-      P.final = quad(`uniform sampler2D t, b0, b1, b2; uniform float bloom, vig, asp, fl, uTime, uWarp, uStreak; varying vec2 vUv;
+      P.final = quad(`uniform sampler2D t, b0, b1, b2; uniform float bloom, vig, asp, fl, uTime, uWarp, uStreak, uLens; varying vec2 vUv;
         void main(){ vec2 p = vUv, q0 = vUv - 0.5; if(uWarp > 0.0) p += vec2(sin(vUv.y * 90.0 + uTime * 31.0) + sin(vUv.y * 41.0 - uTime * 23.0), cos(vUv.x * 77.0 + uTime * 27.0)) * 0.0011 * uWarp * smoothstep(0.42, 0.10, length(q0 * vec2(asp, 1.0) + vec2(0.0, 0.10)));
-          vec3 c = texture2D(t, p).rgb; if(uStreak > 0.0){ float e = smoothstep(0.18, 0.75, length(q0)) * uStreak; for(int i = 1; i < 6; i++) c += texture2D(t, p - q0 * e * 0.055 * float(i)).rgb; c /= 6.0; } if(!(c.r + c.g + c.b >= 0.0)) c = vec3(0.0); c = max(c, vec3(0.0)); vec3 g = texture2D(b0, vUv).rgb * 0.45 + texture2D(b1, vUv).rgb * 0.75 + texture2D(b2, vUv).rgb * 1.0; c += g * bloom / max(0.05, toneMappingExposure); vec2 q = q0 * vec2(min(asp, 1.8), 1.0); c *= 1.0 - vig * smoothstep(0.25, 1.05, length(q)); c += fl;
+          vec3 c = texture2D(t, p).rgb; if(uLens > 0.0){ vec2 s = q0 * dot(q0, q0) * uLens; c.r = texture2D(t, p - s).r; c.b = texture2D(t, p + s).b; } if(uStreak > 0.0){ float e = smoothstep(0.18, 0.75, length(q0)) * uStreak; for(int i = 1; i < 6; i++) c += texture2D(t, p - q0 * e * 0.055 * float(i)).rgb; c /= 6.0; } if(!(c.r + c.g + c.b >= 0.0)) c = vec3(0.0); c = max(c, vec3(0.0)); vec3 g = texture2D(b0, vUv).rgb * 0.45 + texture2D(b1, vUv).rgb * 0.75 + texture2D(b2, vUv).rgb * 1.0; c += g * bloom / max(0.05, toneMappingExposure); vec2 q = q0 * vec2(min(asp, 1.8), 1.0); c *= 1.0 - vig * smoothstep(0.25, 1.05, length(q)); c += fl;
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <encodings_fragment>
-          float n = fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 61.0, vec2(12.9898, 78.233))) * 43758.5453); gl_FragColor.rgb += (n - 0.5) / 200.0; }`, { t: val(null), b0: val(null), b1: val(null), b2: val(null), bloom: val(0.16), vig: val(0.30), asp: val(1), fl: val(0), uTime: U.uTime, uWarp: val(0), uStreak: val(0) }, { toneMapped: true });
+          float n = fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 61.0, vec2(12.9898, 78.233))) * 43758.5453); gl_FragColor.rgb += (n - 0.5) / 200.0; }`, { t: val(null), b0: val(null), b1: val(null), b2: val(null), bloom: val(0.16), vig: val(0.30), asp: val(1), fl: val(0), uTime: U.uTime, uWarp: val(0), uStreak: val(0), uLens: val(0) }, { toneMapped: true });
     }
     return P;
   }
@@ -517,15 +517,17 @@
     const O = FX.org; if(!O.x && !O.z){ r.render(scene, camera); return; } const free = !camera.parent; scene.position.set(-O.x, 0, -O.z); if(free){ camera.position.x -= O.x; camera.position.z -= O.z; }
     try{ r.render(scene, camera); } finally { scene.position.set(0, 0, 0); scene.matrix.identity(); scene.matrixWorld.identity(); if(free){ camera.position.x += O.x; camera.position.z += O.z; camera.updateMatrixWorld(); } }
   }
+  // FX.cine: { scene, camera, exposure, bloom }: drawn instead of the lobby for a while, through the same picture (lobby-rift-cine.js); FX.lens: how far the edges of the picture split into colours
+  FX.cine = null; FX.lens = 0;
   FX.render = function(r, scene, camera){
-    if(!st || scene !== st.scene) return false; const save = keepState(r), xr = r.xr && r.xr.isPresenting; r.toneMappingExposure = st.exposure;
+    if(!st || scene !== st.scene) return false; const save = keepState(r), xr = r.xr && r.xr.isPresenting, X = xr ? null : FX.cine, ex = X ? X.exposure : st.exposure, draw = ()=> X ? r.render(X.scene, X.camera) : shifted(r, scene, camera); r.toneMappingExposure = ex;
     try{
-      if(!P.scene || broken || xr || (App.settings && App.settings.fx === false)){ r.toneMapping = THREE.ACESFilmicToneMapping; r.outputEncoding = THREE.sRGBEncoding; if(st.direct !== true) restage(true); if(!xr) scaler(); shifted(r, scene, camera); }
+      if(!P.scene || broken || xr || (App.settings && App.settings.fx === false)){ r.toneMapping = THREE.ACESFilmicToneMapping; r.outputEncoding = THREE.sRGBEncoding; if(st.direct !== true) restage(true); if(!xr) scaler(); draw(); }
       else {
         if(st.direct !== false) restage(false); r.getDrawingBufferSize(sz); scaler(); const W = Math.max(8, Math.round(sz.x * P.scale)), H = Math.max(8, Math.round(sz.y * P.scale)); if(W !== P.w || H !== P.h){ P.w = W; P.h = H; P.scene.setSize(W, H); [4, 8, 20].forEach((q, n)=>{ const w = Math.max(2, W / q | 0), h = Math.max(2, H / q | 0); P.a[n].setSize(w, h); P.b[n].setSize(w, h); }); }
-        plain(r); r.setRenderTarget(P.scene); shifted(r, scene, camera); st.calls = r.info.render.calls; st.tris = r.info.render.triangles; P.bright.uniforms.t.value = P.scene.texture; P.bright.uniforms.px.value.set(1.2 / W, 1.2 / H); P.bright.uniforms.ex.value = st.exposure; pass(r, P.bright, P.a[0]);
+        plain(r); r.setRenderTarget(P.scene); draw(); st.calls = r.info.render.calls; st.tris = r.info.render.triangles; P.bright.uniforms.t.value = P.scene.texture; P.bright.uniforms.px.value.set(1.2 / W, 1.2 / H); P.bright.uniforms.ex.value = ex; pass(r, P.bright, P.a[0]);
         for(let n = 0; n < 3; n++){ const a = P.a[n], b = P.b[n], u = P.blur.uniforms; if(n){ u.t.value = P.a[n - 1].texture; u.d.value.set(1 / P.a[n - 1].width, 0); pass(r, P.blur, a); } u.t.value = a.texture; u.d.value.set(1 / a.width, 0); pass(r, P.blur, b); u.t.value = b.texture; u.d.value.set(0, 1 / a.height); pass(r, P.blur, a); }
-        r.toneMapping = THREE.ACESFilmicToneMapping; r.outputEncoding = THREE.sRGBEncoding; const f = P.final.uniforms; f.t.value = P.scene.texture; f.b0.value = P.a[0].texture; f.b1.value = P.a[1].texture; f.b2.value = P.a[2].texture; f.asp.value = W / H; f.fl.value = st.fl || 0; f.bloom.value = lerp(0.13, 0.30, U.uNight.value); pass(r, P.final, save.rt);
+        r.toneMapping = THREE.ACESFilmicToneMapping; r.outputEncoding = THREE.sRGBEncoding; const f = P.final.uniforms; f.t.value = P.scene.texture; f.b0.value = P.a[0].texture; f.b1.value = P.a[1].texture; f.b2.value = P.a[2].texture; f.asp.value = W / H; f.fl.value = st.fl || 0; f.bloom.value = X ? X.bloom : lerp(0.13, 0.30, U.uNight.value); f.uLens.value = FX.lens; pass(r, P.final, save.rt);
       }
     }catch(e){ if(!broken){ broken = true; try{ console.warn('[Neoblox] Lobby Avenue picture effects off on this device:', e && e.message); }catch(_){} } }
     back(r, save); return true;
@@ -539,7 +541,7 @@
 
   // ================================================================== leaving: everything made for this picture is given back
   FX.end = function(){
-    rainSound(0); if(!st) return; const s = st; st = null; if(s.r.getPixelRatio() !== s.pr) s.r.setPixelRatio(s.pr); s.scene.environment = null; s.scene.position.set(0, 0, 0);
+    rainSound(0); FX.cine = null; FX.lens = 0; if(!st) return; const s = st; st = null; if(s.r.getPixelRatio() !== s.pr) s.r.setPixelRatio(s.pr); s.scene.environment = null; s.scene.position.set(0, 0, 0);
     s.own.forEach(x=>{ if(x.isMesh || x.isPoints || x.isLineSegments){ if(x.parent) x.parent.remove(x); if(x.geometry) x.geometry.dispose(); if(x.material) x.material.dispose(); } else if(x.dispose) x.dispose(); }); made.forEach(x=>{ x._gone = true; x.dispose(); }); made = [];
     if(s.env) s.env.dispose(); if(s.pm) s.pm.dispose(); if(s.sun.shadow.map) s.sun.shadow.map.dispose(); if(s.sun.dispose) s.sun.dispose();
     if(P){ [P.lut, P.scene].concat(P.a || [], P.b || []).forEach(t=> t && t.dispose()); [P.lutM, P.bright, P.blur, P.final].forEach(m=> m && m.dispose()); P.quad.geometry.dispose(); P = null; } U.uLut.value = null; [0, 1, 2].forEach(n=>{ const q = U['uS' + n]; if(q.value) q.value.dispose(); q.value = null; beds[n] = null; });

@@ -17,7 +17,7 @@ const snapshot = require('./snapshot');
 snapshot.applyPending(path.join(__dirname, 'data'));   // (a backup that's waiting to be put in goes in before anything else looks at the files)
 const accounts = require('./accounts');
 const { writeJsonAtomic, readJson } = require('./store');
-const { cleanVehicle, setEdge } = require('./vehicles');
+const { cleanVehicle, cleanRift, setEdge } = require('./vehicles');
 const { checkGlb } = require('./ugc');
 const crypto = require('crypto');
 
@@ -1152,6 +1152,14 @@ wss.on('connection', (ws, req) => {
           st.stats = out;
         }
         broadcastWorld(player.world, { t:'pstate', id, dead: st.dead, stats: st.stats, veh: st.veh || null }, id);
+        break;
+      }
+      case 'lobby_rift_fx': {
+        // A RiftStrider's rift, opening at the runway or in the sky it arrives in (vehicles.js decides what's possible):
+        // everyone else in the lobby sees it. Two per trip; made-up ones and floods are dropped without a word.
+        if(player.world !== 'lobby') break;
+        const fx = cleanRift(msg, player.pstate && player.pstate.veh); if(!fx || !sec.bucket(player.riftB = player.riftB || {}, 0.4, 4)) break;
+        broadcastWorld('lobby', Object.assign({ t:'lobby_rift_fx', id }, fx), id);
         break;
       }
       case 'emote': {

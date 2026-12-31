@@ -361,13 +361,21 @@
     thunder after it) and Night — *Live* is the same for everyone, or pick your own (☀️).
     **✨ Ultra / High / Low** switches how much of it your device draws (remembered; phones start on Low, and the
     resolution adapts to keep it smooth). Browsers without WebGL2 get the islands below.
-  - **Five planes** — walk up to one at any airfield and press **E**: NeoCruiser P-1 (a prop, 280 km/h),
+  - **Six planes** — walk up to one at any airfield and press **E**: NeoCruiser P-1 (a prop, 280 km/h),
     SkyLiner NB-200 (an airliner, Mach 0.85), AeroPulse X-9 (aerobatics and coloured smoke, Mach 1.8),
     ApexDart M-2 (Mach 2.4) and **HyperNova M-30**, which climbs past 20 km and does **Mach 30** at the edge of
     space — watch the hull temperature. **W/S** throttle · **arrows or mouse** steer · **A/D** yaw · **Shift** burner ·
     **B** brake (the M-30's retro-airbrake: Mach 30 to landing speed in about four seconds) · **V** Auto-Vector (flies to
     your waypoint, lines up with the runway and lands — mountain airfields lie in valleys so it can get in) · **C** camera · **G** smoke · **L** lights · **E** exit. Phones: stick, THR
     slider and buttons. AI planes come and go at the airport (not on Low).
+  - **RiftStrider V-8, the plane that jumps** — speed up and a rift starts to turn over the runway; the moment the wheels
+    leave the ground it tears open and you fly straight in: 13 seconds through a storm, space, a slipstream tunnel and a
+    rift like an infinity sign, then down out of the sky over another country, where you have control again. No pauses and
+    no loading screens (**Space** or a tap skips to the last dive). **T**, the ☰ list or *🌀 Rift target* on the map picks
+    where to: any country, biome or airfield. Nothing picked: the next one far away. **R** (or RIFT) above 150 m opens one
+    in mid-air. Everyone at the runway sees it open, and everyone at the other end sees the sky split; that rift stays for
+    18 seconds. Plane: `public/rbx/lobby-planes.js`; rifts, trip, sound: `public/rbx/lobby-rift-cine.js`; what the server
+    lets through (`lobby_rift_fx`): `vehicles.js`.
   - **Three cars** — the 🚗 button or a car pad: VoltApex GT, SolCoast Spyder and TerraRidge 4×4 (goes anywhere).
     **WASD** drive · **Space** handbrake drift · **Shift** nitro · **C** camera · **L** lights · **H** horn ·
     **R** back on the road · **E** exit.

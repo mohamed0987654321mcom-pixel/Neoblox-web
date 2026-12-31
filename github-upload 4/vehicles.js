@@ -13,6 +13,7 @@ const VEHICLES = {
   x9:     { k: 'plane', mach: 2.0 },      // AeroPulse X-9
   m2:     { k: 'plane', mach: 2.6 },      // ApexDart M-2
   m30:    { k: 'plane', mach: 30.5 },     // HyperNova M-30
+  rift:   { k: 'plane', mach: 4.5 },      // RiftStrider V-8 (through a rift it's quicker: cleanRift)
   // cars: metres a second
   gt:     { k: 'car', spd: 115 },         // VoltApex GT
   spyder: { k: 'car', spd: 75 },          // SolCoast Spyder
@@ -38,4 +39,15 @@ function cleanVehicle(v){
     ab: round(clamp(typeof v.ab === 'boolean' ? +v.ab : n('ab'), 0, 1), 100), smk: v.smk ? 1 : 0, lt: v.lt ? 1 : 0,
   };
 }
-module.exports = { cleanVehicle, setEdge, VEHICLES, MACH };
+// A rift a RiftStrider tears open ('open', in front of it as it takes off) or comes out of ('arrive', in the sky over
+// where it's going), for everyone else in the lobby to see. veh: what the server knows about the player's own vehicle.
+// → { phase, x, y, z, ry }, or null: only somebody in a RiftStrider can, and only near it.
+const RIFT_NEAR = 6000, RIFT_TOP = 12000;
+function cleanRift(m, veh){
+  if(!m || (m.phase !== 'open' && m.phase !== 'arrive') || !veh || veh.id !== 'rift') return null;
+  for(const q of ['x', 'y', 'z']) if(typeof m[q] !== 'number' || !Number.isFinite(m[q])) return null;
+  const x = round(clamp(m.x, -HALF, HALF), 10), y = round(clamp(m.y, 0, RIFT_TOP), 10), z = round(clamp(m.z, -HALF, HALF), 10);
+  if(Math.hypot(x - veh.x, z - veh.z) > RIFT_NEAR) return null;
+  return { phase: m.phase, x, y, z, ry: veh.ry };
+}
+module.exports = { cleanVehicle, cleanRift, setEdge, VEHICLES, MACH };

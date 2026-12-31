@@ -260,7 +260,7 @@ async function ugcUpload(token, fields, glb, png){
       assert.deepEqual(v, { k:'plane', id:'m30', x:1234567.89, y:42000, z:-2345678.91, rx:0.1, ry:1, rz:-0.2, spd:10209, mach:30, ab:1, smk:1, lt:1 });
       v = await drive(base({ mach:99, spd:1e9 })); assert.equal(v.mach, 30.5); assert.equal(v.spd, Math.round(30.5 * 340.3 * 100) / 100);
       // the others can't, whatever they say
-      for(const [id, top] of [['p1', 0.35], ['nb200', 0.95], ['x9', 2], ['m2', 2.6]]){ v = await drive(base({ id, mach:30, spd:10209 })); assert.equal(v.mach, top, id); assert.ok(Math.abs(v.spd - top * 340.3) < 0.02, id); }
+      for(const [id, top] of [['p1', 0.35], ['nb200', 0.95], ['x9', 2], ['m2', 2.6], ['rift', 4.5]]){ v = await drive(base({ id, mach:30, spd:10209 })); assert.equal(v.mach, top, id); assert.ok(Math.abs(v.spd - top * 340.3) < 0.02, id); }
       for(const [id, top] of [['gt', 115], ['spyder', 75], ['suv', 65]]){ v = await drive(base({ k:'car', id, y:7, mach:30, spd:10209 })); assert.equal(v.spd, top, id); assert.equal(v.mach, 0, id); }
       // the edge of the world, up and down
       v = await drive(base({ x:9e9, y:9e9, z:-9e9, ry:100 })); { const G = require('../public/rbx/lobby-avenue-gen.js'); G.grow((await api('GET', '/api/lands')).data.count); const e = Math.max(4600000, Math.round((G.EDGE + 10000) * 100) / 100); assert.deepEqual([v.x, v.y, v.z], [e, 65000, -e]); } assert.ok(Math.abs(v.ry) <= Math.PI + 1e-3);
@@ -286,6 +286,22 @@ async function ugcUpload(token, fields, glb, png){
       const j = far.inbox.filter(x => x.t==='player_join_world' && x.name==='Pilot').pop(); assert.ok(j && !(j.pstate && j.pstate.veh));
       far.inbox.length = 0; a.send({ t:'pstate', veh: base({}) }); await wait(150); assert.ok(!far.inbox.some(x => x.t==='pstate'));
       [a, b, far, late].forEach(c => c.ws.close()); await wait(100);
+    });
+    await check('Lobby Avenue: a RiftStrider\'s rifts reach everyone in the lobby, only near its own plane, and not too many', async ()=>{
+      const { cleanRift } = require('../vehicles'), veh = { id:'rift', x:1000, y:12, z:-2000, ry:0.5 }, fx = (o, v)=> cleanRift(Object.assign({ phase:'open', x:1010.04, y:20, z:-1990 }, o), v === undefined ? veh : v);
+      assert.deepEqual(fx({}), { phase:'open', x:1010, y:20, z:-1990, ry:0.5 }); assert.equal(fx({ phase:'arrive', y:9e9 }).y, 12000); assert.equal(fx({ y:-50 }).y, 0);
+      for(const [o, v] of [[{ phase:'boom' }], [{ phase:undefined }], [{ x:'5' }], [{ y:NaN }], [{ z:Infinity }], [{ x:9000 }], [{}, null], [{}, { id:'x9', x:1000, y:0, z:-2000, ry:0 }]]) assert.equal(fx(o, v), null, JSON.stringify(o));
+      assert.equal(cleanRift(null, veh), null); { const edge = { id:'rift', x:1e8, y:0, z:0, ry:0 }; assert.equal(cleanRift({ phase:'open', x:1e8, y:5, z:0 }, edge), null); }   // (held to the edge of the world, that's a long way from there)
+      const a = await wsClient(), b = await wsClient(), far = await wsClient(); a.send({ t:'hello', name:'Rifter' }); b.send({ t:'hello', name:'Watcher2' }); far.send({ t:'hello', name:'Elsewhere2' });
+      a.send({ t:'presence', x:0,y:1,z:0, ry:0, world:'lobby' }); b.send({ t:'presence', x:0,y:1,z:0, ry:0, world:'lobby' }); far.send({ t:'presence', x:0,y:1,z:0, ry:0, world:'play:sky' }); await wait(200);
+      const got = (c)=> c.inbox.filter(x => x.t==='lobby_rift_fx'), rift = (o)=> a.send(Object.assign({ t:'lobby_rift_fx', phase:'open', x:-700, y:15, z:430 }, o)), plane = (x, y, z, id)=> a.send({ t:'pstate', veh:{ k:'plane', id: id || 'rift', x, y, z, rx:0, ry:1.25, rz:0, spd:80, mach:0.2, ab:1, smk:0, lt:0 } });
+      rift({}); await wait(120); assert.equal(got(b).length, 0, 'on foot');
+      plane(-650, 4, 430, 'x9'); await wait(60); rift({}); await wait(120); assert.equal(got(b).length, 0, 'in another plane');
+      plane(-650, 4, 430); await wait(60); rift({ evil:'<img>', ry:99 }); await wait(120); const m = got(b).pop(); assert.ok(m); assert.deepEqual(Object.keys(m).sort(), ['id','phase','ry','t','x','y','z']); assert.deepEqual([m.phase, m.x, m.y, m.z, m.ry], ['open', -700, 15, 430, 1.25]); assert.equal(got(a).length, 0); assert.equal(got(far).length, 0);
+      // out of the other side, a thousand km away: where the plane is now, and nowhere else
+      plane(1400000, 34000, -260000); await wait(60); rift({ phase:'arrive' }); rift({ phase:'arrive', x:1400100, y:2300, z:-260050 }); await wait(150); const n = got(b).slice(1); assert.equal(n.length, 1); assert.deepEqual([n[0].phase, n[0].x, n[0].y, n[0].z], ['arrive', 1400100, 2300, -260050]);
+      b.inbox.length = 0; for(let i = 0; i < 60; i++) rift({ phase:'arrive', x:1400000 + i, y:2000, z:-260000 }); await wait(250); assert.ok(got(b).length >= 1 && got(b).length <= 4, 'flood: ' + got(b).length + ' got through');
+      [a, b, far].forEach(c => c.ws.close()); await wait(100);
     });
     await check('every game is in the catalogue: NeoNitro too, with its players and votes', async ()=>{
       const list = (await api('GET', '/api/games')).data;
